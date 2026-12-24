@@ -27,10 +27,9 @@ std::string plain(const std::string &raw) {
     }
     for (char c : s) if (c != ' ' || (!out.empty() && out.back() != ' ')) out += c;
     const auto a = std::find_if(out.begin(), out.end(), [](unsigned char c) { return wordy(c) || c == '('; });
-    if (a == out.end()) return "";
-    auto b = std::find_if(out.rbegin(), out.rend(), [](unsigned char c) { return wordy(c) || std::string(")%+\"'?!.").find(char(c)) != std::string::npos; }).base();
-    out = std::string(a, b);
-    return std::none_of(out.begin(), out.end(), [](unsigned char c) { return wordy(c); }) ? "" : out;
+    const auto b = std::find_if(out.rbegin(), out.rend(), [](unsigned char c) { return wordy(c) || std::string(")%+\"'?!.").find(char(c)) != std::string::npos; }).base();
+    if (std::none_of(out.begin(), out.end(), [](unsigned char c) { return wordy(c); })) return "";      // ") (" would end before it begins
+    return std::string(a, b);
 }
 
 // One comparison: "a/b:1", "a/b:>0.5", "a/b:10|20", "a/b:{c/d}", or "{a/b} == 1" as newer files

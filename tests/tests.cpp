@@ -207,6 +207,7 @@ sw_checklist:Nothing here
     CHECK(r.text.find("# Xchecklist: (x/a:1)||(x/b:1)\n") != std::string::npos);
     CHECK(p.items[7].text == "Doors" && p.items[7].action == "CLOSED" && p.items[8].text == "Only a name" && p.items[9].action == "ON");
     CHECK(!importXchecklist("", "N", "a", r, err) && !importXchecklist("sw_checklist:A\nsw_item:\nsw_item:|:\n", "N", "a", r, err) && !err.empty());
+    CHECK(!importXchecklist("sw_item:) (\nsw_item:%(:a/b:1", "N", "a", r, err));
     CHECK(!importXchecklist("sw_item:x|y:" + std::string(100000, '(') + "a/b:1", "N", "a", r, err) || r.linked == 0);
 }
 
