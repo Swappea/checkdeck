@@ -29,6 +29,7 @@ var CheckDeckEditor = function (app) {
     var text = busy.words();
     if (!text) { busy = null; pump(); return; }
     busy.id = ++id;
+    busy.file = state().file;
     if (!app.deck().edit(id, text)) { busy = null; queue = []; word("X-Plane is not there. That was not saved.", true); }
   }
   // Called whenever the plugin has something new.
@@ -42,6 +43,7 @@ var CheckDeckEditor = function (app) {
       else {
         if (e.section >= 0) { section = e.section; }
         if (e.item >= 0) { item = e.item; }
+        if (state().file !== done.file) { word("Saved as your own copy. The one that came with CheckDeck stays as it was."); }
         if (done.then) { done.then(e); }
       }
       pump();
@@ -280,7 +282,7 @@ var CheckDeckEditor = function (app) {
     p.choices.concat([""]).forEach(function (x, k) { c.appendChild(field("choice" + k, x ? "Choice " + (k + 1) : "Add one", x, x ? "" : "ILS")); });
     main.appendChild(c);
     c = card("Where it is saved", state().file);
-    c.appendChild(make("p", "", "The first time you change it, CheckDeck puts a copy beside it, with .bak at the end."));
+    c.appendChild(make("p", "", /^Resources\//.test(state().file) ? "This one came with CheckDeck. Your first change makes your own copy, in Output/CheckDeck." : "The first time you change it, CheckDeck puts a copy beside it, with .bak at the end."));
     main.appendChild(c);
     bar(main, "lists", []);
   }
@@ -294,7 +296,7 @@ var CheckDeckEditor = function (app) {
     c = card("Start with", from === "copy" ? "Everything in “" + state().name + "”, for you to change. That one stays as it is." : "One section with one item. Add your own from there.");
     if (some) { c.appendChild(pick("start", [["empty", "An empty one"], ["copy", "A copy of this one"]], from)); }
     main.appendChild(c);
-    c = card("Where should it live?", where === "aircraft" ? "In the aircraft's folder: it goes along when you copy or share the aircraft." : "With CheckDeck: it stays when you update or reinstall the aircraft.");
+    c = card("Where should it live?", where === "aircraft" ? "In the aircraft's folder: it goes along when you copy or share the aircraft." : "With CheckDeck, in Output/CheckDeck: it stays when you update the aircraft or CheckDeck.");
     c.appendChild(pick("where", [["aircraft", "Aircraft's folder"], ["checkdeck", "CheckDeck's folder"]], where));
     main.appendChild(c);
     var f = document.getElementById("tools");

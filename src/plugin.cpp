@@ -149,6 +149,9 @@ struct Look {
     bool on() const { return state != Off && state != Returning; }
 } look;
 
+double newFlight = -1e9;   // when the last flight began
+bool begins = false;       // there is a new aircraft, and its flight is still being made
+
 // The last view from inside. In an outside view the head's angles are those of the camera
 // out there, and going home to them would leave the pilot looking sideways.
 struct { Pose pose; bool known = false; } inside;
@@ -243,7 +246,12 @@ void follow(bool wanted) {
 }
 
 void moveView() {
-    const double now = clockNow();
+    // X-Plane can stand still for seconds, most of all when a flight begins. The view goes on
+    // from where it was then, or a look asked for in between would be over before it was seen.
+    static double last = 0;
+    const double now = clockNow(), still = now - std::max(last, look.began);
+    if (still > 0.25 && look.state != Look::Off && look.state != Look::There) look.began += still - 0.25;
+    last = now;
     if (look.state == Look::Off) {
         if (view.cockpit()) inside = {view.read(), true};
         return;
@@ -260,7 +268,11 @@ void moveView() {
     }
     if (look.state == Look::There) {
         // The pilot moved on (a quick look, a big pan): the view is theirs.
-        if (apart(view.read(), look.to) > 0.35) { letGo(); return; }
+        // But X-Plane also puts it in the seat itself, when a flight begins.
+        if (apart(view.read(), look.to) > 0.35) {
+            if (now - newFlight < 3) travel(look.to, Look::Going); else letGo();
+            return;
+        }
         if (!XPLMGetDatai(view.ground) && settings.lookBack && now - look.arrived > settings.lookBack) goHome();
         return;
     }
@@ -535,17 +547,23 @@ struct { bool on = false; int x = 0, y = 0, left = 0, top = 0, right = 0, bottom
 
 bool ownFrame() { return insideShown() && settings.ownFrame && !XPLMWindowIsPoppedOut(page); }
 
-const char *onFrame(XPLMWindowID w, const char *word, void *) {
-    const std::string what = word ? word : "";
-    if (what == "\"drag\"" && ownFrame()) {
+void dragPage(bool on) {
+    if (on && ownFrame()) {
         XPLMGetMouseLocationGlobal(&drag.x, &drag.y);
-        XPLMGetWindowGeometry(w, &drag.left, &drag.top, &drag.right, &drag.bottom);
+        XPLMGetWindowGeometry(page, &drag.left, &drag.top, &drag.right, &drag.bottom);
         drag.on = true;
-        XPLMScheduleFlightLoop(loop, -1, 1);
-    } else if (what == "\"drop\"" && drag.on) {
+        wake();
+    } else if (!on && drag.on) {
         drag.on = false;
         saveSettings();
     }
+}
+
+// The page says so itself. Once, X-Plane made a page without this function; such a page writes
+// checkdeck/window_drag instead, which takes a frame or two longer.
+const char *onFrame(XPLMWindowID, const char *word, void *) {
+    const std::string what = word ? word : "";
+    if (what == "\"drag\"" || what == "\"drop\"") safely("moving the window", [&] { dragPage(what == "\"drag\""); });
     return XPLMReturnString("null");
 }
 
@@ -783,10 +801,15 @@ std::string nameOf(const fs::path &p) {
     try { return p.filename().u8string(); } catch (const std::exception &) { return ""; }
 }
 
+// The pilot's own, where neither an update of the aircraft nor one of CheckDeck comes. What is
+// in the plugin's folder belongs to CheckDeck and is never written.
+fs::path ownFolder() { return fs::u8path(systemPath()) / "Output" / "CheckDeck"; }
+fs::path shippedFolder() { return pluginFolder() / "checklists"; }
+
 // In the order they count. First the one the pilot picked. The aircraft's folder:
 // my_checkdeck.txt for my.acf (a folder can hold several aircraft), checkdeck.txt, then any
-// other with "checkdeck" in its name that names my.acf. The plugin's: checklists/my.txt, then
-// any file in there that names my.acf.
+// other with "checkdeck" in its name that names my.acf. CheckDeck's: my.txt, then any file that
+// names my.acf, in the pilot's own folder and then in the plugin's.
 struct Place { fs::path file; bool mustName = true; };
 
 void addOthers(std::vector<Place> &to, const fs::path &folder, const char *with) {
@@ -801,11 +824,13 @@ void addOthers(std::vector<Place> &to, const fs::path &folder, const char *with)
 
 std::vector<Place> places(const fs::path &aircraft, const std::string &acf) {
     const std::string stem = fs::u8path(acf).stem().u8string();
-    const fs::path own = pluginFolder() / "checklists";
     std::vector<Place> a = {{aircraft / fs::u8path(stem + "_checkdeck.txt"), false}, {aircraft / "checkdeck.txt", false}};
-    std::vector<Place> p = {{own / fs::u8path(stem + ".txt"), false}};
+    std::vector<Place> p;
     addOthers(a, aircraft, "checkdeck");
-    addOthers(p, own, "");
+    for (const auto &folder : {ownFolder(), shippedFolder()}) {
+        p.push_back({folder / fs::u8path(stem + ".txt"), false});
+        addOthers(p, folder, "");
+    }
     auto &first = settings.aircraftFolderFirst ? a : p, &second = settings.aircraftFolderFirst ? p : a;
     first.insert(first.end(), second.begin(), second.end());
     const auto used = settings.used.find(acf);
@@ -888,16 +913,31 @@ bool writeFile(const fs::path &to, const std::string &text, std::string &error) 
 }
 
 struct { int id = 0, section = -1, item = -1; std::string error; } answer;
+void listFiles();
 std::set<fs::path> backedUp;     // as they were before the first change since X-Plane started, in <file>.bak
 std::string files = "[]";        // the checklists there are for this aircraft, for the page that lists them
 
+// "my.txt" in there, or "my_2.txt" when there is one.
+fs::path freeName(const fs::path &folder, const std::string &stem, const std::string &then = "_") {
+    std::error_code ec;
+    fs::path to = folder / fs::u8path(stem + ".txt");
+    for (int n = 2; fs::exists(to, ec); ++n) to = folder / fs::u8path(stem + then + std::to_string(n) + ".txt");
+    return to;
+}
+
 bool putInPlace(Edited &e) {
+    fs::path to = filePath;
     if (slurp(filePath) != fileText) {
         loadForAircraft();
         answer.error = "The file was changed outside this window, and has been read again. Please do that once more.";
         return false;
     }
-    if (!backedUp.count(filePath)) {
+    std::error_code same;
+    if (fs::equivalent(filePath.parent_path(), shippedFolder(), same)) {         // came with CheckDeck: from here on the pilot has their own
+        std::error_code ec;
+        fs::create_directories(ownFolder(), ec);
+        to = freeName(ownFolder(), filePath.stem().u8string());
+    } else if (!backedUp.count(filePath)) {
         std::error_code ec;
         fs::path bak = filePath;
         bak += ".bak";
@@ -909,7 +949,15 @@ bool putInPlace(Edited &e) {
         }
         backedUp.insert(filePath);
     }
-    if (!writeFile(filePath, e.text, answer.error)) return false;
+    if (!writeFile(to, e.text, answer.error)) return false;
+    if (to != filePath) {
+        backedUp.insert(to);
+        filePath = to;
+        file = shortPath(to);
+        settings.used[userAircraft().acf] = file;
+        saveSettings();
+        listFiles();
+    }
     if (look.on()) goHome();
     fileText = e.text;
     json = toJson(e.profile);
@@ -974,7 +1022,7 @@ void useFile(const std::string &which) {
 }
 
 // A checklist of the pilot's own, beside any there are. "aircraft": in its folder. "checkdeck":
-// with the plugin's, where an update of the aircraft leaves it alone.
+// in the pilot's own, where an update of the aircraft leaves it alone.
 void createFile(const std::string &where, bool copy, std::string name) {
     const auto [acf, folder] = userAircraft();
     if (acf.empty()) { answer.error = "Load an aircraft first."; return; }
@@ -984,8 +1032,8 @@ void createFile(const std::string &where, bool copy, std::string name) {
     std::error_code ec;
     int aircraft = 0;
     for (fs::directory_iterator i(folder, ec), end; !ec && i != end; i.increment(ec)) aircraft += i->path().extension() == ".acf";
-    fs::path to = with ? folder / (aircraft > 1 ? fs::u8path(stem + "_checkdeck.txt") : fs::path("checkdeck.txt")) : pluginFolder() / "checklists" / fs::u8path(stem + ".txt");
-    for (int n = 2; fs::exists(to, ec); ++n) to.replace_filename(fs::u8path(stem + (with ? "_checkdeck_" : "_") + std::to_string(n) + ".txt"));
+    fs::path to = with && aircraft == 1 ? folder / "checkdeck.txt" : freeName(with ? folder : ownFolder(), stem + (with ? "_checkdeck" : ""));
+    if (fs::exists(to, ec)) to = freeName(folder, stem + "_checkdeck");
     fs::create_directories(to.parent_path(), ec);
     if (name.empty()) {
         char title[260] = "";
@@ -1360,6 +1408,7 @@ void offerAll() {
     offerInt("checkdeck/window_open", [](void *) { return int(pageShown()); }, [](void *, int v) { showPage(v != 0); });
     offerInt("checkdeck/window_popped_out", [](void *) { return int(awayShown()); });
     offerInt("checkdeck/window_own_frame", [](void *) { return int(ownFrame()); });
+    offerInt("checkdeck/window_drag", [](void *) { return int(drag.on); }, [](void *, int v) { dragPage(v != 0); });
     offerInt("checkdeck/keyboard", [](void *) { return int(haveKeys()); }, [](void *, int v) { takeKeys(v != 0); });
     offerText("checkdeck/edit_state", editState);
     // The page's changes to the checklist: text, see onEdit. It can come in several pieces.
@@ -1415,8 +1464,10 @@ void loadFont() {
 
 double lastCheck = 0;
 bool told = false;
+double loading = 0;        // since when the old aircraft is gone and the new one not there yet; 0: it is there
 
 void everyFrame() {
+    if (loading && clockNow() - loading < 180) return;
     loadFont();
     if (!told) { told = true; tellDatarefTools(); }
     const double now = clockNow();
@@ -1511,7 +1562,21 @@ PLUGIN_API void XPluginStop() {
 }
 
 PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
+    // Nothing of the old aircraft is read, written or drawn while X-Plane takes it apart.
+    if (message == XPLM_MSG_PLANE_UNLOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) safely("leaving an aircraft", [] {
+        letGo();
+        endPick(false);
+        runPick();
+        showRing();
+        setLooking(false);
+        watch = Watch();
+        refs.clear();
+        openAt = 0;
+        loading = clockNow();
+    });
     if (message == XPLM_MSG_PLANE_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) safely("loading a checklist", [] {
+        loading = 0;
+        begins = true;
         inside.known = false;
         endPick(false);
         watch = Watch();
@@ -1521,5 +1586,12 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
     });
     // X-Plane keeps the zoom in its preferences: ours must not be the one it finds there.
     if (message == XPLM_MSG_WILL_WRITE_PREFS) safely("saving", [] { lookBackNow(); saveSettings(); });
-    if (message == XPLM_MSG_AIRPORT_LOADED && list.loaded()) { letGo(); list.restart(); }  // a new flight
+    // A new flight. With a new aircraft this comes some seconds after it: whoever pressed an eye
+    // in between still wants to look.
+    if (message == XPLM_MSG_AIRPORT_LOADED && list.loaded()) safely("a new flight", [] {
+        newFlight = clockNow();
+        if (!begins) letGo();
+        begins = false;
+        list.restart();
+    });
 }

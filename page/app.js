@@ -21,7 +21,7 @@
   var away = location.hash === "#outside";       // in the window outside X-Plane
   var secret = new URLSearchParams(location.search).get("key") || "";    // lets us change the file; only the plugin's windows get it
   var ours = !!secret;                            // in the plugin's windows, not in a browser
-  function frame(word) { if (window.xplane && xplane.frame) { xplane.frame(word); } }
+  function frame(word) { if (window.xplane && xplane.frame) { xplane.frame(word); } else { deck.set("window_drag", +(word === "drag")); } }
 
   function make(tag, cls, text) {
     var e = document.createElement(tag);

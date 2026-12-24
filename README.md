@@ -4,7 +4,7 @@ A checklist inside X-Plane 12 that shows you each control, and can tick itself.
 
 - **Look.** Press the eye beside an item. The camera goes to the control, looks straight at its panel and puts a ring round it: orange until it is set, then green. Press again to go back to where you were. In flight the view comes back by itself after a few seconds, and if you move it yourself it lets go.
 - **Ticks itself**, if you turn that on in Settings. An item linked to the aircraft ticks when the switch really is set, in the checklist you are working on. Untick one by hand and it stays open until the switch moves. The rest you tick yourself.
-- **One text file per aircraft.** Easy to write, change and share. It goes in the aircraft's folder or in the plugin's.
+- **One text file per aircraft.** Easy to write, change and share. It goes in the aircraft's folder or in `Output/CheckDeck`.
 - **Everything has a command and a dataref**, for keys, joystick buttons, a Stream Deck or another plugin.
 
 On an aircraft without a checklist file it does nothing.
@@ -46,10 +46,10 @@ CheckDeck takes the one picked under **Checklists**, or else the first of these 
 1. `<aircraft folder>/<name>_checkdeck.txt`, where `<name>.acf` is the aircraft. For folders with more than one aircraft in them.
 2. `<aircraft folder>/checkdeck.txt`
 3. Any other `.txt` in there with `checkdeck` in its name and the aircraft on its `aircraft:` line.
-4. `Resources/plugins/CheckDeck/checklists/<name>.txt`
-5. Any other `.txt` in that `checklists` folder with the aircraft on its `aircraft:` line.
+4. `Output/CheckDeck/<name>.txt`, then any other `.txt` in there with the aircraft on its `aircraft:` line.
+5. The same in `Resources/plugins/CheckDeck/checklists/`. These come with CheckDeck, and an update replaces them. Change one in the window and your own copy goes to `Output/CheckDeck`, which no update touches.
 
-In Settings you can put the plugin's folder first; that also forgets what you picked for this aircraft. After changing a file, press **Settings > Read the file again**. If there is a mistake in it, the window tells you the line.
+In Settings you can put CheckDeck's folders before the aircraft's; that also forgets what you picked for this aircraft. After changing a file, press **Settings > Read the file again**. If there is a mistake in it, the window tells you the line.
 
 [checklists/Cessna_172SP.txt](checklists/Cessna_172SP.txt) is an example to copy.
 
@@ -159,6 +159,7 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `choice_name` | text | Its name |
 | `look_at` | int, write | The item being looked at, -1 for none. Write a number to look at that item, -1 to look back |
 | `window_open` | int, write | 1 while the window shows |
+| `window_drag` | int, write | 1 while the window follows the mouse |
 | `window_popped_out`, `window_own_frame` | int | 1 while it is in its own window; 1 while the page draws the frame |
 | `toggle` | int, write | Write an item's number to tick or untick it |
 | `reset_section` | int, write | Write a section's number to reset it |
