@@ -1,5 +1,6 @@
 #include "Checklist.h"
 #include "Eye.h"
+#include "Settings.h"
 
 #include <cmath>
 #include <cstdio>
@@ -10,12 +11,39 @@
 static int bad = 0, all = 0;
 #define CHECK(x) do { ++all; if (!(x)) { ++bad; std::printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
 
-static const char *kSample = R"({"checkdeck":1,"name":"T\u00e9st \"x\"","aircraft":["t.acf"],"choices":["ILS","VOR"],"sections":[
- {"id":"a","name":"A","items":[{"id":"a.0","do":"Batt","set":"ON","at":[[0,0,-1]],"when":["x/batt[1] = 1"]},{"id":"a.1","do":"Talk"},{"id":"a.2","do":"Flaps","when":["x/flap = 0"]}]},
- {"id":"i","name":"ILS","choice":"ILS","items":[{"id":"i.0","do":"ils"}]},
- {"id":"v","name":"VOR","choice":"VOR","items":[{"id":"v.0","do":"vor"}]},
- {"id":"z","name":"Z","items":[{"id":"z.0","do":"Flaps","when":["x/flap = 0"]}]},
- {"id":"e","name":"Fire","extra":true,"items":[{"id":"e.0","do":"one"},{"id":"e.1","do":"two"}]}]})";
+static const char *kSample = "\xEF\xBB\xBF# made up\r\n" R"(checkdeck 1
+name: Tést "x"
+aircraft: t.acf, U.acf
+choices: ILS | VOR
+
+[A]
+Batt | ON | Left console
+  at: 0 0 -1
+  when: x/batt[1] = 1
+Talk: to them
+-- Then --
+Flaps | 0
+	when: x/flap = 0
+
+[ILS]
+only for: ILS
+ils
+[VOR]
+only for: VOR
+vor
+[Z]
+Flaps
+  when: x/flap = 0
+[Fire]
+group: Emergencies
+one
+two
+)";
+
+// A file with one item, and this in it: at the top, in the checklist, or under the item.
+static std::string file(const std::string &top, const std::string &under = "") {
+    return "checkdeck 1\n" + top + "\n[A]\nx\n" + under + "\n";
+}
 
 int main(int argc, char **argv) {
     Condition c;
@@ -30,11 +58,25 @@ int main(int argc, char **argv) {
     Profile p;
     std::string err;
     CHECK(parseProfile(kSample, p, err));
-    CHECK(p.name == "T\xC3\xA9st \"x\"" && p.items.size() == 8 && p.sections.size() == 5);
-    CHECK(!parseProfile("{\"checkdeck\":1,\n\"name\":}", p, err) && err.find("line 2") != std::string::npos);
-    CHECK(!parseProfile("{}", p, err));
-    CHECK(!parseProfile(std::string(1000, '['), p, err));
-    CHECK(!parseProfile(R"({"checkdeck":1,"sections":[{"items":[{"id":"q","when":["nonsense"]}]}]})", p, err) && err.find("q") != std::string::npos);
+    CHECK(p.name == "T\xC3\xA9st \"x\"" && p.items.size() == 8 && p.sections.size() == 5 && p.sections[4].group == "Emergencies");
+    CHECK(p.items[0].action == "ON" && p.items[0].panel == "Left console" && p.items[0].line == 8 && p.items[1].text == "Talk: to them" && p.items[2].heading == "Then" && p.items[3].heading.empty());
+    CHECK(isFor(p, "T.ACF") && isFor(p, "u.acf") && !isFor(p, "v.acf") && isFor(Profile(), "v.acf"));
+    CHECK(quoted("a\"\\\n") == "\"a\\\"\\\\\\u000a\"");
+    CHECK(toJson(p).find("{\"text\":\"Batt\",\"action\":\"ON\",\"panel\":\"Left console\",\"heading\":\"\",\"line\":8,\"view\":true}") != std::string::npos);
+    auto refuses = [&](const std::string &f, const char *why) { err.clear(); return !parseProfile(f, p, err) && err.find(why) != std::string::npos; };
+    CHECK(refuses("", "empty"));
+    CHECK(refuses("sw_checklist:Before start", "line 1: a checklist file starts with"));
+    CHECK(refuses("checkdeck 1\n", "no items"));
+    CHECK(refuses("checkdeck 1\n[A]\n  when: a/b = 1", "line 3"));
+    CHECK(refuses("checkdeck 1\nBatt | ON", "line 2"));
+    CHECK(refuses("checkdeck 1\n[A]\nonly for: ILS\nx", "not one of the choices"));
+    CHECK(refuses("checkdeck 1\n[A]\na | b | c | d", "three parts"));
+    CHECK(refuses("checkdeck 1\n[A]\n| b", "needs a name"));
+    CHECK(refuses(file("", "  when: nonsense"), "line 5: cannot read"));
+    CHECK(refuses(file("", "  at: 1 2"), "three numbers"));
+    CHECK(refuses(file("", "  at: 1 2 3 4"), "three numbers"));
+    CHECK(refuses(file("", "  ring: big"), "ring needs"));
+    CHECK(refuses(file("", "  wehn: a/b = 1"), "expected when"));
 
     std::map<std::string, double> sim{{"x/batt", 0}, {"x/flap", 0}};
     bool present = true;
@@ -82,6 +124,33 @@ int main(int argc, char **argv) {
     CHECK(l.sectionOf(l.current()) == 1);
     l.moveSection(-1); l.moveSection(-1);
     CHECK(l.sectionOf(l.current()) == 0);
+    l.step(1);
+    CHECK(l.current() == 1 && l.ticks()[0] == Checklist::ByItself);
+    l.setCurrent(2); l.step(1);
+    CHECK(l.current() == 3);
+    l.step(1);
+    CHECK(l.current() == 5);                             // past the approach that is not picked
+    l.step(1);
+    CHECK(l.current() == 5);                             // and not into an emergency
+    l.setSection(4);
+    CHECK(l.current() == 7 && l.ticked(4) == 1);         // the first open one
+    l.step(-1); l.step(-1);
+    CHECK(l.current() == 6);
+    l.setSection(0); l.setSection(99);
+    CHECK(l.sectionOf(l.current()) == 0);
+    l.restart();
+    for (int i = 0; i < 4; ++i) l.update(read, 0.2, false);
+    CHECK(l.ticks()[0] == 0 && l.met()[0] == 1);         // told not to tick by itself
+    run();
+    CHECK(l.ticks()[0] == Checklist::ByItself);
+    l.toggle(0);                                         // refused; then the switch moves while told not to tick
+    auto quiet = [&] { for (int i = 0; i < 4; ++i) l.update(read, 0.2, false); };
+    sim["x/batt"] = 0; quiet(); sim["x/batt"] = 1; quiet();
+    CHECK(l.ticks()[0] == 0);
+    run();
+    CHECK(l.ticks()[0] == Checklist::ByItself);
+    sim["x/batt"] = 0; quiet();
+    CHECK(l.ticks()[0] == Checklist::ByItself);          // and unticks nothing either
     present = false; run();
     CHECK(l.met()[0] == -1 && l.ticks()[0] == 0);        // no such dataref: we do not guess
     l.restart();
@@ -92,8 +161,13 @@ int main(int argc, char **argv) {
 
     // Where the pilot sits, when the checklist says so
     Profile st;
-    CHECK(parseProfile(R"({"checkdeck":1,"name":"S","aircraft":["s.acf"],"seat":[-0.34,0.795,-4.652],"sections":[{"id":"a","name":"A","items":[{"id":"a.0","do":"x"}]}]})", st, err) && st.hasSeat && st.seat.y == 0.795);
-    CHECK(!parseProfile(R"({"checkdeck":1,"name":"S","aircraft":["s.acf"],"seat":[1,2],"sections":[{"id":"a","name":"A","items":[{"id":"a.0","do":"x"}]}]})", st, err));
+    CHECK(parseProfile(file("seat: -0.34 0.795 -4.652"), st, err) && st.hasSeat && st.seat.y == 0.795);
+    CHECK(refuses(file("seat: 1 2"), "seat"));
+
+    Settings o, o2;
+    o.lookBack = 0; o.left = -1920; o.textSize = 2;
+    o2.read(o.text() + "\nnonsense\ntext_size 9\nself_tick\n");
+    CHECK(o2 == o && o2.textSize == 2 && o2.selfTick == 1 && !(o == Settings()));
 
     // The eye: every control of an item must land on the screen, the middle in its middle.
     Item it;
@@ -111,8 +185,8 @@ int main(int argc, char **argv) {
     CHECK(u1.the < -80 && std::fabs(std::remainder(u1.psi, 360)) < 1e-6 && u1.y > 0.5 && u1.x == u2.x && u1.z == u2.z);
     CHECK(std::fabs(sd.psi - 270) < 1e-6 && std::fabs(sd.the) < 1e-6);
     CHECK(project(u1, it.at[0], 1920, 1080, x, y, s) && x < 960);
-    CHECK(parseProfile(R"({"checkdeck":1,"name":"S","aircraft":["s.acf"],"while_looking":["a/b = 0"],"sections":[{"id":"a","name":"A","items":[{"id":"a.0","do":"x"}]}]})", st, err) && st.looking.size() == 1);
-    CHECK(!parseProfile(R"({"checkdeck":1,"name":"S","aircraft":["s.acf"],"while_looking":["a/b > 0"],"sections":[{"id":"a","name":"A","items":[{"id":"a.0","do":"x"}]}]})", st, err));
+    CHECK(parseProfile(file("while looking: a/b = 0"), st, err) && st.looking.size() == 1);
+    CHECK(refuses(file("while looking: a/b > 0"), "while looking"));
     CHECK(!project(e, {-0.34, 1.6, -4.0}, 1920, 1080, x, y, s));  // behind us
     Pose a, b; a.psi = 350; b.psi = 10;
     CHECK(std::fabs(std::remainder(blend(a, b, 0.5).psi, 360)) < 1e-6);
@@ -128,9 +202,9 @@ int main(int argc, char **argv) {
         for (const auto &j : q.items) {
             look += !j.at.empty(); self += !j.when.empty();
             if (j.at.empty()) continue;
-            const Pose v = lookAt(j, seat);
+            const Pose v = lookAt(j, q.hasSeat ? q.seat : seat);
             for (const auto &t : j.at)
-                if (!project(v, t, 1920, 1080, x, y, s) || x < 60 || x > 1860 || y < 60 || y > 1020) { ++bad; std::printf("%s is off the screen: %.0f %.0f\n", j.id.c_str(), x, y); }
+                if (!project(v, t, 1920, 1080, x, y, s) || x < 60 || x > 1860 || y < 60 || y > 1020) { ++bad; std::printf("line %d: %s is off the screen: %.0f %.0f\n", j.line, j.text.c_str(), x, y); }
         }
         std::printf("%s: %zu items, %d with a place to look at, %d can tick themselves\n", argv[i], q.items.size(), look, self);
     }

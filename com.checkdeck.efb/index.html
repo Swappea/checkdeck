@@ -8,18 +8,24 @@
 </head>
 <body>
 <header>
-  <button id="prev" aria-label="Previous checklist">‹</button>
-  <select id="section" aria-label="Checklist"></select>
-  <button id="nextSection" aria-label="Next checklist">›</button>
-  <span id="count"></span>
+  <div class="bar">
+    <button id="prev" aria-label="Previous checklist"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="title" aria-expanded="false"><span></span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button id="following" aria-label="Next checklist"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="tools">
+    <span id="count"></span>
+    <button id="resetOne">Reset this</button>
+    <button id="resetAll">Reset all</button>
+    <button id="settings" aria-expanded="false">Settings</button>
+  </div>
 </header>
 <div id="choices" hidden></div>
-<main id="items"></main>
-<p id="message">Looking for X-Plane…</p>
-<footer hidden>
+<main id="view" tabindex="-1"></main>
+<footer>
   <button id="back">Back</button>
   <button id="look">Look</button>
-  <button id="next" class="primary">Tick, look at next</button>
+  <button id="next">Tick, look at next</button>
 </footer>
 <script src="link.js"></script>
 <script src="app.js"></script>

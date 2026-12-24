@@ -11,10 +11,12 @@ struct Vec3 { double x = 0, y = 0, z = 0; };
 struct Side { std::string name; int index = -1; double number = 0; };
 
 // "sim/cockpit2/electrical/battery_on[0] = 1". Ops: = ! < > l (<=) g (>=)
-struct Condition { Side a, b; char op = '='; };
+struct Condition { Side a, b; char op = '='; std::string text; };
 
 struct Item {
-    std::string id, text, set, where;
+    std::string text, action, panel;   // "Battery | ON | Left console"
+    std::string heading;               // a line of its own above this item
+    int line = 0;                      // in the file, to find it again
     std::vector<Vec3> at;     // the controls, in pilots_head_x/y/z metres
     bool hasFace = false;     // which way its panel faces: the camera sits straight in front of it
     Vec3 face;                // without it, on the line from the seat
@@ -26,9 +28,9 @@ struct Item {
 };
 
 struct Section {
-    std::string id, name;
+    std::string name;
     std::string choice;       // part of the flight only while this choice is picked
-    bool extra = false;       // never part of the flow: icing, emergencies
+    std::string group;        // has one: never part of the flow, only when needed (icing, emergencies)
     int first = 0, count = 0; // items
 };
 
@@ -37,15 +39,17 @@ struct Profile {
     std::vector<std::string> aircraft;  // .acf file names
     std::vector<std::string> choices;
     bool hasSeat = false;
-    Vec3 seat;                // the pilot's eyes; without it, where they were when the aircraft loaded
+    Vec3 seat;                // the pilot's eyes; without it, where they are when the look begins
     std::vector<Condition> looking;     // set while the eye is on, put back after: "sim/... = 1"
     std::vector<Section> sections;
     std::vector<Item> items;
-    std::string json;         // as read, for the pages
 };
 
 bool parseCondition(const std::string &text, Condition &out);
-bool parseProfile(const std::string &json, Profile &out, std::string &error);
+bool parseProfile(const std::string &file, Profile &out, std::string &error);   // the text file, see README
+bool isFor(const Profile &p, const std::string &acf);   // by .acf file name; a file that names none is for any
+std::string quoted(const std::string &s);               // as a JSON string
+std::string toJson(const Profile &p);                   // for the page
 
 // Gives a dataref's value; false when there is no such dataref.
 using Reader = std::function<bool(const Side &, double &)>;
@@ -70,15 +74,18 @@ public:
     void next();              // tick the current item and go on
     void back();              // untick the last one and return to it
     void toggle(int item);
+    void step(int by);        // to the next or last item, ticking nothing
+    void setSection(int section);
     void moveSection(int by);
     void resetSection(int section);
-    void update(const Reader &read, double seconds);
+    void update(const Reader &read, double seconds, bool selfTick = true);
 
     int sectionOf(int item) const;
     bool sectionDone(int section) const;
+    int ticked(int section) const;
+    bool inFlow(int section) const;      // part of this flight: no group, and its choice is picked
 
 private:
-    bool inFlow(int section) const;
     int firstOpen(int section, int from) const;
     void goOn(bool nextSection);
     bool valid(int item) const { return item >= 0 && item < int(profile_.items.size()); }

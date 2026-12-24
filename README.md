@@ -1,75 +1,177 @@
-# CheckDeck
+# CheckDeck - X-Plane Plugin
 
-An X-Plane 12 plugin: a checklist that shows you each control and ticks itself.
+A checklist inside X-Plane 12 that shows you each control and ticks itself.
 
-- **The eye.** Press it and the camera goes to the control and looks straight at its panel, with a ring round it. The ring is orange until the control is set, then green. Press it again to go back to where you were. In the air it goes back by itself after 5 seconds. Move the view yourself and it lets go.
-- **Ticks itself.** Items linked to the aircraft tick when the switch really is set, in the section you are working on. The rest you tick by hand. If you untick one by hand, it stays unticked until the switch moves.
-- **One checklist, inside X-Plane.** The plugin holds the ticks. Its own window and any key you bind to its commands show the same thing.
+- **Look.** Press the eye beside an item. The camera goes to the control, looks straight at its panel and puts a ring round it: orange until it is set, then green. Press again to go back to where you were. In flight the view comes back by itself after a few seconds, and if you move it yourself it lets go.
+- **Ticks itself.** An item linked to the aircraft ticks when the switch really is set, in the checklist you are working on. Untick one by hand and it stays open until the switch moves. The rest you tick yourself.
+- **One text file per aircraft.** Easy to write, change and share. It goes in the aircraft's folder or in the plugin's.
+- **Everything has a command and a dataref**, for keys, joystick buttons, a Stream Deck or another plugin.
 
-It does nothing on an aircraft that has no checklist file.
+On an aircraft without a checklist file it does nothing.
 
 ## Install
 
-Copy `build/CheckDeck` into `X-Plane 12/Resources/plugins/` and restart X-Plane. Do not use a "reload plugins" command: other plugins may crash.
+Copy the `CheckDeck` folder into `X-Plane 12/Resources/plugins/` and restart X-Plane. Do not use a "reload plugins" command for this: other plugins may crash.
 
-Open the window from **Plugins > CheckDeck**.
+Needs X-Plane 12.4.4 or newer.
 
-## Commands and datarefs
+## Use
 
-| Command | Does |
-|---|---|
-| `checkdeck/next` | Tick this item, go to the next |
-| `checkdeck/next_and_look` | The same, and look at the next one (looks back when that one has no place) |
-| `checkdeck/back` | One item back, unticked |
-| `checkdeck/look` | Look at this item, or look back |
-| `checkdeck/next_section`, `previous_section` | Change checklist |
-| `checkdeck/window` | Show or hide the window |
-| `checkdeck/restart` | Untick everything |
-| `checkdeck/reload` | Read the checklist files again |
+Open the window with **Plugins > CheckDeck > Show or hide the checklist**.
 
-Datarefs, all under `checkdeck/`: `ticks[]` (0 open, 1 by hand, 2 by itself), `met[]` (1 set, 0 not set, -1 cannot tell), `current`, `choice` and `look_at` (writable, -1 looks back), `toggle` and `reset_section` (write only), `profile`, `note`, `revision`.
+- The big button ticks the item and looks at the next one. **Back** unticks the last one. **Look** shows the current one.
+- Press the checklist's name for the list of all of them. The arrows go one back or on.
+- **Reset this** clears the checklist you are in, **Reset all** clears every one (it asks once more). A new flight clears them too.
+- **Settings**: ticking by itself, when the view comes back, text size, opening with the aircraft, and which folder to look in first.
+- **Settings > Show linked items** lists what each item waits for and what the aircraft says now. Use it when you write a checklist: a dataref that does not exist says "Not found".
 
-The window is the page in `com.checkdeck.efb`; `link.js` in it does the talking to the plugin.
+An orange "Not set in the aircraft yet" means you ticked an item and the aircraft disagrees.
 
 ## Checklist files
 
-JSON files in `X-Plane 12/Output/checkdeck/`, one per aircraft, matched by `.acf` name. After a change, use `checkdeck/reload`.
+CheckDeck takes the first of these that exists:
 
-```json
-{
-  "checkdeck": 1,
-  "name": "My aircraft",
-  "aircraft": ["my.acf"],
-  "seat": [-0.34, 0.80, -4.65],
-  "while_looking": ["sim/graphics/view/hide_yoke = 1"],
-  "choices": ["ILS", "Visual"],
-  "sections": [
-    { "id": "power", "name": "Power up", "tip": "...",
-      "items": [
-        { "id": "power.0", "do": "Battery", "set": "ON", "where": "Left console",
-          "at": [[-0.65, 0.16, -5.06]], "face": [0, 1, 0.1],
-          "when": ["sim/cockpit2/electrical/battery_on[0] = 1"] }
-      ] }
-  ]
-}
+1. `<aircraft folder>/<name>_checkdeck.txt`, where `<name>.acf` is the aircraft. For folders with more than one aircraft in them.
+2. `<aircraft folder>/checkdeck.txt`
+3. `Resources/plugins/CheckDeck/checklists/<name>.txt`
+4. Any other `.txt` in that `checklists` folder with the aircraft on its `aircraft:` line.
+
+In Settings you can put the plugin's folder first. After changing a file, press **Settings > Read the file again**. If there is a mistake in it, the window tells you the line.
+
+[checklists/Cessna_172SP.txt](checklists/Cessna_172SP.txt) is an example to copy.
+
+```
+checkdeck 1
+name: My aircraft
+aircraft: my.acf, my_float.acf
+choices: ILS | Visual
+
+[Power up]
+Battery | ON | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.057
+  face: 0 1 0.1
+  when: sim/cockpit2/electrical/battery_on[0] = 1
+Passengers | Briefed
+
+[Before takeoff]
+Flaps | 1 | Pedestal
+-- Entering the runway --
+Strobes | ON | Overhead
+
+[ILS approach]
+only for: ILS
+Course | Final approach course | Glareshield
+
+[Engine fire]
+group: Emergencies
+Thrust | IDLE | Pedestal
 ```
 
-- `at`: where the control is, in metres as in `sim/graphics/view/pilots_head_x/y/z`. Several places give several rings.
-- `face`: which way the panel faces (right, up, back). `[0, 1, 0.1]` is a console seen from above, `[0, 0, 1]` a panel straight ahead. Without it the camera looks from the seat. `eye` gives an exact spot instead. `ring` is the radius in metres, `fov` the zoom.
-- `when`: all must be true. Use `=`, `!=`, `<`, `>`, `<=`, `>=`, with a number or another dataref on the right.
-- `while_looking`: set while the eye is on and put back after, to get a yoke out of the way. The value can differ per aircraft.
-- Section: `choice` shows it only for that choice, `extra` keeps it out of the flow (emergencies), `group` groups it in the list.
+The first line is always `checkdeck 1`. Lines that start with `#` are comments.
 
-`python tools/find_controls.py "<aircraft folder>" out.json` lists where every clickable control is, with X-Plane running.
+**An item** is `name | action | panel`. Only the name is needed. `-- text --` is a heading above the next item.
 
-**Checklists made from a bought aircraft stay on your own PC.** Their text and positions come from that aircraft, so do not publish them. This folder contains none.
+**Lines under an item** start with a space or a tab:
+
+| Line | Means |
+| --- | --- |
+| `when: dataref = 1` | Ticks when this is true. With several `when` lines, all must be. Use `=`, `!=`, `<`, `>`, `<=`, `>=`; the right side is a number or another dataref. `[0]` picks one of an array. |
+| `at: x y z` | Where the control is, which gives the item its eye. In metres, as in `sim/graphics/view/pilots_head_x`, `_y`, `_z`. Several `at` lines give several rings. |
+| `face: right up back` | Which way the panel faces, so that the camera can look straight at it. `0 1 0.1` is a console seen from above, `0 0 1` a panel ahead of you. Without it the camera looks from the seat. |
+| `eye: x y z` | The exact place to look from, instead of `face`. |
+| `ring: 0.05` | Radius of the ring in metres. |
+| `zoom: 40` | Field of view in degrees. |
+
+**Under a checklist's `[name]`:**
+
+| Line | Means |
+| --- | --- |
+| `only for: ILS` | Part of the flight only when this choice is picked. |
+| `group: Emergencies` | Kept apart from the flight, under this heading in the list. |
+
+**At the top of the file:**
+
+| Line | Means |
+| --- | --- |
+| `name:` | Shown in Settings. |
+| `aircraft:` | The `.acf` files it is for. Leave it out and it is for any aircraft in that folder. |
+| `choices:` | Such as the kinds of approach, separated by a vertical bar. |
+| `seat: x y z` | The pilot's eyes. Without it, where they are when you press the eye. |
+| `while looking: dataref = 1` | Set while the eye is on and put back after. For getting the yoke out of the way: `sim/graphics/view/hide_yoke`. |
+
+**Finding positions.** With the aircraft loaded, `python tools/find_controls.py "<aircraft folder>" out.json` lists where every clickable control is.
+
+**Sharing.** Your own words and measurements are yours to share. Text copied from a bought aircraft's manual is not.
+
+## Commands
+
+All start with `checkdeck/`.
+
+| Command | Does |
+| --- | --- |
+| `next` | Tick this item and go to the next |
+| `next_and_look` | The same, and look at the next one |
+| `back` | Untick the last item and return to it |
+| `toggle` | Tick or untick this item |
+| `next_item`, `previous_item` | Move without ticking |
+| `look` | Look at this item, press again to look back |
+| `look_back` | Look back |
+| `next_section`, `previous_section` | Change checklist |
+| `next_choice` | Pick the next choice, such as the approach |
+| `reset_section` | Reset this checklist |
+| `reset_all` | Reset all checklists, without asking |
+| `reload` | Read the checklist file again |
+| `window`, `window_show`, `window_hide` | The window |
+| `self_tick` | Turn ticking by itself on or off |
+
+## DataRefs
+
+All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too.
+
+| DataRef | Type | Holds |
+| --- | --- | --- |
+| `current` | int, write | The current item's number, counted from 0 through the whole file; -1 without a checklist |
+| `current_text`, `current_action`, `current_panel` | text | Its three parts |
+| `current_tick` | int | 0 open, 1 ticked by hand, 2 ticked by itself |
+| `current_met` | int | 1 set in the aircraft, 0 not set, -1 not known |
+| `current_has_view` | int | 1 when it has an eye |
+| `section` | int, write | The current checklist's number |
+| `section_name` | text | Its name |
+| `section_items`, `section_done` | int | How many items it has, and how many are ticked |
+| `sections` | int | How many checklists there are |
+| `items`, `items_done` | int | The same for the whole flight, without the groups and the choices not picked |
+| `ticks`, `met` | int array | `current_tick` and `current_met` of every item |
+| `choice` | int, write | The choice picked |
+| `choice_name` | text | Its name |
+| `look_at` | int, write | The item being looked at, -1 for none. Write a number to look at that item, -1 to look back |
+| `window_open` | int, write | 1 while the window shows |
+| `toggle` | int, write | Write an item's number to tick or untick it |
+| `reset_section` | int, write | Write a checklist's number to reset it |
+| `name`, `file`, `note` | text | The checklist's name and file, or what is wrong |
+| `revision` | int | Goes up each time a file is read |
+| `json`, `links` | text | The checklist, and the linked items with their values now, as JSON for pages |
+| `settings/self_tick` | int, write | 0 or 1 |
+| `settings/look_back_seconds` | int, write | 0 to 60, 0 for never |
+| `settings/text_size` | int, write | 0 small, 1 medium, 2 large |
+| `settings/open_with_aircraft` | int, write | 0 or 1 |
+| `settings/aircraft_folder_first` | int, write | 0 or 1 |
+
+Settings and the window's place are kept in `Output/preferences/CheckDeck.prf`.
 
 ## Build
 
-MSYS2 MinGW-w64 (g++, cmake, ninja), then `bash build.sh`. It also runs the tests. To check a checklist file: `build/checkdeck_tests <file.json>`.
+`bash build.sh` builds `build/CheckDeck` and runs the tests. It needs CMake, Ninja and a C++17 compiler; on Windows use MSYS2 with MinGW-w64. The parts of X-Plane's SDK it needs are in `SDK/`.
+
+`build/checkdeck_tests my_checklist.txt` checks a checklist file without X-Plane.
+
+The **Build** workflow on GitHub (Actions tab, run by hand) builds for Windows, macOS and Linux. Give it a version and it also makes a draft release.
 
 ## Limits
 
-- Windows only so far.
-- No ring in VR.
-- The page talks to the plugin through X-Plane's own web server on this PC. The window looks for X-Plane's web server on its usual port, 8086.
+- Only the Windows build has been flown with so far.
+- The ring does not show in VR.
+- The window reads the checklist through X-Plane's own web server on this PC, at its usual port 8086. If that server is off or moved, the window stays empty; the commands still work.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). X-Plane's SDK in `SDK/` is Laminar Research's, under its own licence there.

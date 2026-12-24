@@ -2,8 +2,10 @@
 
   python find_controls.py "<X-Plane>/Aircraft/<folder>" out.json
 
-Positions come out in the same metres that sim/graphics/view/pilots_head_x/y/z use, so an "at"
-in a CheckDeck profile can take them as they are. Animated parts (gear lever, handles, knobs)
+Give the .acf file instead of the folder when there are several aircraft in it.
+
+Positions come out in the same metres that sim/graphics/view/pilots_head_x/y/z use, so an "at:"
+in a checklist file can take them as they are. Animated parts (gear lever, handles, knobs)
 are placed where they are right now: X-Plane must be running with this aircraft loaded.
 The output describes somebody else's aircraft: keep it on your own PC.
 """
@@ -71,6 +73,12 @@ def along(keys, v):
     return keys[-1][1]
 
 
+def num(s):
+    """Like X-Plane: as much of it as is a number. Real models have a "-2.5.000000" in them."""
+    m = re.match(r"[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?", s)
+    return float(m[0]) if m else 0.0
+
+
 def scan(path, live, off, out):
     verts, idx, man, dev = [], [], None, None
     M, stack, keys, kind = move(0, 0, 0), [], [], None
@@ -80,7 +88,7 @@ def scan(path, live, off, out):
             continue
         c = p[0]
         if c == "VT":
-            verts.append(tuple(map(float, p[1:4])))
+            verts.append(tuple(map(num, p[1:4])))
         elif c in ("IDX", "IDX10"):
             idx += map(int, p[1:])
         elif c == "ANIM_begin":
@@ -88,23 +96,23 @@ def scan(path, live, off, out):
         elif c == "ANIM_end":
             M = stack.pop()
         elif c == "ANIM_trans":
-            a, b = list(map(float, p[1:4])), list(map(float, p[4:7]))
-            v = along([(float(p[7]), a), (float(p[8]), b)], live(p[9])) if len(p) > 9 and p[7] != p[8] else a
+            a, b = list(map(num, p[1:4])), list(map(num, p[4:7]))
+            v = along([(num(p[7]), a), (num(p[8]), b)], live(p[9])) if len(p) > 9 and p[7] != p[8] else a
             M = mul(M, move(*v))
         elif c == "ANIM_rotate":
-            ax, r1, r2 = list(map(float, p[1:4])), float(p[4]), float(p[5])
-            r = along([(float(p[6]), [r1]), (float(p[7]), [r2])], live(p[8]))[0] if len(p) > 8 and p[6] != p[7] else r1
+            ax, r1, r2 = list(map(num, p[1:4])), num(p[4]), num(p[5])
+            r = along([(num(p[6]), [r1]), (num(p[7]), [r2])], live(p[8]))[0] if len(p) > 8 and p[6] != p[7] else r1
             M = mul(M, turn(ax, r))
         elif c == "ANIM_trans_begin":
             kind, keys = p[1] if len(p) > 1 else "none", []
         elif c == "ANIM_trans_key":
-            keys.append((float(p[1]), list(map(float, p[2:5]))))
+            keys.append((num(p[1]), list(map(num, p[2:5]))))
         elif c == "ANIM_trans_end" and keys:
             M = mul(M, move(*along(keys, live(kind))))
         elif c == "ANIM_rotate_begin":
-            kind, keys = (list(map(float, p[1:4])), p[4] if len(p) > 4 else "none"), []
+            kind, keys = (list(map(num, p[1:4])), p[4] if len(p) > 4 else "none"), []
         elif c == "ANIM_rotate_key":
-            keys.append((float(p[1]), [float(p[2])]))
+            keys.append((num(p[1]), [num(p[2])]))
         elif c == "ANIM_rotate_end" and keys:
             M = mul(M, turn(kind[0], along(keys, live(kind[1]))[0]))
         elif c.startswith("ATTR_manip_") and "wheel" not in c:
@@ -129,7 +137,11 @@ def scan(path, live, off, out):
 
 def main(folder, target):
     live = Live()
-    acf = open(glob.glob(os.path.join(folder, "*.acf"))[0], errors="ignore").read()
+    if folder.lower().endswith(".acf"):
+        plane, folder = folder, os.path.dirname(folder)
+    else:
+        plane = sorted(glob.glob(os.path.join(folder, "*.acf")))[0]
+    acf = open(plane, errors="ignore").read()
 
     def val(k):
         return float(re.search(r"^P " + re.escape(k) + r" (\S+)", acf, re.M)[1])

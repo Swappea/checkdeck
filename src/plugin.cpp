@@ -2,6 +2,7 @@
 // Everything X-Plane is in this file; Checklist and Eye know nothing about it.
 #include "Checklist.h"
 #include "Eye.h"
+#include "Settings.h"
 
 #include <XPLMDataAccess.h>
 #include <XPLMDisplay.h>
@@ -29,11 +30,13 @@ namespace {
 constexpr char kApp[] = "com.checkdeck.efb";   // the page's folder
 constexpr int kCockpit3D = 1026;                // sim/graphics/view/view_type in the 3D cockpit; the SDK has no name for it
 constexpr double kMove = 0.6;                  // seconds for the view to travel
-constexpr double kAirborneLook = 5;            // in flight the view comes back by itself after this long
 
 Checklist list;
+Settings settings, saved;
 int revision = 0;
-std::string note;        // why there is no checklist, for the menu and the page
+std::string json;        // the checklist, for the page
+std::string file;        // where it was read from, below the X-Plane folder
+std::string note;        // what is wrong, when there is no checklist
 
 void say(const std::string &s) { XPLMDebugString(("CheckDeck: " + s + "\n").c_str()); }
 
@@ -81,9 +84,9 @@ bool readSide(const Side &s, double &out) {
 // ---- the eye ----
 
 struct View {
-    XPLMDataRef x, y, z, psi, the, fov, seatX, seatY, seatZ, type, ground;
+    XPLMDataRef x, y, z, psi, the, fov, type, ground;
     void find() {
-        const std::string v = "sim/graphics/view/", a = "sim/aircraft/view/acf_pe";
+        const std::string v = "sim/graphics/view/";
         x = XPLMFindDataRef((v + "pilots_head_x").c_str());
         y = XPLMFindDataRef((v + "pilots_head_y").c_str());
         z = XPLMFindDataRef((v + "pilots_head_z").c_str());
@@ -91,9 +94,6 @@ struct View {
         the = XPLMFindDataRef((v + "pilots_head_the").c_str());
         fov = XPLMFindDataRef((v + "field_of_view_deg").c_str());
         type = XPLMFindDataRef((v + "view_type").c_str());
-        seatX = XPLMFindDataRef((a + "X").c_str());
-        seatY = XPLMFindDataRef((a + "Y").c_str());
-        seatZ = XPLMFindDataRef((a + "Z").c_str());
         ground = XPLMFindDataRef("sim/flightmodel/failures/onground_any");
     }
     bool cockpit() const { return XPLMGetDatai(type) == kCockpit3D; }
@@ -104,14 +104,12 @@ struct View {
         XPLMSetDataf(x, float(p.x)); XPLMSetDataf(y, float(p.y)); XPLMSetDataf(z, float(p.z));
         XPLMSetDataf(psi, float(p.psi)); XPLMSetDataf(the, float(p.the)); XPLMSetDataf(fov, float(p.fov));
     }
-    Vec3 seat() const { return {XPLMGetDataf(seatX), XPLMGetDataf(seatY), XPLMGetDataf(seatZ)}; }
 } view;
 
 struct Look {
     enum { Off, Waiting, Going, There, Returning } state = Off;
     int item = -1;
     Pose home, from, to;
-    Vec3 seat;                     // X-Plane's own value follows the head, so keep the one from loading
     double began = 0, arrived = 0;
     bool on() const { return state != Off && state != Returning; }
 } look;
@@ -142,7 +140,7 @@ void goLook(int item) {
     }
     look.item = item;
     look.from = view.read();
-    look.to = lookAt(list.profile().items[item], list.profile().hasSeat ? list.profile().seat : look.seat);
+    look.to = lookAt(list.profile().items[item], list.profile().hasSeat ? list.profile().seat : Vec3{look.home.x, look.home.y, look.home.z});
     look.state = Look::Going;
     look.began = now;
     wake();
@@ -193,7 +191,7 @@ void moveView() {
     if (look.state == Look::There) {
         // The pilot moved on (a quick look, a big pan): the view is theirs.
         if (apart(view.read(), look.to) > 0.35) { letGo(); return; }
-        if (!XPLMGetDatai(view.ground) && now - look.arrived > kAirborneLook) goHome();
+        if (!XPLMGetDatai(view.ground) && settings.lookBack && now - look.arrived > settings.lookBack) goHome();
         return;
     }
     const double t = (now - look.began) / kMove;
@@ -228,13 +226,13 @@ void drawRing(XPLMWindowID w, void *) {
         XPLMLineLoopWithWidth(colour, 5, v, 64);
     }
     if (!font) return;
-    const std::string line = item.text + (item.set.empty() ? "" : ":  " + item.set);
-    const float half = std::max(XPLMFontMeasureString(font, 24, line.c_str()), XPLMFontMeasureString(font, 15, item.where.c_str())) / 2 + 22;
+    const std::string line = item.text + (item.action.empty() ? "" : ":  " + item.action);
+    const float half = std::max(XPLMFontMeasureString(font, 24, line.c_str()), XPLMFontMeasureString(font, 15, item.panel.c_str())) / 2 + 22;
     const float cx = float(l + width / 2), y0 = float(b + height * 0.07);
     const XPLMVertex_t box[4] = {{cx - half, y0}, {cx + half, y0}, {cx + half, y0 + 72}, {cx - half, y0 + 72}};
     XPLMPolygon(XPLMMakeColor(0.06f, 0.08f, 0.12f, 0.88f), box, 4);
     XPLMFontDrawString(font, colour, 24, cx, y0 + 39, line.c_str(), xplm_JustCenter);
-    XPLMFontDrawString(font, XPLMMakeColor(0.78f, 0.82f, 0.88f, 1), 15, cx, y0 + 15, item.where.c_str(), xplm_JustCenter);
+    XPLMFontDrawString(font, XPLMMakeColor(0.78f, 0.82f, 0.88f, 1), 15, cx, y0 + 15, item.panel.c_str(), xplm_JustCenter);
 }
 
 int passClick(XPLMWindowID, int, int, XPLMMouseStatus, void *) { return 0; }
@@ -320,18 +318,36 @@ std::string fileUrl(const fs::path &p) {
     return out;
 }
 
-void togglePage() {
-    if (page) {
-        XPLMSetWindowIsVisible(page, !XPLMGetWindowIsVisible(page));
-        return;
-    }
+fs::path settingsFile() { return fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.prf"; }
+
+void saveSettings() {
+    if (page && !XPLMWindowIsPoppedOut(page) && !XPLMWindowIsInVR(page))
+        XPLMGetWindowGeometry(page, &settings.left, &settings.top, &settings.right, &settings.bottom);
+    if (settings == saved) return;
+    std::ofstream f(settingsFile(), std::ios::binary | std::ios::trunc);
+    f << settings.text();
+    if (f.flush()) saved = settings;
+    else say("could not write " + settingsFile().u8string());
+}
+
+bool pageShown() { return page && XPLMGetWindowIsVisible(page); }
+
+void showPage(bool show) {
+    if (show == pageShown()) return;
+    if (!show) { saveSettings(); XPLMSetWindowIsVisible(page, 0); return; }
+    if (page) { XPLMSetWindowIsVisible(page, 1); return; }
     int l, t, r, b;
     XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
     XPLMCreateWindow_t p = windowParams();
     p.left = l + 60;
     p.top = t - 90;
-    p.right = p.left + 460;
-    p.bottom = std::max(b + 60, p.top - 760);
+    p.right = p.left + 500;
+    p.bottom = std::max(b + 60, p.top - 800);
+    // Where it was last time, unless that is off the screen now.
+    if (settings.right - settings.left >= 400 && settings.top - settings.bottom >= 320 &&
+        settings.left >= l - 200 && settings.left < r - 100 && settings.top <= t && settings.top > b + 100) {
+        p.left = settings.left; p.top = settings.top; p.right = settings.right; p.bottom = settings.bottom;
+    }
     p.visible = 1;
     p.decorateAsFloatingWindow = xplm_WindowDecorationRoundRectangle;
     p.layer = xplm_WindowLayerFloatingWindows;
@@ -342,42 +358,64 @@ void togglePage() {
     page = XPLMCreateWindowEx(&p);
     if (!page) { say("X-Plane could not open the checklist window"); return; }
     XPLMSetWindowTitle(page, "CheckDeck");
-    XPLMSetWindowResizingLimits(page, 340, 320, 1100, 1600);
+    XPLMSetWindowResizingLimits(page, 400, 320, 1100, 1600);
     XPLMWindowSetURL(page, fileUrl(pluginFolder() / kApp / "index.html").c_str());
 }
 
 // ---- finding the checklist for this aircraft ----
 
-std::string lower(std::string s) { for (auto &c : s) c = char(std::tolower((unsigned char)c)); return s; }
+// In the order they count. The aircraft's folder: my_checkdeck.txt for my.acf (a folder can
+// hold several aircraft), then checkdeck.txt. The plugin's: checklists/my.txt, then any file
+// in there that names my.acf.
+struct Place { fs::path file; bool mustName; };
+
+std::vector<Place> places(const fs::path &aircraft, const std::string &acf) {
+    const std::string stem = fs::u8path(acf).stem().u8string();
+    const fs::path own = pluginFolder() / "checklists";
+    std::vector<Place> a = {{aircraft / fs::u8path(stem + "_checkdeck.txt"), false}, {aircraft / "checkdeck.txt", false}};
+    std::vector<Place> p = {{own / fs::u8path(stem + ".txt"), false}};
+    std::error_code ec;
+    std::vector<fs::path> rest;
+    for (fs::directory_iterator i(own, ec), end; !ec && i != end; i.increment(ec))
+        if (i->path().extension() == ".txt" && i->path() != p[0].file) rest.push_back(i->path());
+    std::sort(rest.begin(), rest.end());
+    for (const auto &f : rest) p.push_back({f, true});
+    auto &first = settings.aircraftFolderFirst ? a : p, &second = settings.aircraftFolderFirst ? p : a;
+    first.insert(first.end(), second.begin(), second.end());
+    return first;
+}
+
+std::string shortPath(const fs::path &p) {
+    const std::string full = p.generic_u8string(), root = fs::u8path(systemPath()).generic_u8string();
+    return full.compare(0, root.size(), root) == 0 ? full.substr(root.size()) : full;
+}
 
 void loadForAircraft() {
-    char file[512] = "", path[1024] = "";
-    XPLMGetNthAircraftModel(XPLM_USER_AIRCRAFT, file, path);
-    const fs::path folder = fs::u8path(systemPath()) / "Output" / "checkdeck";
-    std::error_code ec;
-    fs::create_directories(folder, ec);
-    if (look.state == Look::Off || look.state == Look::Waiting) look.seat = view.seat();
+    char acf[512] = "", path[1024] = "";
+    XPLMGetNthAircraftModel(XPLM_USER_AIRCRAFT, acf, path);
     letGo();
     setLooking(false);
     refs.clear();
     list.clear();
-    note = std::string("No checklist for ") + file;
-    std::vector<fs::path> files;
-    for (fs::directory_iterator i(folder, ec), end; !ec && i != end; i.increment(ec))
-        if (lower(i->path().extension().u8string()) == ".json") files.push_back(i->path());
-    std::sort(files.begin(), files.end());
-    for (const auto &f : files) {
+    json.clear();
+    file.clear();
+    note = *acf ? std::string("No checklist for ") + acf : "No aircraft yet";
+    std::error_code ec;
+    if (*acf) for (const auto &place : places(fs::u8path(path).parent_path(), acf)) {
+        if (!fs::is_regular_file(place.file, ec)) continue;
         Profile p;
         std::string error;
-        if (!parseProfile(slurp(f), p, error)) {
-            note = f.filename().u8string() + ": " + error;
-            say(note);
-            continue;
+        if (!parseProfile(slurp(place.file), p, error)) {
+            say(shortPath(place.file) + ", " + error);
+            if (place.mustName) continue;      // some other aircraft's file, as far as we can tell
+            note = shortPath(place.file) + ", " + error;   // yours, with a mistake in it: say so, do not hide it
+            break;
         }
-        const bool mine = std::any_of(p.aircraft.begin(), p.aircraft.end(), [&](const std::string &a) { return lower(a) == lower(file); });
-        if (!mine) continue;
-        note = p.name;
-        say("using " + f.filename().u8string() + ": " + std::to_string(p.items.size()) + " items for " + file);
+        if (!isFor(p, acf) || (place.mustName && p.aircraft.empty())) continue;
+        file = shortPath(place.file);
+        note.clear();
+        say("using " + file + ": " + std::to_string(p.items.size()) + " items for " + acf);
+        json = toJson(p);
         list.load(std::move(p));
         break;
     }
@@ -387,39 +425,49 @@ void loadForAircraft() {
 
 // ---- commands ----
 
-enum Do { Next, NextLook, Back, LookNow, Window, SectionNext, SectionBack, Restart, Reload };
-struct Command { const char *name, *text; Do what; XPLMCommandRef ref; } commands[] = {
-    {"checkdeck/next", "Tick this item and go to the next", Next, nullptr},
-    {"checkdeck/next_and_look", "Tick this item, then look at the next one", NextLook, nullptr},
-    {"checkdeck/back", "Untick the last item", Back, nullptr},
-    {"checkdeck/look", "Look at this item, press again to look back", LookNow, nullptr},
-    {"checkdeck/window", "Show or hide the checklist window", Window, nullptr},
-    {"checkdeck/next_section", "Go to the next checklist", SectionNext, nullptr},
-    {"checkdeck/previous_section", "Go to the previous checklist", SectionBack, nullptr},
-    {"checkdeck/restart", "Untick everything", Restart, nullptr},
-    {"checkdeck/reload", "Read the checklist files again", Reload, nullptr},
-};
+int inRange(int v, int low, int high) { return std::clamp(v, low, high); }
 
-void run(Do what) {
-    switch (what) {
-    case Next: list.next(); follow(false); break;
-    case NextLook: list.next(); follow(true); break;
-    case Back: list.back(); follow(false); break;
-    case LookNow: look.on() ? goHome() : goLook(list.current()); break;
-    case Window: togglePage(); break;
-    case SectionNext: list.moveSection(1); follow(false); break;
-    case SectionBack: list.moveSection(-1); follow(false); break;
-    case Restart: goHome(); list.restart(); break;
-    case Reload: goHome(); loadForAircraft(); break;
-    }
+void setSetting(const Setting &s, int v) {
+    v = inRange(v, s.low, s.high);
+    if (settings.*s.value == v) return;
+    settings.*s.value = v;
+    saveSettings();
+    if (s.value == &Settings::aircraftFolderFirst) { goHome(); loadForAircraft(); }
 }
 
+int section() { return list.sectionOf(list.current()); }
+void lookToggle() { if (look.on()) goHome(); else goLook(list.current()); }
+
+struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } commands[] = {
+    {"checkdeck/next", "Tick this item and go to the next", [] { list.next(); follow(false); }, nullptr},
+    {"checkdeck/next_and_look", "Tick this item, then look at the next one", [] { list.next(); follow(true); }, nullptr},
+    {"checkdeck/back", "Untick the last item and return to it", [] { list.back(); follow(false); }, nullptr},
+    {"checkdeck/toggle", "Tick or untick this item", [] { list.toggle(list.current()); follow(false); }, nullptr},
+    {"checkdeck/next_item", "Go to the next item, ticking nothing", [] { list.step(1); follow(false); }, nullptr},
+    {"checkdeck/previous_item", "Go to the previous item, ticking nothing", [] { list.step(-1); follow(false); }, nullptr},
+    {"checkdeck/look", "Look at this item, press again to look back", lookToggle, nullptr},
+    {"checkdeck/look_back", "Look back to where you were", goHome, nullptr},
+    {"checkdeck/next_section", "Go to the next checklist", [] { list.moveSection(1); follow(false); }, nullptr},
+    {"checkdeck/previous_section", "Go to the previous checklist", [] { list.moveSection(-1); follow(false); }, nullptr},
+    {"checkdeck/next_choice", "Pick the next choice, such as the approach", [] {
+        const int n = int(list.profile().choices.size());
+        if (n) list.setChoice((list.choice() + 1) % n);
+    }, nullptr},
+    {"checkdeck/reset_section", "Reset this checklist", [] { list.resetSection(section()); follow(false); }, nullptr},
+    {"checkdeck/reset_all", "Reset all checklists", [] { goHome(); list.restart(); }, nullptr},
+    {"checkdeck/reload", "Read the checklist file again", [] { goHome(); loadForAircraft(); }, nullptr},
+    {"checkdeck/window", "Show or hide the checklist window", [] { showPage(!pageShown()); }, nullptr},
+    {"checkdeck/window_show", "Show the checklist window", [] { showPage(true); }, nullptr},
+    {"checkdeck/window_hide", "Hide the checklist window", [] { showPage(false); }, nullptr},
+    {"checkdeck/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
+};
+
 int onCommand(XPLMCommandRef, XPLMCommandPhase phase, void *c) {
-    if (phase == xplm_CommandBegin) run(static_cast<Command *>(c)->what);
+    if (phase == xplm_CommandBegin) static_cast<Command *>(c)->run();
     return 0;
 }
 
-// ---- datarefs we offer: how the pages follow and steer us ----
+// ---- datarefs we offer: for the page, and for keys, displays and other plugins ----
 
 int ints(const std::vector<int> &v, int *out, int offset, int max) {
     if (!out) return int(v.size());
@@ -437,36 +485,121 @@ int bytes(const std::string &s, void *out, int offset, int max) {
 std::vector<XPLMDataRef> offered;
 using GetInt = int (*)(void *);
 using SetInt = void (*)(void *, int);
+using Text = const std::string &(*)();
 
-void offerInt(const char *name, GetInt get, SetInt set = nullptr) {
+void offerInt(const char *name, GetInt get, SetInt set = nullptr, void *ref = nullptr) {
     offered.push_back(XPLMRegisterDataAccessor(name, xplmType_Int, set != nullptr, get, set, nullptr, nullptr, nullptr,
-        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr));
+        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, ref, ref));
 }
 void offerInts(const char *name, XPLMGetDatavi_f get) {
     offered.push_back(XPLMRegisterDataAccessor(name, xplmType_IntArray, 0, nullptr, nullptr, nullptr, nullptr, nullptr,
         nullptr, get, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr));
 }
-void offerText(const char *name, XPLMGetDatab_f get) {
+void offerText(const char *name, Text text) {
     offered.push_back(XPLMRegisterDataAccessor(name, xplmType_Data, 0, nullptr, nullptr, nullptr, nullptr, nullptr,
-        nullptr, nullptr, nullptr, nullptr, nullptr, get, nullptr, nullptr, nullptr));
+        nullptr, nullptr, nullptr, nullptr, nullptr,
+        [](void *t, void *o, int at, int max) { return bytes(reinterpret_cast<Text>(t)(), o, at, max); }, nullptr,
+        reinterpret_cast<void *>(text), nullptr));
+}
+
+const std::string kNone;
+const Item *item() { return list.current() < 0 ? nullptr : &list.profile().items[list.current()]; }
+
+// Every linked item with its conditions and what the aircraft says now, for the page that
+// shows them: [{"item":3,"when":[{"text":"a/b = 1","now":0}]}]. "now" is null without a dataref.
+const std::string &links() {
+    static std::string text;
+    static double made = -1;
+    static int of = -1;
+    const double now = XPLMGetElapsedTime();
+    if (of == revision && now >= made && now - made < 0.4) return text;
+    made = now;
+    of = revision;
+    text = "[";
+    const auto &items = list.profile().items;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (items[i].when.empty()) continue;
+        text += std::string(text.size() > 1 ? "," : "") + "{\"item\":" + std::to_string(i) + ",\"when\":[";
+        for (size_t c = 0; c < items[i].when.size(); ++c) {
+            const Condition &w = items[i].when[c];
+            double v = 0;
+            char number[32] = "null";
+            if (readSide(w.a.name.empty() ? w.b : w.a, v) && std::isfinite(v)) std::snprintf(number, sizeof number, "%.6g", v);
+            text += std::string(c ? "," : "") + "{\"text\":" + quoted(w.text) + ",\"now\":" + number + "}";
+        }
+        text += "]}";
+    }
+    return text += "]";
+}
+
+int doneInFlight(bool count) {      // items ticked, or items there are, in the checklists of this flight
+    int n = 0;
+    const auto &p = list.profile();
+    for (int s = 0; s < int(p.sections.size()); ++s)
+        if (list.inFlow(s)) n += count ? p.sections[s].count : list.ticked(s);
+    return n;
 }
 
 void offerAll() {
-    offerInt("checkdeck/revision", [](void *) { return revision; });
-    offerText("checkdeck/profile", [](void *, void *o, int at, int max) { return bytes(list.profile().json, o, at, max); });
-    offerText("checkdeck/note", [](void *, void *o, int at, int max) { return bytes(note, o, at, max); });
+    offerInt("checkdeck/revision", [](void *) { return revision; });          // goes up when a checklist is read
+    offerText("checkdeck/name", []() -> const std::string & { return list.profile().name; });
+    offerText("checkdeck/file", []() -> const std::string & { return file; });
+    offerText("checkdeck/note", []() -> const std::string & { return note; });
+    offerText("checkdeck/json", []() -> const std::string & { return json; });
+    offerText("checkdeck/links", links);
     offerInts("checkdeck/ticks", [](void *, int *o, int at, int max) { return ints(list.ticks(), o, at, max); });
     offerInts("checkdeck/met", [](void *, int *o, int at, int max) { return ints(list.met(), o, at, max); });
+    offerInt("checkdeck/items", [](void *) { return doneInFlight(true); });
+    offerInt("checkdeck/items_done", [](void *) { return doneInFlight(false); });
+
     offerInt("checkdeck/current", [](void *) { return list.current(); }, [](void *, int i) { list.setCurrent(i); follow(false); });
+    offerText("checkdeck/current_text", []() -> const std::string & { return item() ? item()->text : kNone; });
+    offerText("checkdeck/current_action", []() -> const std::string & { return item() ? item()->action : kNone; });
+    offerText("checkdeck/current_panel", []() -> const std::string & { return item() ? item()->panel : kNone; });
+    offerInt("checkdeck/current_tick", [](void *) { return item() ? list.ticks()[list.current()] : 0; });
+    offerInt("checkdeck/current_met", [](void *) { return item() ? list.met()[list.current()] : -1; });
+    offerInt("checkdeck/current_has_view", [](void *) { return int(item() && !item()->at.empty()); });
+
+    offerInt("checkdeck/section", [](void *) { return section(); }, [](void *, int s) { list.setSection(s); follow(false); });
+    offerText("checkdeck/section_name", []() -> const std::string & { return section() < 0 ? kNone : list.profile().sections[section()].name; });
+    offerInt("checkdeck/section_items", [](void *) { return section() < 0 ? 0 : list.profile().sections[section()].count; });
+    offerInt("checkdeck/section_done", [](void *) { return list.ticked(section()); });
+    offerInt("checkdeck/sections", [](void *) { return int(list.profile().sections.size()); });
+
     offerInt("checkdeck/choice", [](void *) { return list.choice(); }, [](void *, int i) { list.setChoice(i); });
+    offerText("checkdeck/choice_name", []() -> const std::string & {
+        return list.choice() < int(list.profile().choices.size()) ? list.profile().choices[list.choice()] : kNone;
+    });
     // Write an item's number to look at it, -1 to look back.
     offerInt("checkdeck/look_at", [](void *) { return look.on() ? look.item : -1; }, [](void *, int i) {
         if (i < 0) goHome();
         else goLook(i);
     });
+    offerInt("checkdeck/window_open", [](void *) { return int(pageShown()); }, [](void *, int v) { showPage(v != 0); });
     // Write only: they do something once and read -1.
     offerInt("checkdeck/toggle", [](void *) { return -1; }, [](void *, int i) { list.toggle(i); follow(false); });
     offerInt("checkdeck/reset_section", [](void *) { return -1; }, [](void *, int i) { list.resetSection(i); follow(false); });
+
+    for (int i = 0; i < 5; ++i) {       // the window's place is ours alone
+        static std::string names[5];
+        names[i] = std::string("checkdeck/settings/") + kSettings[i].name;
+        offerInt(names[i].c_str(), [](void *s) { return settings.*static_cast<const Setting *>(s)->value; },
+            [](void *s, int v) { setSetting(*static_cast<const Setting *>(s), v); }, const_cast<Setting *>(&kSettings[i]));
+    }
+}
+
+// DataRefTool and DataRefEditor list a plugin's datarefs when told their names.
+void tellDatarefTools() {
+    for (const char *tool : {"com.leecbaker.datareftool", "xplanesdk.examples.DataRefEditor"}) {
+        const XPLMPluginID id = XPLMFindPluginBySignature(tool);
+        if (id == XPLM_NO_PLUGIN_ID) continue;
+        for (XPLMDataRef r : offered) {
+            XPLMDataRefInfo_t info{};
+            info.structSize = sizeof(info);
+            XPLMGetDataRefInfo(r, &info);
+            if (info.name) XPLMSendMessageToPlugin(id, 0x01000000, const_cast<char *>(info.name));
+        }
+    }
 }
 
 // ---- running ----
@@ -482,13 +615,15 @@ void loadFont() {
 }
 
 double lastCheck = 0;
+bool told = false;
 
 float tick(float, float, int, void *) {
     loadFont();
+    if (!told) { told = true; tellDatarefTools(); }
     const double now = XPLMGetElapsedTime();
     if (list.loaded() && (now - lastCheck >= 0.2 || now < lastCheck)) {
         const int before = list.current();
-        list.update(readSide, std::clamp(now - lastCheck, 0.0, 0.5));
+        list.update(readSide, std::clamp(now - lastCheck, 0.0, 0.5), settings.selfTick);
         lastCheck = now;
         // The switch was just set while we looked at it: on to the next one.
         if (look.on() && look.item == before && list.current() != before) follow(true);
@@ -497,6 +632,12 @@ float tick(float, float, int, void *) {
     moveView();
     showRing();
     return look.state == Look::Off ? 0.2f : -1.0f;
+}
+
+void lookBackNow() {
+    if (look.state != Look::Off && look.state != Look::Waiting) view.write(look.home);
+    look.state = Look::Off;
+    showRing();
 }
 
 XPLMMenuID menu = nullptr;
@@ -517,8 +658,8 @@ PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
     menu = XPLMCreateMenu("CheckDeck", XPLMFindPluginsMenu(), menuItem, nullptr, nullptr);
     const std::pair<const char *, const char *> entries[] = {
         {"Show or hide the checklist", "checkdeck/window"}, {"Look at this item", "checkdeck/look"},
-        {"Tick and look at the next", "checkdeck/next_and_look"}, {"Untick everything", "checkdeck/restart"},
-        {"Read the checklist files again", "checkdeck/reload"}};
+        {"Tick, look at next", "checkdeck/next_and_look"}, {"Reset this checklist", "checkdeck/reset_section"},
+        {"Reset all checklists", "checkdeck/reset_all"}, {"Read the checklist file again", "checkdeck/reload"}};
     for (const auto &e : entries) XPLMAppendMenuItemWithCommand(menu, e.first, XPLMFindCommand(e.second));
     return 1;
 }
@@ -531,14 +672,16 @@ PLUGIN_API int XPluginEnable() {
     p.callbackFunc = tick;
     loop = XPLMCreateFlightLoop(&p);
     XPLMScheduleFlightLoop(loop, 0.2f, 1);
+    settings.read(slurp(settingsFile()));
+    saved = settings;
+    told = false;
     loadForAircraft();
     return 1;
 }
 
 PLUGIN_API void XPluginDisable() {
-    if (look.state != Look::Off && look.state != Look::Waiting) view.write(look.home);
-    look.state = Look::Off;
-    showRing();
+    lookBackNow();
+    saveSettings();
     if (page) { XPLMDestroyWindow(page); page = nullptr; }
     if (loop) { XPLMDestroyFlightLoop(loop); loop = nullptr; }
     for (auto &c : commands) XPLMUnregisterCommandHandler(c.ref, onCommand, 1, &c);
@@ -553,6 +696,11 @@ PLUGIN_API void XPluginStop() {
 }
 
 PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
-    if (message == XPLM_MSG_PLANE_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) loadForAircraft();
+    if (message == XPLM_MSG_PLANE_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) {
+        loadForAircraft();
+        if (settings.openWithAircraft && list.loaded()) showPage(true);
+    }
+    // X-Plane keeps the zoom in its preferences: ours must not be the one it finds there.
+    if (message == XPLM_MSG_WILL_WRITE_PREFS) { lookBackNow(); saveSettings(); }
     if (message == XPLM_MSG_AIRPORT_LOADED && list.loaded()) { letGo(); list.restart(); }  // a new flight
 }

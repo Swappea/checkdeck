@@ -1,9 +1,11 @@
 #include "Checklist.h"
 
-#include "Json.h"
-
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <locale>
+#include <sstream>
 
 namespace {
 
@@ -32,10 +34,35 @@ bool parseSide(const std::string &raw, Side &out) {
     return true;
 }
 
-bool vec(const Json &j, Vec3 &v) {
-    if (j.list.size() != 3) return false;
-    v = {j.list[0].number, j.list[1].number, j.list[2].number};
-    return true;
+bool vec(const std::string &s, Vec3 &v) {
+    std::istringstream in(s);
+    in.imbue(std::locale::classic());
+    std::string rest;
+    return (in >> v.x >> v.y >> v.z) && !(in >> rest);
+}
+
+bool positive(const std::string &s, double &v) {
+    char *stop = nullptr;
+    v = std::strtod(s.c_str(), &stop);
+    return stop != s.c_str() && *stop == 0 && v > 0;
+}
+
+std::string lower(std::string s) { for (auto &c : s) c = char(std::tolower((unsigned char)c)); return s; }
+
+std::vector<std::string> split(const std::string &s, char by) {
+    std::vector<std::string> out;
+    std::istringstream in(s);
+    for (std::string part; std::getline(in, part, by);) out.push_back(trim(part));
+    return out;
+}
+
+// "key: value", when the key is one of these. Anything else is an item that has a colon in it.
+bool keyed(const std::string &line, const std::vector<std::string> &keys, std::string &key, std::string &value) {
+    const auto at = line.find(':');
+    if (at == std::string::npos) return false;
+    key = lower(trim(line.substr(0, at)));
+    value = trim(line.substr(at + 1));
+    return std::find(keys.begin(), keys.end(), key) != keys.end();
 }
 
 bool holds(const Condition &c, const Reader &read, bool &known) {
@@ -66,72 +93,135 @@ bool parseCondition(const std::string &text, Condition &out) {
     out.op = c == '<' && eq ? 'l' : c == '>' && eq ? 'g' : c;
     out.a = Side();
     out.b = Side();
+    out.text = trim(text);
     return parseSide(text.substr(0, at), out.a) && parseSide(text.substr(at + len), out.b);
 }
 
-bool parseProfile(const std::string &json, Profile &out, std::string &error) {
-    Json j;
-    if (!JsonReader::parse(json, j, error)) return false;
-    if (j["checkdeck"].number != 1) { error = "not a CheckDeck checklist (\"checkdeck\": 1 is missing)"; return false; }
+bool parseProfile(const std::string &file, Profile &out, std::string &error) {
     Profile p;
-    p.json = json;
-    p.name = j["name"].str();
-    for (const auto &a : j["aircraft"].list) p.aircraft.push_back(a.str());
-    if (j.has("seat")) {
-        if (!vec(j["seat"], p.seat)) { error = "\"seat\" needs [x, y, z]"; return false; }
-        p.hasSeat = true;
-    }
-    for (const auto &w : j["while_looking"].list) {
-        Condition c;
-        if (!parseCondition(w.str(), c) || c.op != '=' || c.a.name.empty() || !c.b.name.empty()) { error = "\"while_looking\": cannot read \"" + w.str() + "\""; return false; }
-        p.looking.push_back(c);
-    }
-    for (const auto &c : j["choices"].list) p.choices.push_back(c.str());
-    for (const auto &s : j["sections"].list) {
-        Section sec;
-        sec.id = s["id"].str();
-        sec.name = s["name"].str();
-        sec.choice = s["choice"].str();
-        sec.extra = s["extra"].number != 0;
-        sec.first = int(p.items.size());
-        if (!sec.choice.empty() && std::find(p.choices.begin(), p.choices.end(), sec.choice) == p.choices.end()) {
-            error = "section " + sec.id + ": \"" + sec.choice + "\" is not one of the choices";
-            return false;
+    std::string raw, key, value, heading;
+    int n = 0;
+    bool marked = false;
+    auto fail = [&](const std::string &why) { error = "line " + std::to_string(n) + ": " + why; return false; };
+    std::istringstream in(file.compare(0, 3, "\xEF\xBB\xBF") == 0 ? file.substr(3) : file);
+    while (std::getline(in, raw)) {
+        ++n;
+        if (!raw.empty() && raw.back() == '\r') raw.pop_back();
+        const std::string line = trim(raw);
+        if (line.empty() || line[0] == '#') continue;
+        if (!marked) {
+            if (lower(line) != "checkdeck 1") return fail("a checklist file starts with \"checkdeck 1\"");
+            marked = true;
+            continue;
         }
-        for (const auto &i : s["items"].list) {
-            Item it;
-            it.id = i["id"].str();
-            it.text = i["do"].str();
-            it.set = i["set"].str();
-            it.where = i["where"].str();
-            it.fov = i["fov"].number;
-            it.ring = i["ring"].number;
-            for (const auto &a : i["at"].list) {
-                Vec3 v;
-                if (!vec(a, v)) { error = "item " + it.id + ": \"at\" needs [x, y, z] places"; return false; }
-                it.at.push_back(v);
-            }
-            if (i.has("face")) {
-                if (!vec(i["face"], it.face) || (!it.face.x && !it.face.y && !it.face.z)) { error = "item " + it.id + ": \"face\" needs [x, y, z]"; return false; }
-                it.hasFace = true;
-            }
-            if (i.has("eye")) {
-                if (!vec(i["eye"], it.eye)) { error = "item " + it.id + ": \"eye\" needs [x, y, z]"; return false; }
-                it.hasEye = true;
-            }
-            for (const auto &w : i["when"].list) {
+        const bool indented = raw[0] == ' ' || raw[0] == '\t';
+
+        if (line[0] == '[') {
+            if (line.back() != ']' || line.size() < 3) return fail("a checklist's name goes in [ ]");
+            Section s;
+            s.name = trim(line.substr(1, line.size() - 2));
+            s.first = int(p.items.size());
+            p.sections.push_back(s);
+            heading.clear();
+            continue;
+        }
+        if (p.sections.empty()) {          // about the whole file
+            if (!keyed(line, {"name", "aircraft", "seat", "while looking", "choices"}, key, value))
+                return fail("expected name, aircraft, seat, while looking, choices, or the first [checklist]");
+            if (key == "name") p.name = value;
+            else if (key == "aircraft") for (const auto &a : split(value, ',')) p.aircraft.push_back(a);
+            else if (key == "choices") p.choices = split(value, '|');
+            else if (key == "seat") {
+                if (!vec(value, p.seat)) return fail("seat needs three numbers");
+                p.hasSeat = true;
+            } else {
                 Condition c;
-                if (!parseCondition(w.str(), c)) { error = "item " + it.id + ": cannot read \"" + w.str() + "\""; return false; }
-                it.when.push_back(c);
+                if (!parseCondition(value, c) || c.op != '=' || c.a.name.empty() || !c.b.name.empty()) return fail("while looking needs \"dataref = number\"");
+                p.looking.push_back(c);
             }
-            p.items.push_back(it);
+            continue;
         }
-        sec.count = int(p.items.size()) - sec.first;
-        p.sections.push_back(sec);
+        Section &sec = p.sections.back();
+        if (!indented) {
+            if (!sec.count && keyed(line, {"group", "only for"}, key, value)) {
+                if (key == "group") { sec.group = value; continue; }
+                if (std::find(p.choices.begin(), p.choices.end(), value) == p.choices.end()) return fail("\"" + value + "\" is not one of the choices");
+                sec.choice = value;
+                continue;
+            }
+            if (line.compare(0, 2, "--") == 0) {
+                const auto a = line.find_first_not_of("- "), b = line.find_last_not_of("- ");
+                heading = a == std::string::npos ? "" : line.substr(a, b - a + 1);
+                continue;
+            }
+            const auto parts = split(line, '|');
+            if (parts.empty() || parts[0].empty()) return fail("an item needs a name: name | action | panel");
+            if (parts.size() > 3) return fail("an item has three parts at most: name | action | panel");
+            Item it;
+            it.text = parts[0];
+            if (parts.size() > 1) it.action = parts[1];
+            if (parts.size() > 2) it.panel = parts[2];
+            it.heading = heading;
+            it.line = n;
+            heading.clear();
+            p.items.push_back(it);
+            ++sec.count;
+            continue;
+        }
+        if (!sec.count) return fail("an indented line belongs to an item, and there is none above it");
+        Item &it = p.items.back();
+        if (!keyed(line, {"when", "at", "face", "eye", "ring", "zoom"}, key, value)) return fail("expected when, at, face, eye, ring or zoom");
+        if (key == "when") {
+            Condition c;
+            if (!parseCondition(value, c)) return fail("cannot read \"" + value + "\"");
+            it.when.push_back(c);
+        } else if (key == "at") {
+            Vec3 v;
+            if (!vec(value, v)) return fail("at needs three numbers");
+            it.at.push_back(v);
+        } else if (key == "face") {
+            if (!vec(value, it.face) || (!it.face.x && !it.face.y && !it.face.z)) return fail("face needs three numbers, not all 0");
+            it.hasFace = true;
+        } else if (key == "eye") {
+            if (!vec(value, it.eye)) return fail("eye needs three numbers");
+            it.hasEye = true;
+        } else if (!positive(value, key == "ring" ? it.ring : it.fov)) return fail(key + " needs a number above 0");
     }
-    if (p.items.empty()) { error = "it has no items"; return false; }
+    if (!marked) return fail("the file is empty");
+    if (p.items.empty()) return fail("there are no items");
     out = std::move(p);
     return true;
+}
+
+bool isFor(const Profile &p, const std::string &acf) {
+    return p.aircraft.empty() || std::any_of(p.aircraft.begin(), p.aircraft.end(), [&](const std::string &a) { return lower(a) == lower(acf); });
+}
+
+std::string quoted(const std::string &s) {
+    std::string out = "\"";
+    for (unsigned char c : s) {
+        if (c == '"' || c == '\\') { out += '\\'; out += char(c); }
+        else if (c < 0x20) { char u[8]; std::snprintf(u, sizeof u, "\\u%04x", c); out += u; }
+        else out += char(c);
+    }
+    return out + '"';
+}
+
+std::string toJson(const Profile &p) {
+    std::string o = "{\"name\":" + quoted(p.name) + ",\"choices\":[";
+    for (size_t i = 0; i < p.choices.size(); ++i) o += (i ? "," : "") + quoted(p.choices[i]);
+    o += "],\"sections\":[";
+    for (size_t s = 0; s < p.sections.size(); ++s) {
+        const Section &q = p.sections[s];
+        o += std::string(s ? "," : "") + "{\"name\":" + quoted(q.name) + ",\"choice\":" + quoted(q.choice) + ",\"group\":" + quoted(q.group) + ",\"items\":[";
+        for (int i = q.first; i < q.first + q.count; ++i) {
+            const Item &it = p.items[i];
+            o += std::string(i > q.first ? "," : "") + "{\"text\":" + quoted(it.text) + ",\"action\":" + quoted(it.action) + ",\"panel\":" + quoted(it.panel) +
+                 ",\"heading\":" + quoted(it.heading) + ",\"line\":" + std::to_string(it.line) + ",\"view\":" + (it.at.empty() ? "false" : "true") + "}";
+        }
+        o += "]}";
+    }
+    return o + "]}";
 }
 
 void Checklist::load(Profile p) {
@@ -161,7 +251,7 @@ int Checklist::sectionOf(int item) const {
 
 bool Checklist::inFlow(int s) const {
     const auto &q = profile_.sections[s];
-    return !q.extra && (q.choice.empty() ||
+    return q.group.empty() && (q.choice.empty() ||
         (choice_ < int(profile_.choices.size()) && q.choice == profile_.choices[choice_]));
 }
 
@@ -183,7 +273,7 @@ void Checklist::goOn(bool nextSection) {
     if (s < 0) return;
     int i = firstOpen(s, current_ + 1);
     if (i < 0) i = firstOpen(s, 0);
-    if (i < 0 && nextSection && !profile_.sections[s].extra)
+    if (i < 0 && nextSection && profile_.sections[s].group.empty())
         for (int t = s + 1; t < int(profile_.sections.size()) && i < 0; ++t)
             if (inFlow(t)) i = firstOpen(t, 0);
     if (i >= 0) current_ = i;
@@ -203,7 +293,7 @@ void Checklist::back() {
         if (s != sectionOf(current_)) {
             if (!inFlow(s)) continue;
             i = profile_.sections[s].first + profile_.sections[s].count;
-            if (profile_.sections[sectionOf(current_)].extra) return;
+            if (!profile_.sections[sectionOf(current_)].group.empty()) return;
         }
         while (--i >= profile_.sections[s].first)
             if (ticks_[i] == ByHand) { ticks_[i] = Open; since_[i] = 0; refused_[i] = met_[i] == 1; current_ = i; return; }
@@ -229,24 +319,37 @@ void Checklist::setChoice(int c) {
     if (c < 0 || c >= int(profile_.choices.size()) || c == choice_) return;
     choice_ = c;
     const int s = sectionOf(current_);
-    if (s < 0 || inFlow(s) || profile_.sections[s].extra) return;
+    if (s < 0 || inFlow(s) || !profile_.sections[s].group.empty()) return;
     for (int t = 0; t < int(profile_.sections.size()); ++t)   // was in the other approach: go to this one
-        if (profile_.sections[t].choice == profile_.choices[c]) {
-            const int i = firstOpen(t, 0);
-            current_ = i >= 0 ? i : profile_.sections[t].first;
-            return;
-        }
+        if (profile_.sections[t].choice == profile_.choices[c]) { setSection(t); return; }
+}
+
+void Checklist::setSection(int s) {
+    if (s < 0 || s >= int(profile_.sections.size()) || !profile_.sections[s].count) return;
+    const int i = firstOpen(s, 0);
+    current_ = i >= 0 ? i : profile_.sections[s].first;
+}
+
+void Checklist::step(int by) {
+    const int here = sectionOf(current_);
+    if (here < 0 || !by) return;
+    for (int i = current_ + by; valid(i); i += by) {
+        const int s = sectionOf(i);
+        if (s == here || (inFlow(s) && profile_.sections[here].group.empty())) { current_ = i; return; }
+    }
+}
+
+int Checklist::ticked(int s) const {
+    if (s < 0 || s >= int(profile_.sections.size())) return 0;
+    const auto b = ticks_.begin() + profile_.sections[s].first;
+    return int(std::count_if(b, b + profile_.sections[s].count, [](int t) { return t != Open; }));
 }
 
 void Checklist::moveSection(int by) {
     int s = sectionOf(current_);
     if (s < 0) return;
     for (s += by; s >= 0 && s < int(profile_.sections.size()); s += by)
-        if (inFlow(s) && profile_.sections[s].count) {
-            const int i = firstOpen(s, 0);
-            current_ = i >= 0 ? i : profile_.sections[s].first;
-            return;
-        }
+        if (inFlow(s) && profile_.sections[s].count) { setSection(s); return; }
 }
 
 void Checklist::resetSection(int s) {
@@ -258,7 +361,7 @@ void Checklist::resetSection(int s) {
 
 // Only the section being worked on ticks itself. "Flaps 0" is true in half the
 // flight, and an item three sections ahead must not be done before its time.
-void Checklist::update(const Reader &read, double seconds) {
+void Checklist::update(const Reader &read, double seconds, bool selfTick) {
     const int here = sectionOf(current_);
     for (int i = 0; i < int(profile_.items.size()); ++i) {
         const auto &w = profile_.items[i].when;
@@ -273,12 +376,12 @@ void Checklist::update(const Reader &read, double seconds) {
         if (met_[i] != 1) {
             since_[i] = 0;
             refused_[i] = 0;
-            if (ticks_[i] == ByItself) ticks_[i] = Open;
+            if (selfTick && ticks_[i] == ByItself) ticks_[i] = Open;
             continue;
         }
         since_[i] += seconds;
-        if (!ticks_[i] && !refused_[i] && since_[i] >= kSettle) ticks_[i] = ByItself;
+        if (selfTick && !ticks_[i] && !refused_[i] && since_[i] >= kSettle) ticks_[i] = ByItself;
     }
     // Stop at the end of the section: going on to the next one stays the pilot's word.
-    if (ticks_[current_] == ByItself) goOn(false);
+    if (selfTick && ticks_[current_] == ByItself) goOn(false);
 }

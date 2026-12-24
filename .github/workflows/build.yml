@@ -1,0 +1,75 @@
+name: Build
+
+# Run by hand from the Actions tab. Without a version it builds, tests and keeps the zip
+# with the run. With one (v0.1.0) it also makes a draft release, which stays private
+# until you publish it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version for a draft release, such as v0.1.0. Leave empty to only build.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, folder: lin_x64 }
+          - { os: windows-latest, folder: win_x64 }
+          - { os: macos-latest, folder: mac_x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.os == 'windows-latest' && 'msys2 {0}' || 'bash' }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.os == 'windows-latest'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+      - if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - if: matrix.os == 'macos-latest'
+        run: which ninja || brew install ninja
+      - run: bash build.sh ${{ matrix.os == 'macos-latest' && '"-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"' || '' }}
+      - run: build/checkdeck_tests checklists/*.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.folder }}
+          path: build/CheckDeck
+          if-no-files-found: error
+
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist/CheckDeck
+          merge-multiple: true
+      - name: Zip
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd dist
+          ls CheckDeck/lin_x64/CheckDeck.xpl CheckDeck/win_x64/CheckDeck.xpl CheckDeck/mac_x64/CheckDeck.xpl
+          zip -qr "CheckDeck-${VERSION:-$(git rev-parse --short HEAD)}.zip" CheckDeck
+          unzip -l CheckDeck-*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CheckDeck
+          path: dist/CheckDeck-*.zip
+      - if: inputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release create "$VERSION" dist/CheckDeck-*.zip --draft --target "$GITHUB_SHA" --title "CheckDeck $VERSION" --generate-notes

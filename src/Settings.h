@@ -1,0 +1,19 @@
+// What the pilot can set, kept in a small text file. No X-Plane in here.
+#pragma once
+#include <string>
+
+struct Settings {
+    int selfTick = 1;              // items tick when the aircraft shows them done
+    int lookBack = 5;              // in flight, seconds before the view comes back; 0: when told
+    int textSize = 1;              // 0 small, 1 medium, 2 large
+    int openWithAircraft = 0;      // open the window when an aircraft with a checklist loads
+    int aircraftFolderFirst = 1;   // 0: the plugin's own checklists win
+    int left = 0, top = 0, right = 0, bottom = 0;   // the window; all 0: the usual place
+
+    bool operator==(const Settings &o) const { return text() == o.text(); }
+    std::string text() const;
+    void read(const std::string &text);   // unknown lines and impossible values are left alone
+};
+
+struct Setting { const char *name; int Settings::*value; int low, high; };
+extern const Setting kSettings[9];

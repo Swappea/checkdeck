@@ -5,15 +5,19 @@
 //   deck.set("look_at", 12);
 //   deck.fire("next");
 //
-// state: { status, revision, profile, note, ticks, met, current, choice, look_at }
+// state: { status, profile, and every dataref in READS by its name }
+// profile: the checklist itself, { name, choices, sections: [{ name, choice, group, items }] }
 // status: "waiting" (no X-Plane), "absent" (X-Plane without the plugin), "live"
 //
 // Everything goes through one WebSocket: X-Plane's plain HTTP route refuses the
 // browser's permission question (OPTIONS) that a write from a page would ask first.
 var CheckDeck = (function () {
   "use strict";
-  var NAMES = ["revision", "profile", "note", "ticks", "met", "current", "choice", "look_at"];
-  var WRITES = ["toggle", "reset_section"];
+  var READS = ["revision", "json", "name", "file", "note", "ticks", "met", "items", "items_done", "current", "current_has_view",
+    "section", "choice", "look_at", "settings/self_tick", "settings/look_back_seconds", "settings/text_size",
+    "settings/open_with_aircraft", "settings/aircraft_folder_first"];
+  var OTHERS = ["toggle", "reset_section", "links"];
+  var TEXTS = ["json", "name", "file", "note", "links"];
 
   function text(base64) {
     var raw = atob(base64), bytes = new Uint8Array(raw.length);
@@ -37,16 +41,16 @@ var CheckDeck = (function () {
 
     // Ids are new every session, and the list is empty for the first seconds of one.
     function start() {
-      var query = NAMES.concat(WRITES).map(function (n) { return "filter[name]=checkdeck/" + n; }).join("&");
+      var query = READS.concat(OTHERS).map(function (n) { return "filter[name]=checkdeck/" + n; }).join("&");
       fetch("http://" + host + "/api/v2/datarefs?" + query).then(function (r) {
         return r.ok ? r.json() : { data: [] };
       }).then(function (body) {
         ids = {}; names = {}; commands = {};
         (body.data || []).forEach(function (d) {
-          var n = d.name.replace("checkdeck/", "");
+          var n = d.name.slice("checkdeck/".length);
           ids[n] = d.id; names[d.id] = n;
         });
-        if (!NAMES.concat(WRITES).every(function (n) { return ids[n] !== undefined; })) { status("absent"); again(3000); return; }
+        if (!READS.concat(OTHERS).every(function (n) { return ids[n] !== undefined; })) { status("absent"); again(3000); return; }
         open();
       }).catch(function () { status("waiting"); again(3000); });
     }
@@ -54,7 +58,7 @@ var CheckDeck = (function () {
     function open() {
       var s = socket = new WebSocket("ws://" + host + "/api/v2");
       s.onopen = function () {
-        send("dataref_subscribe_values", { datarefs: NAMES.map(function (n) { return { id: ids[n] }; }) });
+        send("dataref_subscribe_values", { datarefs: READS.map(function (n) { return { id: ids[n] }; }) });
       };
       s.onmessage = function (e) {
         var m = JSON.parse(e.data);
@@ -67,13 +71,20 @@ var CheckDeck = (function () {
     }
 
     function take(name, value) {
-      if (name === "profile" || name === "note") {
-        if (raw[name] === value) { return; }
-        raw[name] = value;
-        var t = typeof value === "string" ? text(value) : "";
-        if (name === "note") { state.note = t; return; }
-        try { state.profile = t ? JSON.parse(t) : null; } catch (err) { state.profile = null; }
-      } else if (name) { state[name] = value; }
+      if (!name) { return; }
+      if (TEXTS.indexOf(name) < 0) { state[name] = value; return; }
+      if (raw[name] === value) { return; }
+      raw[name] = value;
+      var s = typeof value === "string" ? text(value) : "";
+      if (name !== "json" && name !== "links") { state[name] = s; return; }
+      try { s = s ? JSON.parse(s) : null; } catch (err) { s = null; }
+      state[name === "json" ? "profile" : name] = s;
+    }
+
+    // Follow one more dataref for a while ("links": big, and only its own page needs it).
+    function watch(name, on) {
+      delete raw[name];
+      send(on ? "dataref_subscribe_values" : "dataref_unsubscribe_values", { datarefs: [{ id: ids[name] }] });
     }
 
     // The same commands a Stream Deck key fires: next, next_and_look, back, look...
@@ -91,6 +102,7 @@ var CheckDeck = (function () {
     return {
       state: state,
       fire: fire,
+      watch: watch,
       set: function (name, value) { return send("dataref_set_values", { datarefs: [{ id: ids[name], value: value }] }); },
       close: function () { stopped = true; clearTimeout(timer); if (socket) { socket.close(); } }
     };

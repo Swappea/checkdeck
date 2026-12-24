@@ -18,4 +18,5 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - This repository is meant to be public. Nothing personal in it: no names, paths, logs or screenshots from somebody's PC. Look at `git diff --cached` before every commit.
 - No checklists for bought aircraft: their text and control positions belong to somebody else.
 - To try a new build, restart X-Plane. A "reload plugins" command can crash it, through other plugins.
-- X-Plane's `acf_peX/Y/Z` follow the pilot's head, so read the seat before moving the view.
+- X-Plane's `acf_peX/Y/Z` follow the pilot's head and are wrong while an aircraft loads: do not use them as the seat.
+- X-Plane saves the zoom in its preferences when it quits, so the view must be back by `XPLM_MSG_WILL_WRITE_PREFS`.

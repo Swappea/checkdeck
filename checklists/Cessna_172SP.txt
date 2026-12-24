@@ -1,0 +1,168 @@
+checkdeck 1
+# A short example for X-Plane's own Cessna 172, to start from. For the simulator only.
+# README.md explains every line.
+name: Cessna 172 SP
+aircraft: Cessna_172SP.acf
+seat: -0.244 0.369 0.183
+
+[Before start]
+Parking brake | SET | Lower panel
+  at: -0.265 -0.261 -0.496
+  face: 0 0.3 1
+  ring: 0.05
+  when: sim/cockpit2/controls/parking_brake_ratio > 0.5
+Fuel selector | BOTH | Floor
+  at: 0 -0.497 -0.441
+  face: 0 1 0.5
+  ring: 0.055
+  when: sim/cockpit2/fuel/fuel_tank_selector = 4
+Avionics | OFF | Switch panel
+  at: -0.221 -0.116 -0.52
+  face: 0 0.05 1
+  ring: 0.015
+  when: sim/cockpit2/switches/avionics_power_on = 0
+Beacon | ON | Switch panel
+  at: -0.363 -0.136 -0.511
+  face: 0 0.05 1
+  ring: 0.015
+  when: sim/cockpit2/switches/beacon_on = 1
+
+[Engine start]
+Battery | ON | Switch panel
+  at: -0.415 -0.116 -0.52
+  face: 0 0.05 1
+  when: sim/cockpit2/electrical/battery_on[0] = 1
+Fuel pump | ON, then OFF | Switch panel
+  at: -0.386 -0.136 -0.511
+  face: 0 0.05 1
+  ring: 0.015
+Mixture | RICH | Lower panel
+  at: 0.063 -0.105 -0.398
+  face: 0 0.05 1
+  ring: 0.03
+  when: sim/cockpit2/engine/actuators/mixture_ratio[0] > 0.95
+Throttle | Open 1/4 inch | Lower panel
+  at: -0.004 -0.105 -0.374
+  face: 0 0.05 1
+  ring: 0.03
+Magnetos | START, then BOTH | Switch panel
+  at: -0.476 -0.124 -0.497
+  face: 0 0.05 1
+  ring: 0.03
+  when: sim/cockpit2/engine/actuators/ignition_key[0] = 3
+  when: sim/flightmodel/engine/ENGN_running[0] = 1
+Oil pressure | Rising | Left gauges
+  when: sim/cockpit2/engine/indicators/oil_pressure_psi[0] > 20
+Alternator | ON | Switch panel
+  at: -0.43 -0.116 -0.52
+  face: 0 0.05 1
+  when: sim/cockpit2/electrical/generator_on[0] = 1
+Avionics | ON | Switch panel
+  at: -0.221 -0.116 -0.52
+  face: 0 0.05 1
+  ring: 0.015
+  when: sim/cockpit2/switches/avionics_power_on = 1
+
+[Before takeoff]
+Flight controls | Free and correct
+Altimeter | Set | Main panel
+  at: -0.191 0.17 -0.516
+  face: 0 0.05 1
+Engine run-up | 1,800 rpm, both magnetos | Main panel
+Flaps | UP | Lower panel
+  at: 0.202 -0.085 -0.504
+  face: 0 0.05 1
+  ring: 0.035
+  when: sim/cockpit2/controls/flap_handle_request_ratio = 0
+-- Entering the runway --
+Lights | Strobes and landing ON | Switch panel
+  at: -0.268 -0.136 -0.511
+  at: -0.34 -0.136 -0.511
+  face: 0 0.05 1
+  ring: 0.015
+  when: sim/cockpit2/switches/strobe_lights_on = 1
+  when: sim/cockpit2/switches/landing_lights_on = 1
+Transponder | ALT | Radios
+  at: 0.031 0.013 -0.515
+  face: 0 0.05 1
+  ring: 0.015
+  when: sim/cockpit2/radios/actuators/transponder_mode >= 3
+
+[Before landing]
+Fuel selector | BOTH | Floor
+  at: 0 -0.497 -0.441
+  face: 0 1 0.5
+  ring: 0.055
+  when: sim/cockpit2/fuel/fuel_tank_selector = 4
+Mixture | RICH | Lower panel
+  at: 0.063 -0.105 -0.398
+  face: 0 0.05 1
+  ring: 0.03
+  when: sim/cockpit2/engine/actuators/mixture_ratio[0] > 0.95
+Landing light | ON | Switch panel
+  at: -0.34 -0.136 -0.511
+  face: 0 0.05 1
+  ring: 0.015
+  when: sim/cockpit2/switches/landing_lights_on = 1
+Flaps | As needed | Lower panel
+  at: 0.202 -0.085 -0.504
+  face: 0 0.05 1
+  ring: 0.035
+
+[After landing]
+Flaps | UP | Lower panel
+  at: 0.202 -0.085 -0.504
+  face: 0 0.05 1
+  ring: 0.035
+  when: sim/cockpit2/controls/flap_handle_request_ratio = 0
+Lights | Strobes and landing OFF | Switch panel
+  at: -0.268 -0.136 -0.511
+  at: -0.34 -0.136 -0.511
+  face: 0 0.05 1
+  ring: 0.015
+  when: sim/cockpit2/switches/strobe_lights_on = 0
+  when: sim/cockpit2/switches/landing_lights_on = 0
+
+[Shutdown]
+Avionics | OFF | Switch panel
+  at: -0.221 -0.116 -0.52
+  face: 0 0.05 1
+  ring: 0.015
+  when: sim/cockpit2/switches/avionics_power_on = 0
+Mixture | CUT OFF | Lower panel
+  at: 0.063 -0.105 -0.398
+  face: 0 0.05 1
+  ring: 0.03
+  when: sim/cockpit2/engine/actuators/mixture_ratio[0] < 0.05
+Magnetos | OFF | Switch panel
+  at: -0.476 -0.124 -0.497
+  face: 0 0.05 1
+  ring: 0.03
+  when: sim/cockpit2/engine/actuators/ignition_key[0] = 0
+Battery | OFF | Switch panel
+  at: -0.415 -0.116 -0.52
+  face: 0 0.05 1
+  when: sim/cockpit2/electrical/battery_on[0] = 0
+
+[Engine fails in flight]
+group: Emergencies
+Speed | 68 kt | Main panel
+Fuel selector | BOTH | Floor
+  at: 0 -0.497 -0.441
+  face: 0 1 0.5
+  ring: 0.055
+  when: sim/cockpit2/fuel/fuel_tank_selector = 4
+Fuel pump | ON | Switch panel
+  at: -0.386 -0.136 -0.511
+  face: 0 0.05 1
+  ring: 0.015
+  when: sim/cockpit2/engine/actuators/fuel_pump_on[0] = 1
+Mixture | RICH | Lower panel
+  at: 0.063 -0.105 -0.398
+  face: 0 0.05 1
+  ring: 0.03
+  when: sim/cockpit2/engine/actuators/mixture_ratio[0] > 0.95
+Magnetos | BOTH, or START | Switch panel
+  at: -0.476 -0.124 -0.497
+  face: 0 0.05 1
+  ring: 0.03
