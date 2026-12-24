@@ -4,6 +4,7 @@
 #include "Edit.h"
 #include "Eye.h"
 #include "Link.h"
+#include "Number.h"
 #include "Settings.h"
 
 #if IBM
@@ -29,9 +30,12 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <deque>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <random>
 #include <set>
 #include <sstream>
 #include <string>
@@ -56,6 +60,13 @@ std::string fileText;    // and what was in it
 std::string note;        // what is wrong, when there is no checklist
 
 void say(const std::string &s) { XPLMDebugString(("CheckDeck: " + s + "\n").c_str()); }
+
+// Whatever goes wrong in here stays in here: an exception that reaches X-Plane ends it.
+template <class Do> void safely(const char *what, Do run) {
+    try { run(); }
+    catch (const std::exception &e) { say(std::string(what) + " failed: " + e.what()); }
+    catch (...) { say(std::string(what) + " failed"); }
+}
 
 std::string systemPath() { char p[1024] = ""; XPLMGetSystemPath(p); return p; }
 fs::path pluginFolder() {
@@ -347,9 +358,8 @@ void pickAt(double x, double y, double w, double h) {
         Vec3 at;
         double miss = 0;
         if (meet(pick.one, pick.along, now, rayAt(now, x, y, w, h), at, miss) && miss < 0.04) {
-            char b[200];
-            std::snprintf(b, sizeof b, "\"at\":\"%.3f %.3f %.3f\",\"eye\":\"%.3f %.3f %.3f\",\"zoom\":%.0f", at.x, at.y, at.z, pick.one.x, pick.one.y, pick.one.z, pick.one.fov);
-            pick.found = b;
+            auto three = [](double x, double y, double z) { return "\"" + withPlaces(x, 3) + " " + withPlaces(y, 3) + " " + withPlaces(z, 3) + "\""; };
+            pick.found = "\"at\":" + three(at.x, at.y, at.z) + ",\"eye\":" + three(pick.one.x, pick.one.y, pick.one.z) + ",\"zoom\":" + withPlaces(pick.one.fov, 0);
             pick.state = Pick::Done;
             pick.back = {pick.start, true};
         } else pick.state = Pick::Missed;
@@ -456,6 +466,26 @@ void showRing() {
         XPLMDestroyWindow(ringWindow);
         ringWindow = nullptr;
     }
+}
+
+// ---- the key ----
+
+// Any web page open on this PC can write datarefs: X-Plane's web server does not ask who it is.
+// The rest of ours only does what the pilot could in a moment undo, but a change is written to
+// a file. So a change needs the key, which our own windows get and which lies in a file, where
+// a web page cannot read it.
+std::string key;
+
+void findKey() {
+    const fs::path at = fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.key";
+    key = slurp(at).substr(0, 32);
+    if (key.size() == 32 && key.find_first_not_of("0123456789abcdef") == std::string::npos) return;
+    std::random_device chance;
+    key.clear();
+    for (int i = 0; i < 32; ++i) key += "0123456789abcdef"[chance() & 15];
+    std::ofstream f(at, std::ios::binary | std::ios::trunc);
+    f << key << "\n";
+    if (!f.flush()) say("could not write " + at.u8string());       // then it is a new one next time
 }
 
 // ---- the checklist window ----
@@ -643,7 +673,7 @@ bool makeAway(int wide, int high) {
     p.contentType = xplm_WindowContentTypeBrowser;
     away = XPLMCreateAvionicsEx(&p);
     if (!away) { say("X-Plane could not open the window outside"); return false; }
-    XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kApp / "outside.html") + "?" + shownSize(wide, high)).c_str());
+    XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kApp / "outside.html") + "?" + shownSize(wide, high) + "," + key).c_str());
     return true;
 }
 
@@ -696,7 +726,8 @@ void showInside() {
     static int browser = 1;
     p.refcon = &browser;
     p.browserLoadErrorFunc = [](XPLMWindowID, const char *url, const char *e, void *) {
-        say("the page did not load: " + std::string(url ? url : "") + " " + (e ? e : ""));
+        const std::string from = url ? url : "";
+        say("the page did not load: " + from.substr(0, from.find('?')) + " " + (e ? e : ""));       // not the key
     };
     page = XPLMCreateWindowEx(&p);
     madeOwn = settings.ownFrame;
@@ -704,7 +735,7 @@ void showInside() {
     XPLMSetWindowTitle(page, "CheckDeck");
     XPLMSetWindowResizingLimits(page, 400, 320, 1100, 1600);
     XPLMWindowAddBrowserFunction(page, "frame", onFrame, nullptr);
-    XPLMWindowSetURL(page, fileUrl(pluginFolder() / kApp / "index.html").c_str());
+    XPLMWindowSetURL(page, (fileUrl(pluginFolder() / kApp / "index.html") + "?key=" + key).c_str());
 }
 
 void moveOutOrIn() {
@@ -747,6 +778,11 @@ std::string shortPath(const fs::path &p) {
     return full.compare(0, root.size(), root) == 0 ? full.substr(root.size()) : full;
 }
 
+// Empty for one of those names that are not text, which Windows allows.
+std::string nameOf(const fs::path &p) {
+    try { return p.filename().u8string(); } catch (const std::exception &) { return ""; }
+}
+
 // In the order they count. First the one the pilot picked. The aircraft's folder:
 // my_checkdeck.txt for my.acf (a folder can hold several aircraft), checkdeck.txt, then any
 // other with "checkdeck" in its name that names my.acf. The plugin's: checklists/my.txt, then
@@ -757,7 +793,7 @@ void addOthers(std::vector<Place> &to, const fs::path &folder, const char *with)
     std::error_code ec;
     std::vector<fs::path> rest;
     for (fs::directory_iterator i(folder, ec), end; !ec && i != end; i.increment(ec))
-        if (i->path().extension() == ".txt" && i->path().filename().u8string().find(with) != std::string::npos &&
+        if (i->path().extension() == ".txt" && nameOf(i->path()).find(with) != std::string::npos &&
             std::none_of(to.begin(), to.end(), [&](const Place &p) { return p.file == i->path(); })) rest.push_back(i->path());
     std::sort(rest.begin(), rest.end());
     for (const auto &f : rest) to.push_back({f, true});
@@ -866,6 +902,11 @@ bool putInPlace(Edited &e) {
         fs::path bak = filePath;
         bak += ".bak";
         fs::copy_file(filePath, bak, fs::copy_options::overwrite_existing, ec);
+        if (ec) {
+            say("could not copy " + file + ": " + ec.message());
+            answer.error = "CheckDeck could not make a copy of the file first, so nothing was changed.";
+            return false;
+        }
         backedUp.insert(filePath);
     }
     if (!writeFile(filePath, e.text, answer.error)) return false;
@@ -1053,8 +1094,7 @@ void listFound() {
     std::stable_sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) { return a.points > b.points; });
     watch.found = "\"count\":" + std::to_string(hits.size()) + ",\"found\":[";
     for (size_t i = 0; i < hits.size() && i < 12; ++i) {
-        char v[80];
-        std::snprintf(v, sizeof v, "\"was\":%.4g,\"now\":%.4g", hits[i].was, hits[i].now);
+        const std::string v = "\"was\":" + withDigits(hits[i].was, 4) + ",\"now\":" + withDigits(hits[i].now, 4);
         watch.found += std::string(i ? "," : "") + "{\"name\":" + ::quoted(hits[i].name) + "," + v + ",\"when\":" + ::quoted(conditionFor(hits[i].name, hits[i].was, hits[i].now)) + "}";
     }
     watch.found += "]";
@@ -1082,13 +1122,14 @@ void runWatch() {
     ++editTurn;
 }
 
-// The first line is "id" and "revision" of the page that asks, the rest is the change (Edit.h)
-// or one of ours. The answer, with the same id, is in checkdeck/edit_state.
+// The first line is "id" and "revision" of the page that asks, and the key. The rest is the
+// change (Edit.h) or one of ours. The answer, with the same id, is in checkdeck/edit_state.
 void onEdit(const std::string &asked) {
     std::istringstream in(asked);
-    std::string first, word;
+    std::string first, word, given;
     int id = 0, of = -1;
-    in >> id >> of;
+    in >> id >> of >> given;
+    if (key.empty() || given != key) { say("a change without the right key was refused"); return; }
     std::getline(in, first);
     std::string what((std::istreambuf_iterator<char>(in)), {});
     while (!what.empty() && (what.back() == '\0' || what.back() == '\n')) what.pop_back();
@@ -1190,7 +1231,8 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
 };
 
 int onCommand(XPLMCommandRef, XPLMCommandPhase phase, void *c) {
-    if (phase == xplm_CommandBegin) static_cast<Command *>(c)->run();
+    const Command *command = static_cast<Command *>(c);
+    if (phase == xplm_CommandBegin) safely(command->name, command->run);
     return 0;
 }
 
@@ -1199,12 +1241,14 @@ int onCommand(XPLMCommandRef, XPLMCommandPhase phase, void *c) {
 int ints(const std::vector<int> &v, int *out, int offset, int max) {
     if (!out) return int(v.size());
     int n = 0;
+    if (offset < 0) return 0;
     for (; n < max && offset + n < int(v.size()); ++n) out[n] = v[offset + n];
     return n;
 }
 int bytes(const std::string &s, void *out, int offset, int max) {
     if (!out) return int(s.size());
-    const int n = std::max(0, std::min(max, int(s.size()) - offset));
+    const int n = offset < 0 ? 0 : std::max(0, std::min(max, int(s.size()) - offset));
+    if (!n) return 0;
     std::memcpy(out, s.data() + offset, size_t(n));
     return n;
 }
@@ -1214,9 +1258,16 @@ using GetInt = int (*)(void *);
 using SetInt = void (*)(void *, int);
 using Text = const std::string &(*)();
 
+struct Int { GetInt get; SetInt set; void *ref; };
+std::deque<Int> offeredInts;           // X-Plane keeps their addresses
+
 void offerInt(const char *name, GetInt get, SetInt set = nullptr, void *ref = nullptr) {
-    offered.push_back(XPLMRegisterDataAccessor(name, xplmType_Int, set != nullptr, get, set, nullptr, nullptr, nullptr,
-        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, ref, ref));
+    offeredInts.push_back({get, set, ref});
+    Int *i = &offeredInts.back();
+    offered.push_back(XPLMRegisterDataAccessor(name, xplmType_Int, set != nullptr,
+        [](void *r) { const Int *x = static_cast<Int *>(r); return x->get(x->ref); },
+        [](void *r, int v) { const Int *x = static_cast<Int *>(r); if (x->set) safely("a dataref", [&] { x->set(x->ref, v); }); },
+        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, i, i));
 }
 void offerInts(const char *name, XPLMGetDatavi_f get) {
     offered.push_back(XPLMRegisterDataAccessor(name, xplmType_IntArray, 0, nullptr, nullptr, nullptr, nullptr, nullptr,
@@ -1225,11 +1276,16 @@ void offerInts(const char *name, XPLMGetDatavi_f get) {
 void offerText(const char *name, Text text) {
     offered.push_back(XPLMRegisterDataAccessor(name, xplmType_Data, 0, nullptr, nullptr, nullptr, nullptr, nullptr,
         nullptr, nullptr, nullptr, nullptr, nullptr,
-        [](void *t, void *o, int at, int max) { return bytes(reinterpret_cast<Text>(t)(), o, at, max); }, nullptr,
+        [](void *t, void *o, int at, int max) {
+            int n = 0;
+            safely("a dataref", [&] { n = bytes(reinterpret_cast<Text>(t)(), o, at, max); });
+            return n;
+        }, nullptr,
         reinterpret_cast<void *>(text), nullptr));
 }
 
 const std::string kNone;
+constexpr int kLongestEdit = 65536;    // bytes in one change
 const Item *item() { return list.current() < 0 ? nullptr : &list.profile().items[list.current()]; }
 
 // Every linked item with its conditions and what the aircraft says now, for the page that
@@ -1250,8 +1306,7 @@ const std::string &links() {
         for (size_t c = 0; c < items[i].when.size(); ++c) {
             const Condition &w = items[i].when[c];
             double v = 0;
-            char number[32] = "null";
-            if (readSide(w.a.name.empty() ? w.b : w.a, v) && std::isfinite(v)) std::snprintf(number, sizeof number, "%.6g", v);
+            const std::string number = readSide(w.a.name.empty() ? w.b : w.a, v) && std::isfinite(v) ? withDigits(v, 6) : "null";
             text += std::string(c ? "," : "") + "{\"text\":" + quoted(w.text) + ",\"now\":" + number + "}";
         }
         text += "]}";
@@ -1312,13 +1367,13 @@ void offerAll() {
         [](void *, void *o, int at, int max) { return bytes(kNone, o, at, max); }, [](void *, void *in, int at, int n) {
             static std::string text;
             if (at <= 0) text.clear();
-            text.resize(size_t(std::max(0, at)));
-            text.append(static_cast<const char *>(in), size_t(std::max(0, n)));
+            if (!in || n <= 0 || at < 0 || size_t(at) != text.size() || n > kLongestEdit - at) { text.clear(); return; }     // not the next piece
+            text.append(static_cast<const char *>(in), size_t(n));
             const auto end = text.find("\n.\n");             // a line with only a dot ends it
             if (end == std::string::npos) return;
             const std::string whole = text.substr(0, end);
             text.clear();
-            onEdit(whole);
+            safely("a change", [&] { onEdit(whole); });
         }, nullptr, nullptr));
     // Write only: they do something once and read -1.
     offerInt("checkdeck/toggle", [](void *) { return -1; }, [](void *, int i) { list.toggle(i); follow(false); });
@@ -1361,7 +1416,7 @@ void loadFont() {
 double lastCheck = 0;
 bool told = false;
 
-float tick(float, float, int, void *) {
+void everyFrame() {
     loadFont();
     if (!told) { told = true; tellDatarefTools(); }
     const double now = clockNow();
@@ -1380,6 +1435,10 @@ float tick(float, float, int, void *) {
     showRing();
     movePage();
     watchPage();
+}
+
+float tick(float, float, int, void *) {
+    safely("a frame", everyFrame);
     return look.state == Look::Off && !drag.on && !pick.on() ? 0.2f : -1.0f;
 }
 
@@ -1422,10 +1481,13 @@ PLUGIN_API int XPluginEnable() {
     p.callbackFunc = tick;
     loop = XPLMCreateFlightLoop(&p);
     XPLMScheduleFlightLoop(loop, 0.2f, 1);
-    settings.read(slurp(settingsFile()));
-    saved = settings;
-    told = false;
-    loadForAircraft();
+    safely("starting", [] {
+        findKey();
+        settings.read(slurp(settingsFile()));
+        saved = settings;
+        told = false;
+        loadForAircraft();
+    });
     return 1;
 }
 
@@ -1449,15 +1511,15 @@ PLUGIN_API void XPluginStop() {
 }
 
 PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
-    if (message == XPLM_MSG_PLANE_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) {
+    if (message == XPLM_MSG_PLANE_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) safely("loading a checklist", [] {
         inside.known = false;
         endPick(false);
         watch = Watch();
         ++editTurn;
         loadForAircraft();
         if (settings.openWithAircraft && list.loaded()) openAt = clockNow() + 2;
-    }
+    });
     // X-Plane keeps the zoom in its preferences: ours must not be the one it finds there.
-    if (message == XPLM_MSG_WILL_WRITE_PREFS) { lookBackNow(); saveSettings(); }
+    if (message == XPLM_MSG_WILL_WRITE_PREFS) safely("saving", [] { lookBackNow(); saveSettings(); });
     if (message == XPLM_MSG_AIRPORT_LOADED && list.loaded()) { letGo(); list.restart(); }  // a new flight
 }

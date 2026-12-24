@@ -1,8 +1,8 @@
 #include "Link.h"
+#include "Number.h"
 
 #include <cctype>
 #include <cmath>
-#include <cstdio>
 #include <initializer_list>
 
 namespace {
@@ -17,10 +17,8 @@ bool has(const std::string &s, std::initializer_list<const char *> any) {
 bool same(double a, double b) { return std::fabs(a - b) <= 0.005; }
 
 std::string conditionFor(const std::string &dataref, double was, double now) {
-    char n[48];
-    if (whole(was) && whole(now)) std::snprintf(n, sizeof n, " = %.0f", std::round(now) + 0.0);
-    else std::snprintf(n, sizeof n, " %c %.3g", now > was ? '>' : '<', (was + now) / 2);
-    return dataref + n;
+    if (whole(was) && whole(now)) return dataref + " = " + withPlaces(std::round(now) + 0.0, 0);
+    return dataref + (now > was ? " > " : " < ") + withDigits((was + now) / 2, 3);
 }
 
 int likely(const std::string &dataref, const std::string &words, double was, double now) {

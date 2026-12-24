@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'">
 <title>CheckDeck</title>
 <!-- The window outside X-Plane. There a page gets bare pixels: show ours at X-Plane's text size. -->
 <style>
@@ -10,19 +11,7 @@
 </style>
 </head>
 <body>
-<iframe src="index.html#outside" title="CheckDeck"></iframe>
-<script>
-  // This page keeps its pixels, and X-Plane stretches them to the window. "wide" and "high" are
-  // what the window really shows, in X-Plane's units: laid out for that, ours comes out right.
-  var page = document.querySelector("iframe"), size = location.search.slice(1).split(",").map(Number);
-  function fit(wide, high) {
-    size = [wide || innerWidth, high || innerHeight];
-    page.style.width = size[0] + "px";
-    page.style.height = size[1] + "px";
-    page.style.transform = "scale(" + innerWidth / size[0] + "," + innerHeight / size[1] + ")";
-  }
-  addEventListener("resize", function () { fit(size[0], size[1]); });
-  fit(size[0], size[1]);
-</script>
+<iframe title="CheckDeck"></iframe>
+<script src="outside.js"></script>
 </body>
 </html>
