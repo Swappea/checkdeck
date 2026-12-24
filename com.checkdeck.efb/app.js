@@ -18,7 +18,8 @@
   ];
   var deck, state = { status: "waiting" };
   var view = "list", sections = [], built = "", seen = -1;
-  var ours = window.xplane && xplane.frame;      // inside the plugin's window; not in a browser
+  var away = location.hash === "#outside";       // in the window outside X-Plane
+  var ours = away || (window.xplane && xplane.frame);      // in the plugin's windows; not in a browser
 
   function make(tag, cls, text) {
     var e = document.createElement(tag);

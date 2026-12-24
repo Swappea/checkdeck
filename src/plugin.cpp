@@ -22,6 +22,7 @@
 #include <XPLMUtilities.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <cwchar>
@@ -325,7 +326,8 @@ void showRing() {
 
 // ---- the checklist window ----
 
-XPLMWindowID page = nullptr;
+XPLMWindowID page = nullptr;          // inside X-Plane
+XPLMAvionicsID away = nullptr;        // outside it, in a window of its own
 
 std::string fileUrl(const fs::path &p) {
     static const char hex[] = "0123456789ABCDEF";
@@ -338,14 +340,25 @@ std::string fileUrl(const fs::path &p) {
 }
 
 int madeOwn = 0;           // the frame the window was made with
-double settled = 0;        // just moved out or in: until then its place means nothing
+// Seconds. X-Plane's own count starts again with a flight, so it cannot be waited on.
+double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+double settled = 0;        // just moved out: until then its place means nothing
 
 fs::path settingsFile() { return fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.prf"; }
 
+bool insideShown() { return page && XPLMGetWindowIsVisible(page); }
+bool awayShown() { return away && XPLMIsAvionicsPopupVisible(away); }
+bool pageShown() { return insideShown() || awayShown(); }
+
 void saveSettings() {
-    if (page && XPLMGetWindowIsVisible(page) && !XPLMWindowIsInVR(page) && XPLMGetElapsedTime() > settled) {
-        if (XPLMWindowIsPoppedOut(page)) XPLMGetWindowGeometryOS(page, &settings.outLeft, &settings.outTop, &settings.outRight, &settings.outBottom);
-        else XPLMGetWindowGeometry(page, &settings.left, &settings.top, &settings.right, &settings.bottom);
+    if (insideShown() && !XPLMWindowIsInVR(page) && !XPLMWindowIsPoppedOut(page))
+        XPLMGetWindowGeometry(page, &settings.left, &settings.top, &settings.right, &settings.bottom);
+    if (awayShown() && XPLMIsAvionicsPoppedOut(away) && clockNow() > settled) {
+        int l, t, r, b;
+        XPLMGetAvionicsGeometryOS(away, &l, &t, &r, &b);
+        if (l > -30000 && r - l >= 200 && t - b >= 200) {       // not while it is minimised
+            settings.outLeft = l; settings.outTop = t; settings.outRight = r; settings.outBottom = b;
+        }
     }
     if (settings == saved) return;
     std::ofstream f(settingsFile(), std::ios::binary | std::ios::trunc);
@@ -358,7 +371,7 @@ void saveSettings() {
 // "drop" the window follows the mouse.
 struct { bool on = false; int x = 0, y = 0, left = 0, top = 0, right = 0, bottom = 0; } drag;
 
-bool ownFrame() { return page && settings.ownFrame && !XPLMWindowIsPoppedOut(page); }
+bool ownFrame() { return insideShown() && settings.ownFrame && !XPLMWindowIsPoppedOut(page); }
 
 const char *onFrame(XPLMWindowID w, const char *word, void *) {
     const std::string what = word ? word : "";
@@ -386,9 +399,12 @@ void movePage() {
     XPLMSetWindowGeometry(page, drag.left + dx, drag.top + dy, drag.right + dx, drag.bottom + dy);
 }
 
-// ---- the window outside X-Plane: always the same window, moved (making a new one crashed) ----
+// ---- the window outside X-Plane ----
 
-// The X of a browser window outside quits X-Plane without asking (12.4.5 on Windows). So we
+// X-Plane 12.4.5 draws a browser window that is moved out as if it were as large as the sim:
+// stretched, and most of it cut off. It draws a cockpit device right, so outside we are one.
+
+// Closing a window outside can quit X-Plane without asking (12.4.5 on Windows). So we
 // catch it before X-Plane does, and only close the checklist.
 bool closeAsked = false;
 #if IBM
@@ -405,7 +421,7 @@ void letCloseBox() {
     closeAsked = false;
 }
 void catchCloseBox() {
-    if (caught && IsWindow(caught)) return;
+    if (caught && IsWindow(caught) && GetWindowLongPtrW(caught, GWLP_WNDPROC) == LONG_PTR(onOutside)) return;
     caught = nullptr;
     EnumWindows([](HWND h, LPARAM) -> BOOL {
         DWORD process = 0;
@@ -424,70 +440,111 @@ void letCloseBox() {}
 void catchCloseBox() {}
 #endif
 
-void destroyPage() {
-    letCloseBox();
-    XPLMDestroyWindow(page);
-    page = nullptr;
-}
-
 struct Box { int l, t, r, b; };
 using Monitors = std::map<int, Box>;
 void addMonitor(int i, int l, int t, int r, int b, void *m) { (*static_cast<Monitors *>(m))[i] = {l, t, r, b}; }
 
-// Where it was, if there still is a monitor there. Otherwise a monitor X-Plane is not on:
-// over the sim it would be gone behind it at the first click.
-void placeOutside() {
+// Pixels to one of X-Plane's units: its own size of text, that the pilot chose.
+double pixels() {
+    int l, t, r, b;
+    XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
+    XPLMDataRef wide = XPLMFindDataRef("sim/graphics/view/window_width");
+    const double s = wide && r > l ? double(XPLMGetDatai(wide)) / (r - l) : 1;
+    return s >= 0.5 && s <= 4 ? s : 1;
+}
+
+// Where it was, if there still is a monitor there. Otherwise a monitor X-Plane is not on, if
+// there is one: over the sim it would be gone behind it at the first click.
+Box placeOutside() {
     Monitors all, sim;
     XPLMGetAllMonitorBoundsOS(addMonitor, &all);
     XPLMGetAllMonitorBoundsGlobal(addMonitor, &sim);
-    const int x = settings.outLeft + 60, y = settings.outTop;
-    for (const auto &m : all) {
-        const Box &o = m.second;
-        if (settings.outRight - settings.outLeft < 200 || x < o.l || x > o.r || y < std::min(o.t, o.b) || y > std::max(o.t, o.b)) continue;
-        XPLMSetWindowGeometryOS(page, settings.outLeft, settings.outTop, settings.outRight, settings.outBottom);
-        return;
-    }
-    double scale = 1;                 // pixels to one of X-Plane's units
-    for (const auto &m : sim)
-        if (all.count(m.first) && m.second.r > m.second.l) scale = double(all[m.first].r - all[m.first].l) / (m.second.r - m.second.l);
-    for (const auto &m : all) {
-        if (sim.count(m.first)) continue;
-        const Box &o = m.second;
-        const int w = int((settings.right > settings.left ? settings.right - settings.left : 500) * scale);
-        const int h = std::min(int((settings.top > settings.bottom ? settings.top - settings.bottom : 800) * scale), std::abs(o.t - o.b) - 160);
-        XPLMSetWindowGeometryOS(page, o.l + 80, o.t - 80, o.l + 80 + w, o.t - 80 - h);
-        return;
-    }
+    const Box was{settings.outLeft, settings.outTop, settings.outRight, settings.outBottom};
+    const int x = was.l + 60, y = was.t;
+    if (was.r - was.l >= 200 && was.t - was.b >= 200)
+        for (const auto &m : all)
+            if (x >= m.second.l && x <= m.second.r && y >= std::min(m.second.t, m.second.b) && y <= std::max(m.second.t, m.second.b)) return was;
+    Box o{0, 1080, 1920, 0};
+    if (!all.empty()) o = all.begin()->second;
+    for (const auto &m : all) if (!sim.count(m.first)) { o = m.second; break; }
+    const int w = int((settings.right > settings.left ? settings.right - settings.left : 500) * pixels());
+    const int h = std::min(int((settings.top > settings.bottom ? settings.top - settings.bottom : 800) * pixels()), std::abs(o.t - o.b) - 160);
+    return {o.l + 80, o.t - 80, o.l + 80 + w, o.t - 80 - h};
 }
 
+void showInside();
+
+int awayWide = 0, awayHigh = 0;       // the device
+int fitWide = 0, fitHigh = 0;         // the size its page was last told
+
+// A device keeps its size, and X-Plane stretches it to its window. Told how large the window
+// is, the page undoes that.
+std::string shownSize(int wide, int high) {
+    return std::to_string(int(wide / pixels())) + "," + std::to_string(int(high / pixels()));
+}
+void fitAway() {
+    int l, t, r, b;
+    XPLMGetAvionicsGeometryOS(away, &l, &t, &r, &b);
+    if (l < -30000 || r - l < 200 || t - b < 200 || (r - l == fitWide && t - b == fitHigh)) return;
+    fitWide = r - l;
+    fitHigh = t - b;
+    XPLMAvionicsInjectScript(away, ("fit(" + shownSize(fitWide, fitHigh) + ")").c_str());
+}
+
+// The device's page is as many pixels as its window, or its text would not be sharp.
+bool makeAway(int wide, int high) {
+    fitWide = wide;
+    fitHigh = high;
+    if (away && awayWide == wide && awayHigh == high) {
+        XPLMAvionicsInjectScript(away, ("fit(" + shownSize(wide, high) + ")").c_str());
+        return true;
+    }
+    if (away) XPLMDestroyAvionics(away);
+    XPLMCreateAvionics_t p{};
+    p.structSize = sizeof(p);
+    p.screenWidth = p.bezelWidth = awayWide = wide;
+    p.screenHeight = p.bezelHeight = awayHigh = high;
+    p.drawOnDemand = 1;               // 0 crashed X-Plane 12.4.4 with the avionics off
+    p.brightnessCallback = [](float, float, float, void *) { return 1.0f; };
+    p.deviceID = "checkdeck_window";
+    p.deviceName = "CheckDeck";
+    p.contentType = xplm_WindowContentTypeBrowser;
+    away = XPLMCreateAvionicsEx(&p);
+    if (!away) { say("X-Plane could not open the window outside"); return false; }
+    XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kApp / "outside.html") + "?" + shownSize(wide, high)).c_str());
+    return true;
+}
+
+void hideAway() {
+    letCloseBox();
+    if (away) XPLMSetAvionicsPopupVisible(away, 0);
+}
 void goOut() {
+    const Box o = placeOutside();
+    if (!makeAway(o.r - o.l, o.t - o.b)) { settings.outside = 0; showInside(); return; }
     settings.outside = 1;
-    settled = XPLMGetElapsedTime() + 1;
-    XPLMSetWindowPositioningMode(page, xplm_WindowPopOut, -1);
-    placeOutside();
+    settled = clockNow() + 1;
+    if (page) XPLMSetWindowIsVisible(page, 0);
+    XPLMSetAvionicsPopupVisible(away, 1);
+    XPLMPopOutAvionics(away);
+    XPLMSetAvionicsGeometryOS(away, o.l, o.t, o.r, o.b);
 }
 void goIn() {
-    letCloseBox();
-    settled = XPLMGetElapsedTime() + 1;
-    XPLMSetWindowPositioningMode(page, xplm_WindowPositionFree, -1);
-    if (settings.right > settings.left) XPLMSetWindowGeometry(page, settings.left, settings.top, settings.right, settings.bottom);
+    settings.outside = 0;
+    hideAway();
+    showInside();
 }
-
-bool pageShown() { return page && XPLMGetWindowIsVisible(page); }
 
 void showPage(bool show) {
     if (show == pageShown()) return;
-    if (!show) {
-        saveSettings();
-        if (XPLMWindowIsPoppedOut(page)) goIn();       // it still counts as outside, and opens there
-        XPLMSetWindowIsVisible(page, 0);
-        return;
-    }
-    if (page) {
-        XPLMSetWindowIsVisible(page, 1);
-        if (settings.outside) goOut();
-        return;
-    }
+    if (show) { if (settings.outside) goOut(); else showInside(); return; }
+    saveSettings();
+    if (page) XPLMSetWindowIsVisible(page, 0);
+    hideAway();
+}
+
+void showInside() {
+    if (page) { XPLMSetWindowIsVisible(page, 1); return; }
     int l, t, r, b;
     XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
     XPLMCreateWindow_t p = windowParams();
@@ -514,28 +571,38 @@ void showPage(bool show) {
     XPLMSetWindowResizingLimits(page, 400, 320, 1100, 1600);
     XPLMWindowAddBrowserFunction(page, "frame", onFrame, nullptr);
     XPLMWindowSetURL(page, fileUrl(pluginFolder() / kApp / "index.html").c_str());
-    if (settings.outside) goOut();
 }
 
 void moveOutOrIn() {
     if (page && XPLMWindowIsInVR(page)) return;
     if (!pageShown()) { showPage(true); return; }
     saveSettings();
-    if (XPLMWindowIsPoppedOut(page)) { settings.outside = 0; goIn(); } else goOut();
+    if (settings.outside) goIn(); else goOut();
 }
 
+double openAt = 0;         // when to open it for the aircraft that was just loaded
+
 void watchPage() {
-    if (!pageShown() || XPLMWindowIsInVR(page) || XPLMGetElapsedTime() < settled) return;
+    const double now = clockNow();
+    if (openAt && now >= openAt) { openAt = 0; showPage(true); }
+    if (awayShown()) catchCloseBox();
     if (closeAsked) { closeAsked = false; showPage(false); return; }
-    // X-Plane's own frame has a button to move the window out as well: follow it.
-    settings.outside = XPLMWindowIsPoppedOut(page);
-    if (settings.outside) { catchCloseBox(); return; }
-    letCloseBox();
+    if (now < settled) return;
+    if (awayShown() && !XPLMIsAvionicsPoppedOut(away)) { goIn(); return; }
+    if (awayShown()) fitAway();
+    if (!insideShown() || XPLMWindowIsInVR(page)) return;
+    if (XPLMWindowIsPoppedOut(page)) {               // with the button in X-Plane's own frame
+        XPLMSetWindowPositioningMode(page, xplm_WindowPositionFree, -1);
+        if (settings.right > settings.left) XPLMSetWindowGeometry(page, settings.left, settings.top, settings.right, settings.bottom);
+        goOut();
+        return;
+    }
     // X-Plane decides on the frame when a window is made, so another frame is another window.
     if (madeOwn != settings.ownFrame && !drag.on) {
         saveSettings();
-        destroyPage();
-        showPage(true);
+        XPLMDestroyWindow(page);
+        page = nullptr;
+        showInside();
     }
 }
 
@@ -754,7 +821,7 @@ void offerAll() {
         else goLook(i);
     });
     offerInt("checkdeck/window_open", [](void *) { return int(pageShown()); }, [](void *, int v) { showPage(v != 0); });
-    offerInt("checkdeck/window_popped_out", [](void *) { return int(page && XPLMWindowIsPoppedOut(page)); });
+    offerInt("checkdeck/window_popped_out", [](void *) { return int(awayShown()); });
     offerInt("checkdeck/window_own_frame", [](void *) { return int(ownFrame()); });
     // Write only: they do something once and read -1.
     offerInt("checkdeck/toggle", [](void *) { return -1; }, [](void *, int i) { list.toggle(i); follow(false); });
@@ -865,7 +932,9 @@ PLUGIN_API int XPluginEnable() {
 PLUGIN_API void XPluginDisable() {
     lookBackNow();
     saveSettings();
-    if (page) destroyPage();
+    if (page) { XPLMDestroyWindow(page); page = nullptr; }
+    letCloseBox();
+    if (away) { XPLMDestroyAvionics(away); away = nullptr; }
     if (loop) { XPLMDestroyFlightLoop(loop); loop = nullptr; }
     for (auto &c : commands) XPLMUnregisterCommandHandler(c.ref, onCommand, 1, &c);
 }
@@ -881,7 +950,7 @@ PLUGIN_API void XPluginStop() {
 PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
     if (message == XPLM_MSG_PLANE_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) {
         loadForAircraft();
-        if (settings.openWithAircraft && list.loaded()) showPage(true);
+        if (settings.openWithAircraft && list.loaded()) openAt = clockNow() + 2;
     }
     // X-Plane keeps the zoom in its preferences: ours must not be the one it finds there.
     if (message == XPLM_MSG_WILL_WRITE_PREFS) { lookBackNow(); saveSettings(); }
