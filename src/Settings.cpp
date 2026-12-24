@@ -2,12 +2,13 @@
 
 #include <sstream>
 
-const Setting kSettings[9] = {
+const Setting kSettings[10] = {
     {"self_tick", &Settings::selfTick, 0, 1},
     {"look_back_seconds", &Settings::lookBack, 0, 60},
     {"text_size", &Settings::textSize, 0, 2},
     {"open_with_aircraft", &Settings::openWithAircraft, 0, 1},
     {"aircraft_folder_first", &Settings::aircraftFolderFirst, 0, 1},
+    {"own_frame", &Settings::ownFrame, 0, 1},
     {"window_left", &Settings::left, -100000, 100000},
     {"window_top", &Settings::top, -100000, 100000},
     {"window_right", &Settings::right, -100000, 100000},

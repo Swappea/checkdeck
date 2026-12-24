@@ -19,13 +19,14 @@ Needs X-Plane 12.4.4 or newer.
 
 Open the window with **Plugins > CheckDeck > Show or hide the checklist**.
 
-- The big button ticks the item and looks at the next one. **Back** unticks the last one. **Look** shows the current one.
+- **Done, look at next** ticks the item and looks at the next one. The arrow beside it unticks the last one. **Look** shows the current one.
 - Press the checklist's name for the list of all of them. The arrows go one back or on.
-- **Reset this** clears the checklist you are in, **Reset all** clears every one (it asks once more). A new flight clears them too.
-- **Settings**: ticking by itself, when the view comes back, text size, opening with the aircraft, and which folder to look in first.
+- The round arrow at the top resets this checklist or all of them. A new flight resets them too.
+- Drag the window by its top, resize it at its edges. The arrow in the box moves it to a window of its own, for another monitor.
+- **Settings**: ticking by itself, when the view comes back, text size, opening with the aircraft, which folder to look in first, and whether the window has X-Plane's frame.
 - **Settings > Show linked items** lists what each item waits for and what the aircraft says now. Use it when you write a checklist: a dataref that does not exist says "Not found".
 
-An orange "Not set in the aircraft yet" means you ticked an item and the aircraft disagrees.
+The circles mean what the ring in the cockpit means: orange for the item it is the turn of, green when it is done. An orange "Not set in the aircraft yet" means you ticked an item and the aircraft disagrees.
 
 ## Checklist files
 
@@ -122,6 +123,7 @@ All start with `checkdeck/`.
 | `reset_all` | Reset all checklists, without asking |
 | `reload` | Read the checklist file again |
 | `window`, `window_show`, `window_hide` | The window |
+| `window_pop_out` | Move the checklist to its own window, or back |
 | `self_tick` | Turn ticking by itself on or off |
 
 ## DataRefs
@@ -145,6 +147,7 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `choice_name` | text | Its name |
 | `look_at` | int, write | The item being looked at, -1 for none. Write a number to look at that item, -1 to look back |
 | `window_open` | int, write | 1 while the window shows |
+| `window_popped_out`, `window_own_frame` | int | 1 while it is in its own window; 1 while the page draws the frame |
 | `toggle` | int, write | Write an item's number to tick or untick it |
 | `reset_section` | int, write | Write a checklist's number to reset it |
 | `name`, `file`, `note` | text | The checklist's name and file, or what is wrong |
@@ -155,6 +158,7 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `settings/text_size` | int, write | 0 small, 1 medium, 2 large |
 | `settings/open_with_aircraft` | int, write | 0 or 1 |
 | `settings/aircraft_folder_first` | int, write | 0 or 1 |
+| `settings/own_frame` | int, write | 1, or 0 for X-Plane's window frame |
 
 Settings and the window's place are kept in `Output/preferences/CheckDeck.prf`.
 

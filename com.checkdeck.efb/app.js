@@ -3,17 +3,22 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
-  var EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
-  var TICK = '<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l5 5L19.5 7"/></svg></i>';
+  function svg(inner) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + inner + "</svg>"; }
+  var EYE = document.querySelector("#look svg").outerHTML;
+  var TICK = "<i>" + svg('<path d="M5 12.5l5 5L19.5 7"/>') + "</i>";
+  var RING = svg('<circle class="rail" cx="12" cy="12" r="9.5"/><circle class="arc" cx="12" cy="12" r="9.5" pathLength="100"/><path class="tick" d="M8 12.3l2.8 2.8L16 9.5"/>');
+  // [name, what it does, the choices; none means on or off]
   var SETTINGS = [
-    ["self_tick", "Tick items when the aircraft shows them done", [[1, "On"], [0, "Off"]]],
-    ["look_back_seconds", "In flight, look back by itself after", [[3, "3 s"], [5, "5 s"], [10, "10 s"], [0, "Never"]]],
+    ["self_tick", "Tick items when the aircraft shows them done"],
+    ["open_with_aircraft", "Open this window with the aircraft"],
+    ["look_back_seconds", "In flight, look back after", [[3, "3 s"], [5, "5 s"], [10, "10 s"], [0, "Never"]]],
     ["text_size", "Text size", [[0, "Small"], [1, "Medium"], [2, "Large"]]],
-    ["open_with_aircraft", "Open this window with the aircraft", [[1, "On"], [0, "Off"]]],
-    ["aircraft_folder_first", "Look for a checklist first in", [[1, "Aircraft"], [0, "CheckDeck"]]]
+    ["aircraft_folder_first", "Look for a checklist first in", [[1, "Aircraft"], [0, "CheckDeck"]]],
+    ["own_frame", "Window frame", [[1, "None"], [0, "X-Plane's"]]]
   ];
   var deck, state = { status: "waiting" };
-  var view = "list", sections = [], built = "", seen = -1, sure = 0;
+  var view = "list", sections = [], built = "", seen = -1;
+  var ours = window.xplane && xplane.frame;      // inside the plugin's window; not in a browser
 
   function make(tag, cls, text) {
     var e = document.createElement(tag);
@@ -39,7 +44,7 @@
     var main = $("view"), rows = main.querySelectorAll(".row"), high = 0;
     if (!rows.length) { return; }
     main.style.removeProperty("--row");
-    var one = Math.ceil(parseFloat(getComputedStyle(main).fontSize) * 3.6) + 1;
+    var one = Math.ceil(parseFloat(getComputedStyle(main).fontSize) * 3.7);
     rows.forEach(function (r) {
       var panel = r.querySelector(".panel"), words = r.querySelector(".words");
       function fits() { return r.getBoundingClientRect().height <= one + 1 && panel.scrollWidth <= panel.clientWidth; }
@@ -48,11 +53,24 @@
       high = Math.max(high, r.getBoundingClientRect().height);
     });
     main.style.setProperty("--row", (high <= one + 1 ? one : Math.ceil(high)) + "px");
+    slide(false);
+  }
+  // The card behind the item it is the turn of.
+  function slide(gently) {
+    var row = document.querySelector(".row.now"), cursor = $("cursor");
+    if (!cursor) { return; }
+    cursor.hidden = !row;
+    if (!row) { return; }
+    cursor.classList.toggle("still", !gently);
+    cursor.style.transform = "translateY(" + row.offsetTop + "px)";
   }
 
   // ---- the four pages ----
 
   function buildList(main, s) {
+    var cursor = make("div");
+    cursor.id = "cursor";
+    main.appendChild(cursor);
     s.items.forEach(function (it, k) {
       if (it.heading) { main.appendChild(make("h2", "heading", it.heading)); }
       var row = make("div", "row"), box = make("button", "box"), words = make("div", it.action ? "words" : "words alone"), left = make("div");
@@ -76,7 +94,9 @@
       }
       main.appendChild(row);
     });
-    even();
+    var track = $("track");
+    track.textContent = "";
+    s.items.forEach(function () { track.appendChild(make("i")); });
     seen = -1;
   }
 
@@ -86,6 +106,7 @@
       if (s.group !== group) { group = s.group; main.appendChild(make("h2", "heading", group)); }
       var b = make("button", "entry");
       b.dataset.section = s.index;
+      b.innerHTML = RING;
       b.appendChild(make("span", "", s.name));
       b.appendChild(make("small"));
       main.appendChild(b);
@@ -93,28 +114,36 @@
   }
 
   function buildSettings(main) {
-    var about = make("div", "about");
+    var about = make("div", "card about"), buttons = make("div"), card = make("div", "card");
     about.appendChild(make("p", "", state.profile ? state.name || "Checklist" : "No checklist"));
     about.appendChild(make("p", "", state.file || state.note));
     [["reload", "Read the file again"], ["links", "Show linked items"]].forEach(function (x) {
       if (x[0] === "links" && !state.profile) { return; }
       var b = make("button", "", x[1]);
       b.dataset.go = x[0];
-      about.appendChild(b);
+      buttons.appendChild(b);
     });
+    about.appendChild(buttons);
     main.appendChild(about);
     SETTINGS.forEach(function (x) {
-      var line = make("div", "set"), pick = make("div", "pick");
+      if (x[0] === "own_frame" && !ours) { return; }
+      var line = make("div", "set"), pick = make(x[2] ? "div" : "button", x[2] ? "pick" : "switch");
       line.appendChild(make("span", "", x[1]));
-      x[2].forEach(function (o) {
+      (x[2] || []).forEach(function (o) {
         var b = make("button", "", o[1]);
         b.dataset.setting = x[0];
         b.dataset.value = o[0];
         pick.appendChild(b);
       });
+      if (!x[2]) {
+        pick.setAttribute("role", "switch");
+        pick.setAttribute("aria-label", x[1]);
+        pick.dataset.setting = x[0];
+      }
       line.appendChild(pick);
-      main.appendChild(line);
+      card.appendChild(line);
     });
+    main.appendChild(card);
   }
 
   // For whoever writes the checklist: what each item waits for, and what the aircraft says.
@@ -150,10 +179,13 @@
 
   function say(main, title, text) {
     var m = make("div", "message");
+    m.innerHTML = svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 3.283"/>');
     m.appendChild(make("p", "", title));
     m.appendChild(make("p", "", text));
     main.appendChild(m);
   }
+
+  function ticks(n) { return n === 1 ? "1 tick" : n + " ticks"; }
 
   // ---- drawing ----
 
@@ -164,15 +196,23 @@
     if (some && (!sections.of || sections.of !== state.revision)) { sections = flatten(state.profile); sections.of = state.revision; }
     var here = some ? sections[state.section] : null;
 
-    $("title").disabled = $("prev").disabled = $("following").disabled = $("resetOne").disabled = $("resetAll").disabled = !some;
+    var list = view === "list", aside = view === "settings" || view === "links";
+    document.documentElement.dataset.frame = ours && live && state.window_own_frame ? "own" : "theirs";
+    $("title").disabled = $("prev").disabled = $("following").disabled = !some;
+    $("reset").disabled = !some || !state.ticks.some(Boolean);
     $("settings").disabled = !live;
     $("title").firstElementChild.textContent = view === "settings" ? "Settings" : view === "links" ? "Linked items" : view === "index" ? "All checklists" : here ? here.name : "CheckDeck";
+    $("title").lastElementChild.style.display = some && !aside ? "" : "none";
     $("title").setAttribute("aria-expanded", view === "index");
-    $("settings").setAttribute("aria-expanded", view === "settings" || view === "links");
-    $("settings").textContent = view === "settings" || view === "links" ? "Close" : "Settings";
-    $("count").textContent = here ? (view === "list" ? ticked(here) + " of " + here.count + " done" : state.items_done + " of " + state.items + " done") : "";
-    $("resetOne").hidden = view !== "list";
-    document.querySelector("footer").hidden = !some || view !== "list";
+    $("settings").setAttribute("aria-expanded", aside);
+    document.querySelector(".where").hidden = !here || !list;
+    document.querySelector("footer").hidden = !here || !list;
+    if (here) {
+      $("count").textContent = ticked(here) + " of " + here.count;
+      $("resetOne").disabled = !ticked(here);
+      $("resetOne").lastElementChild.textContent = ticks(ticked(here));
+      $("resetAll").lastElementChild.textContent = ticks(state.ticks.filter(Boolean).length);
+    }
 
     var bar = $("choices"), ahead = here && sections[here.index + 1];
     bar.hidden = !(here && view === "list" && (here.choice || (ahead && ahead.choice)));
@@ -199,16 +239,18 @@
       else { buildList(main, here); }
     }
     if (view === "links") { drawLinks(); }
-
+    main.querySelectorAll(".switch").forEach(function (b) { b.setAttribute("aria-checked", !!state["settings/" + b.dataset.setting]); });
     main.querySelectorAll(".pick button").forEach(function (b) { b.setAttribute("aria-pressed", state["settings/" + b.dataset.setting] === +b.dataset.value); });
     main.querySelectorAll(".entry").forEach(function (b) {
       var s = sections[+b.dataset.section], n = ticked(s);
       b.lastElementChild.textContent = n + " of " + s.count;
+      b.querySelector(".arc").style.strokeDasharray = 100 * n / s.count + " 100";
       b.classList.toggle("full", n === s.count);
       b.classList.toggle("here", s === here);
     });
-    if (!here || view !== "list") { return; }
+    if (!here || !list) { return; }
 
+    var bits = $("track").children, first = seen < 0, moved = 0;
     main.querySelectorAll(".row").forEach(function (row) {
       var i = +row.dataset.i, t = state.ticks[i], now = i === state.current, it = here.items[i - here.first];
       var odd = t === 1 && state.met[i] === 0;       // ticked by hand, and the aircraft says otherwise
@@ -219,12 +261,18 @@
       row.firstElementChild.setAttribute("aria-pressed", !!t);
       var eye = row.querySelector(".eye");
       if (eye) { eye.setAttribute("aria-pressed", state.look_at === i); }
-      if (now && seen !== i) { seen = i; row.scrollIntoView({ block: "center" }); }
+      bits[i - here.first].className = (t ? "done " : "") + (now ? "now" : "");
+      if (now && seen !== i) { seen = i; moved = row; }
     });
+    if (first) { even(); } else if (moved) { slide(true); }
+    if (moved) { moved.scrollIntoView({ block: "center", behavior: first ? "auto" : "smooth" }); }
     var full = ticked(here) === here.count, last = !sections.some(function (s) { return s.index > here.index && !s.group && inPlay(s); });
-    $("next").textContent = full ? "Next checklist" : "Tick, look at next";
+    $("next").textContent = full ? "Next checklist" : "Done, look at next";
     $("next").disabled = full && (!!here.group || last);
-    $("look").textContent = state.look_at >= 0 ? "Look back" : "Look";
+    $("look").lastElementChild.textContent = state.look_at >= 0 ? "Look back" : "Look";
+    $("look").setAttribute("aria-pressed", state.look_at >= 0);
+    $("look").title = $("look").lastElementChild.textContent;
+    $("look").setAttribute("aria-label", $("look").title);
     $("look").disabled = state.look_at < 0 && !state.current_has_view;
   }
 
@@ -236,19 +284,17 @@
     if (v === "links") { deck.watch("links", true); }
     draw();
   }
-  function unsure() { clearTimeout(sure); sure = 0; $("resetAll").textContent = "Reset all"; $("resetAll").className = ""; }
+  function menu(open) { $("menu").hidden = !open; $("reset").setAttribute("aria-expanded", open); }
 
   $("title").onclick = function () { show(view === "list" ? "index" : "list"); };
   $("settings").onclick = function () { show(view === "settings" || view === "links" ? "list" : "settings"); };
   $("prev").onclick = function () { show("list"); deck.fire("previous_section"); };
   $("following").onclick = function () { show("list"); deck.fire("next_section"); };
-  $("resetOne").onclick = function () { deck.fire("reset_section"); };
-  $("resetAll").onclick = function () {      // hours of ticks: ask once more, right here
-    if (sure) { unsure(); show("list"); deck.fire("reset_all"); return; }
-    this.textContent = "Sure? Reset all";
-    this.className = "sure";
-    sure = setTimeout(unsure, 4000);
-  };
+  $("reset").onclick = function () { menu($("menu").hidden); };
+  $("resetOne").onclick = function () { menu(false); deck.fire("reset_section"); };
+  $("resetAll").onclick = function () { menu(false); show("list"); deck.fire("reset_all"); };
+  document.addEventListener("pointerdown", function (e) { if (!e.target.closest("#menu, #reset")) { menu(false); } });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { menu(false); } });
   $("back").onclick = function () { deck.fire("back"); };
   $("look").onclick = function () { deck.fire("look"); };
   $("next").onclick = function () { deck.fire("next_and_look"); };
@@ -258,7 +304,7 @@
     if (!b) { return; }
     var d = b.dataset;
     if (d.section) { deck.set("section", +d.section); show("list"); return; }
-    if (d.setting) { deck.set("settings/" + d.setting, +d.value); return; }
+    if (d.setting) { deck.set("settings/" + d.setting, d.value === undefined ? +!state["settings/" + d.setting] : +d.value); return; }
     if (d.go) { if (d.go === "links") { show("links"); } else { deck.fire("reload"); } return; }
     var i = +b.closest(".row").dataset.i;
     if (d.act === "look" && state.look_at === i) { deck.set("look_at", -1); return; }
@@ -266,6 +312,21 @@
     else { deck.set(d.act, i); }
   };
   window.addEventListener("resize", even);
+  if (document.fonts) { document.fonts.ready.then(even); }
+
+  // Without X-Plane's frame the top of the page moves the window. The plugin follows the
+  // mouse itself: under a moving window the page's own coordinates are no use.
+  if (ours) {
+    var held = false;
+    var drop = function () { if (held) { held = false; ours("drop"); } };
+    $("top").addEventListener("pointerdown", function (e) {
+      if (e.button === 0 && !e.target.closest("button, #menu") && document.documentElement.dataset.frame === "own") { held = true; ours("drag"); }
+    });
+    window.addEventListener("pointerup", drop);
+    window.addEventListener("pointermove", function (e) { if (!e.buttons) { drop(); } });
+    $("close").onclick = function () { deck.fire("window_hide"); };
+    $("pop").onclick = function () { deck.fire("window_pop_out"); };
+  }
 
   var host = "127.0.0.1:8086";
   function begin() { deck = CheckDeck.connect({ host: host, change: function (s) { state = s; draw(); } }); }

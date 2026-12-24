@@ -201,6 +201,17 @@ void moveView() {
     else { look.state = Look::There; look.arrived = now; }
 }
 
+void fillRounded(float l, float b, float r, float t, float radius, uint32_t colour) {
+    XPLMVertex_t v[36];
+    const float x[4] = {r - radius, l + radius, l + radius, r - radius}, y[4] = {t - radius, t - radius, b + radius, b + radius};
+    for (int i = 0; i < 36; ++i) {      // nine points to a corner, counterclockwise from the right
+        const double q = (i / 9 + (i % 9) / 8.0) * 1.570796327;
+        v[i].x = float(x[i / 9] + radius * std::cos(q));
+        v[i].y = float(y[i / 9] + radius * std::sin(q));
+    }
+    XPLMPolygon(colour, v, 36);
+}
+
 void drawRing(XPLMWindowID w, void *) {
     if (!look.on() || look.state == Look::Waiting || !view.cockpit()) return;
     int l, t, r, b;
@@ -209,7 +220,7 @@ void drawRing(XPLMWindowID w, void *) {
     const Item &item = list.profile().items[look.item];
     const Pose p = view.read();
     const bool good = list.met()[look.item] == 1;
-    const uint32_t colour = good ? XPLMMakeColor(0.35f, 0.88f, 0.48f, 1) : XPLMMakeColor(1.0f, 0.42f, 0.10f, 1);
+    const uint32_t colour = good ? XPLMMakeColor(0.45f, 0.87f, 0.65f, 1) : XPLMMakeColor(1.0f, 0.55f, 0.30f, 1);
     const uint32_t shade = XPLMMakeColor(0, 0, 0, 0.45f);
     const double age = std::clamp((XPLMGetElapsedTime() - look.began) / (kMove + 0.3), 0.0, 1.0);
     for (const auto &a : item.at) {
@@ -227,12 +238,11 @@ void drawRing(XPLMWindowID w, void *) {
     }
     if (!font) return;
     const std::string line = item.text + (item.action.empty() ? "" : ":  " + item.action);
-    const float half = std::max(XPLMFontMeasureString(font, 24, line.c_str()), XPLMFontMeasureString(font, 15, item.panel.c_str())) / 2 + 22;
+    const float half = std::max(XPLMFontMeasureString(font, 24, line.c_str()), XPLMFontMeasureString(font, 15, item.panel.c_str())) / 2 + 30;
     const float cx = float(l + width / 2), y0 = float(b + height * 0.07);
-    const XPLMVertex_t box[4] = {{cx - half, y0}, {cx + half, y0}, {cx + half, y0 + 72}, {cx - half, y0 + 72}};
-    XPLMPolygon(XPLMMakeColor(0.06f, 0.08f, 0.12f, 0.88f), box, 4);
-    XPLMFontDrawString(font, colour, 24, cx, y0 + 39, line.c_str(), xplm_JustCenter);
-    XPLMFontDrawString(font, XPLMMakeColor(0.78f, 0.82f, 0.88f, 1), 15, cx, y0 + 15, item.panel.c_str(), xplm_JustCenter);
+    fillRounded(cx - half, y0, cx + half, y0 + 76, 22, XPLMMakeColor(0.114f, 0.149f, 0.212f, 0.94f));
+    XPLMFontDrawString(font, colour, 24, cx, y0 + 40, line.c_str(), xplm_JustCenter);
+    XPLMFontDrawString(font, XPLMMakeColor(0.66f, 0.71f, 0.79f, 1), 15, cx, y0 + 17, item.panel.c_str(), xplm_JustCenter);
 }
 
 int passClick(XPLMWindowID, int, int, XPLMMouseStatus, void *) { return 0; }
@@ -330,6 +340,38 @@ void saveSettings() {
     else say("could not write " + settingsFile().u8string());
 }
 
+// Without X-Plane's frame nothing moves the window for us: from the page's "drag" to its
+// "drop" the window follows the mouse.
+struct { bool on = false; int x = 0, y = 0, left = 0, top = 0, right = 0, bottom = 0; } drag;
+
+bool ownFrame() { return page && settings.ownFrame && !XPLMWindowIsPoppedOut(page); }
+
+const char *onFrame(XPLMWindowID w, const char *word, void *) {
+    const std::string what = word ? word : "";
+    if (what == "\"drag\"" && ownFrame()) {
+        XPLMGetMouseLocationGlobal(&drag.x, &drag.y);
+        XPLMGetWindowGeometry(w, &drag.left, &drag.top, &drag.right, &drag.bottom);
+        drag.on = true;
+        XPLMScheduleFlightLoop(loop, -1, 1);
+    } else if (what == "\"drop\"" && drag.on) {
+        drag.on = false;
+        saveSettings();
+    }
+    return XPLMReturnString("null");
+}
+
+void movePage() {
+    if (!drag.on) return;
+    if (!ownFrame()) { drag.on = false; return; }
+    int x, y, l, t, r, b;
+    XPLMGetMouseLocationGlobal(&x, &y);
+    XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
+    // Never so far that there is nothing left to take hold of.
+    const int dx = std::clamp(x - drag.x, l + 140 - drag.right, std::max(l + 140 - drag.right, r - 140 - drag.left));
+    const int dy = std::clamp(y - drag.y, b + 60 - drag.top, std::max(b + 60 - drag.top, t - drag.top));
+    XPLMSetWindowGeometry(page, drag.left + dx, drag.top + dy, drag.right + dx, drag.bottom + dy);
+}
+
 bool pageShown() { return page && XPLMGetWindowIsVisible(page); }
 
 void showPage(bool show) {
@@ -349,7 +391,7 @@ void showPage(bool show) {
         p.left = settings.left; p.top = settings.top; p.right = settings.right; p.bottom = settings.bottom;
     }
     p.visible = 1;
-    p.decorateAsFloatingWindow = xplm_WindowDecorationRoundRectangle;
+    p.decorateAsFloatingWindow = settings.ownFrame ? xplm_WindowDecorationSelfDecoratedResizable : xplm_WindowDecorationRoundRectangle;
     p.layer = xplm_WindowLayerFloatingWindows;
     p.contentType = xplm_WindowContentTypeBrowser;
     p.browserLoadErrorFunc = [](XPLMWindowID, const char *url, const char *e, void *) {
@@ -359,7 +401,26 @@ void showPage(bool show) {
     if (!page) { say("X-Plane could not open the checklist window"); return; }
     XPLMSetWindowTitle(page, "CheckDeck");
     XPLMSetWindowResizingLimits(page, 400, 320, 1100, 1600);
+    XPLMWindowAddBrowserFunction(page, "frame", onFrame, nullptr);
     XPLMWindowSetURL(page, fileUrl(pluginFolder() / kApp / "index.html").c_str());
+}
+
+// X-Plane decides on the frame when a window is made, so another frame is another window.
+void remakePage() {
+    if (!page) return;
+    const bool shown = pageShown();
+    saveSettings();
+    XPLMDestroyWindow(page);
+    page = nullptr;
+    if (shown) showPage(true);
+}
+
+void popOut() {                      // to a window of its own, for another monitor, and back
+    showPage(true);
+    if (!page) return;
+    if (!XPLMWindowIsPoppedOut(page)) { saveSettings(); XPLMSetWindowPositioningMode(page, xplm_WindowPopOut, -1); return; }
+    XPLMSetWindowPositioningMode(page, xplm_WindowPositionFree, -1);
+    if (settings.right > settings.left) XPLMSetWindowGeometry(page, settings.left, settings.top, settings.right, settings.bottom);
 }
 
 // ---- finding the checklist for this aircraft ----
@@ -432,6 +493,7 @@ void setSetting(const Setting &s, int v) {
     if (settings.*s.value == v) return;
     settings.*s.value = v;
     saveSettings();
+    if (s.value == &Settings::ownFrame) remakePage();
     if (s.value == &Settings::aircraftFolderFirst) { goHome(); loadForAircraft(); }
 }
 
@@ -459,6 +521,7 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
     {"checkdeck/window", "Show or hide the checklist window", [] { showPage(!pageShown()); }, nullptr},
     {"checkdeck/window_show", "Show the checklist window", [] { showPage(true); }, nullptr},
     {"checkdeck/window_hide", "Hide the checklist window", [] { showPage(false); }, nullptr},
+    {"checkdeck/window_pop_out", "Move the checklist to its own window, or back", popOut, nullptr},
     {"checkdeck/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
 };
 
@@ -576,12 +639,14 @@ void offerAll() {
         else goLook(i);
     });
     offerInt("checkdeck/window_open", [](void *) { return int(pageShown()); }, [](void *, int v) { showPage(v != 0); });
+    offerInt("checkdeck/window_popped_out", [](void *) { return int(page && XPLMWindowIsPoppedOut(page)); });
+    offerInt("checkdeck/window_own_frame", [](void *) { return int(ownFrame()); });
     // Write only: they do something once and read -1.
     offerInt("checkdeck/toggle", [](void *) { return -1; }, [](void *, int i) { list.toggle(i); follow(false); });
     offerInt("checkdeck/reset_section", [](void *) { return -1; }, [](void *, int i) { list.resetSection(i); follow(false); });
 
-    for (int i = 0; i < 5; ++i) {       // the window's place is ours alone
-        static std::string names[5];
+    for (int i = 0; i < kPilotSettings; ++i) {       // the window's place is ours alone
+        static std::string names[kPilotSettings];
         names[i] = std::string("checkdeck/settings/") + kSettings[i].name;
         offerInt(names[i].c_str(), [](void *s) { return settings.*static_cast<const Setting *>(s)->value; },
             [](void *s, int v) { setSetting(*static_cast<const Setting *>(s), v); }, const_cast<Setting *>(&kSettings[i]));
@@ -632,7 +697,8 @@ float tick(float, float, int, void *) {
     }
     moveView();
     showRing();
-    return look.state == Look::Off ? 0.2f : -1.0f;
+    movePage();
+    return look.state == Look::Off && !drag.on ? 0.2f : -1.0f;
 }
 
 void lookBackNow() {
@@ -659,7 +725,7 @@ PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
     menu = XPLMCreateMenu("CheckDeck", XPLMFindPluginsMenu(), menuItem, nullptr, nullptr);
     const std::pair<const char *, const char *> entries[] = {
         {"Show or hide the checklist", "checkdeck/window"}, {"Look at this item", "checkdeck/look"},
-        {"Tick, look at next", "checkdeck/next_and_look"}, {"Reset this checklist", "checkdeck/reset_section"},
+        {"Done, look at next", "checkdeck/next_and_look"}, {"Reset this checklist", "checkdeck/reset_section"},
         {"Reset all checklists", "checkdeck/reset_all"}, {"Read the checklist file again", "checkdeck/reload"}};
     for (const auto &e : entries) XPLMAppendMenuItemWithCommand(menu, e.first, XPLMFindCommand(e.second));
     return 1;

@@ -15,7 +15,7 @@ var CheckDeck = (function () {
   "use strict";
   var READS = ["revision", "json", "name", "file", "note", "ticks", "met", "items", "items_done", "current", "current_has_view",
     "section", "choice", "look_at", "settings/self_tick", "settings/look_back_seconds", "settings/text_size",
-    "settings/open_with_aircraft", "settings/aircraft_folder_first"];
+    "settings/open_with_aircraft", "settings/aircraft_folder_first", "settings/own_frame", "window_own_frame"];
   var OTHERS = ["toggle", "reset_section", "links"];
   var TEXTS = ["json", "name", "file", "note", "links"];
 

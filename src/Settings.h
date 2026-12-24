@@ -8,6 +8,7 @@ struct Settings {
     int textSize = 1;              // 0 small, 1 medium, 2 large
     int openWithAircraft = 0;      // open the window when an aircraft with a checklist loads
     int aircraftFolderFirst = 1;   // 0: the plugin's own checklists win
+    int ownFrame = 1;              // the page is the whole window; 0: in a frame of X-Plane's
     int left = 0, top = 0, right = 0, bottom = 0;   // the window; all 0: the usual place
 
     bool operator==(const Settings &o) const { return text() == o.text(); }
@@ -16,4 +17,5 @@ struct Settings {
 };
 
 struct Setting { const char *name; int Settings::*value; int low, high; };
-extern const Setting kSettings[9];
+constexpr int kPilotSettings = 6;      // the first ones; the rest is the window's place
+extern const Setting kSettings[10];
