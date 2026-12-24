@@ -7,4 +7,4 @@ cd "$(dirname "$0")"
 cmake -S . -B build -G Ninja "$@"
 cmake --build build
 build/checkdeck_tests
-cp -r com.checkdeck.efb checklists README.md LICENSE build/CheckDeck/
+cp -r page checklists README.md LICENSE build/CheckDeck/

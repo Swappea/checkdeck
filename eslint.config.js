@@ -7,7 +7,7 @@ export default [
   { ignores: ["build/", "node_modules/"] },
   js.configs.recommended,
   {
-    files: ["com.checkdeck.efb/*.js"],
+    files: ["page/*.js"],
     linterOptions: { reportUnusedDisableDirectives: "error" },
     languageOptions: {
       sourceType: "script",

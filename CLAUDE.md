@@ -13,7 +13,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `src/Link.*`: which dataref is most likely the switch that was moved.
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/plugin.cpp`: everything that touches X-Plane.
-- `com.checkdeck.efb/`: the page in the window. It keeps no state of its own: it shows the plugin's datarefs and writes them. `edit.js` is the editor, `typing.js` puts in the letters X-Plane does not deliver.
+- `page/`: the page in the window. It keeps no state of its own: it shows the plugin's datarefs and writes them. `edit.js` is the editor, `typing.js` puts in the letters X-Plane does not deliver.
 
 ## Rules
 
