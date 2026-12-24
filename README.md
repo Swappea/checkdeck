@@ -164,7 +164,7 @@ Settings and the window's place are kept in `Output/preferences/CheckDeck.prf`.
 
 `build/checkdeck_tests my_checklist.txt` checks a checklist file without X-Plane.
 
-The **Build** workflow on GitHub (Actions tab, run by hand) builds for Windows, macOS and Linux. Give it a version and it also makes a draft release.
+The **Build** workflow on GitHub (Actions tab, run by hand) builds and tests on Windows, macOS and Linux. Give it a version and it also makes a draft release.
 
 ## Limits
 

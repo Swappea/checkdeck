@@ -1,8 +1,8 @@
 name: Build
 
-# Run by hand from the Actions tab. Without a version it builds, tests and keeps the zip
-# with the run. With one (v0.1.0) it also makes a draft release, which stays private
-# until you publish it.
+# Run by hand from the Actions tab. Without a version it builds and tests on the three
+# platforms and stores nothing. With one (v0.1.0) it also makes a draft release with the
+# zip, which nobody else sees until you publish it.
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +17,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { os: ubuntu-latest, folder: lin_x64 }
@@ -39,14 +40,18 @@ jobs:
         run: which ninja || brew install ninja
       - run: bash build.sh ${{ matrix.os == 'macos-latest' && '"-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"' || '' }}
       - run: build/checkdeck_tests checklists/*.txt
-      - uses: actions/upload-artifact@v4
+      - run: ls -l build/CheckDeck/${{ matrix.folder }}/CheckDeck.xpl
+      - if: inputs.version != ''
+        uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.folder }}
           path: build/CheckDeck
           if-no-files-found: error
+          retention-days: 1
 
   package:
     needs: build
+    if: inputs.version != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -62,13 +67,9 @@ jobs:
         run: |
           cd dist
           ls CheckDeck/lin_x64/CheckDeck.xpl CheckDeck/win_x64/CheckDeck.xpl CheckDeck/mac_x64/CheckDeck.xpl
-          zip -qr "CheckDeck-${VERSION:-$(git rev-parse --short HEAD)}.zip" CheckDeck
+          zip -qr "CheckDeck-$VERSION.zip" CheckDeck
           unzip -l CheckDeck-*.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CheckDeck
-          path: dist/CheckDeck-*.zip
-      - if: inputs.version != ''
+      - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
