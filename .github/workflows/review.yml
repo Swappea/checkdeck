@@ -1,0 +1,126 @@
+name: Review
+
+# Looks at every pull request: does it build without warnings, do the tests pass, and do the
+# tools that look for bugs and holes find any. What a tool cannot see is in .github/REVIEW.md.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cpp:
+    name: C++
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: pip install -r .github/review-tools.txt
+      - name: Build, with every warning an error
+        run: cmake -S . -B build -G Ninja -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && cmake --build build
+      - name: Test
+        run: build/checkdeck_tests && build/checkdeck_tests checklists/*.txt
+      - name: Test with memory and undefined behaviour checked
+        run: |
+          g++ -std=c++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -D_GLIBCXX_ASSERTIONS -Isrc \
+            tests/tests.cpp src/Checklist.cpp src/Edit.cpp src/Eye.cpp src/Link.cpp src/Settings.cpp -o build/careful
+          build/careful && build/careful checklists/*.txt
+      - name: clang-tidy
+        if: always()
+        run: clang-tidy --version && printf '%s\n' src/*.cpp | xargs -P 4 -n 1 clang-tidy -p build --quiet
+      - name: cppcheck, as on Windows and as on the others
+        if: always()
+        run: |
+          sdk="-DXPLM200 -DXPLM210 -DXPLM300 -DXPLM301 -DXPLM303 -DXPLM400 -DXPLM410 -DXPLM411 -DXPLM420 -DXPLM430 -DXPLM440"
+          for system in "-DIBM=1 -DAPL=0 -DLIN=0" "-DIBM=0 -DAPL=0 -DLIN=1"; do
+            cppcheck --std=c++17 --language=c++ --enable=warning,performance,portability --inline-suppr --suppress=missingIncludeSystem \
+              --error-exitcode=1 --quiet -I SDK/CHeaders/XPLM $sdk $system src tests
+          done
+      - name: Broken files and changes, a minute of them
+        if: always()
+        run: |
+          mkdir -p corpus
+          cp checklists/*.txt corpus/
+          for change in "item 1" "add 0 -1" "move 2 1" "remove 0" "list 0" "move_list 0 1" "about" "heading 1"; do
+            { printf '%s\nname: x\n.\n' "$change"; cat checklists/Cessna_172SP.txt; } > "corpus/$change"
+          done
+          clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Isrc \
+            tests/fuzz.cpp src/Checklist.cpp src/Edit.cpp src/Settings.cpp -o build/fuzz
+          build/fuzz -max_total_time=60 -max_len=20000 -print_final_stats=1 corpus
+
+  windows:
+    name: Windows build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+      - run: bash build.sh -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+  page:
+    name: Page and tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: JavaScript, CSS and HTML
+        run: npm run check
+      - run: npm audit
+      - run: pip install -r .github/review-tools.txt
+      - name: Python
+        if: always()
+        run: ruff check --select E,F,W,S --line-length 140 tools
+
+  secrets:
+    name: Secrets, private details, workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Get gitleaks and actionlint
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          curl -fsSLO https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          sha256sum -c - <<'SUMS'
+          551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz
+          8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint_1.7.12_linux_amd64.tar.gz
+          SUMS
+          tar xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
+          tar xzf actionlint_1.7.12_linux_amd64.tar.gz actionlint
+      - name: Keys and passwords, in all of the history
+        run: '"$RUNNER_TEMP/gitleaks" git --no-banner --redact .'
+      - name: Something from somebody's PC
+        if: always()
+        run: bash tools/check_private.sh
+      - name: The workflows themselves
+        if: always()
+        run: |
+          "$RUNNER_TEMP/actionlint"
+          pip install -r .github/review-tools.txt
+          zizmor --offline .github/workflows

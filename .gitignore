@@ -1,6 +1,7 @@
 build/
 dist/
 __pycache__/
+node_modules/
 Log.txt
 
 # Only the headers and the Windows link library of the SDK are needed

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <title>CheckDeck</title>
 <!-- The window outside X-Plane. There a page gets bare pixels: show ours at X-Plane's text size. -->
@@ -7,6 +8,8 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #15191a; }
   iframe { border: 0; transform-origin: 0 0; }
 </style>
+</head>
+<body>
 <iframe src="index.html#outside" title="CheckDeck"></iframe>
 <script>
   // This page keeps its pixels, and X-Plane stretches them to the window. "wide" and "high" are
@@ -21,4 +24,5 @@
   addEventListener("resize", function () { fit(size[0], size[1]); });
   fit(size[0], size[1]);
 </script>
+</body>
 </html>

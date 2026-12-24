@@ -1,0 +1,22 @@
+{
+  "name": "checkdeck-checks",
+  "description": "Only the tools that check the page. CheckDeck itself needs none of this.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "eslint --max-warnings 0 com.checkdeck.efb && stylelint \"com.checkdeck.efb/**/*.css\" && html-validate com.checkdeck.efb"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-no-unsanitized": "^4.1.5",
+    "globals": "^17.15.1",
+    "html-validate": "^11.30.0",
+    "stylelint": "^18.3.0",
+    "stylelint-config-recommended": "^19.1.0"
+  },
+  "stylelint": {
+    "extends": "stylelint-config-recommended",
+    "rules": { "no-descending-specificity": null }
+  }
+}

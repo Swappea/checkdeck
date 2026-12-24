@@ -2,7 +2,7 @@
 // into the checklist's own file; Undo takes it back. "app" is what app.js lends us.
 var CheckDeckEditor = function (app) {
   "use strict";
-  var make = app.make, svg = app.svg;
+  var make = app.make, svg = app.svg, paint = app.paint;
   var GRIP = svg('<path d="M7 9h10M7 15h10"/>'), GO = svg('<path d="M9.5 6l6 6-6 6"/>');
   var UNDO = svg('<path d="M9 6L4.5 10.5 9 15M5 10.5h9.5a4.5 4.5 0 0 1 0 9H10"/>');
   var BIN = svg('<path d="M5 7.5h14M10 7V5h4v2M7 7.5l.8 11.5h8.4L17 7.5M10.5 11v4.5M13.5 11v4.5"/>');
@@ -84,7 +84,7 @@ var CheckDeckEditor = function (app) {
   // ---- pieces of a page ----
 
   function button(text, act, cls) { var b = make("button", cls || "", text); b.dataset.edit = act; return b; }
-  function round(icon, act, title) { var b = make("button", "icon"); b.innerHTML = icon; b.dataset.edit = act; b.title = title; b.setAttribute("aria-label", title); return b; }
+  function round(icon, act, title) { var b = make("button", "icon"); paint(b, icon); b.dataset.edit = act; b.title = title; b.setAttribute("aria-label", title); return b; }
   function card(title, text) {
     var c = make("section", "card about");
     if (title) { c.appendChild(make("p", "", title)); }
@@ -129,12 +129,12 @@ var CheckDeckEditor = function (app) {
     var r = make("div", "row"), grip = make("button", "grip"), words = make("div", action ? "words" : "words alone"), go = make("button", "eye");
     r.dataset.k = k;
     r.dataset.part = "";
-    grip.innerHTML = GRIP;
+    paint(grip, GRIP);
     grip.title = "Drag to move";
     grip.setAttribute("aria-label", "Move " + text + ": drag, or the arrow keys");
     words.appendChild(lines2(text, small));
     if (action) { words.appendChild(make("div", "action", action)); }
-    go.innerHTML = GO;
+    paint(go, GO);
     go.setAttribute("aria-label", "Change " + text);
     words.dataset.edit = go.dataset.edit = act;
     r.appendChild(grip); r.appendChild(words); r.appendChild(go);
@@ -149,7 +149,7 @@ var CheckDeckEditor = function (app) {
     left.appendChild(make("small", "", useOf(s)));
     top.appendChild(left);
     top.appendChild(make("small", "", "Name and use"));
-    top.insertAdjacentHTML("beforeend", GO);
+    paint(top, GO);
     main.appendChild(top);
     if (!s.count) { main.appendChild(make("p", "hint", "No items yet. An item is one thing to do or check: “Battery, ON”.")); }
     s.items.forEach(function (it, k) {
@@ -247,7 +247,6 @@ var CheckDeckEditor = function (app) {
       row(c, [button("It is the other way", "watch", "go"), !typing && button("I know the dataref", "typing")]);
       return c;
     }
-    var met = state().met[item];
     c = card("Linked to the aircraft", "");
     linked.forEach(function (l) { c.appendChild(make("p", "raw", l.slice(l.indexOf(":") + 1).trim().split("/").join("/\u200b"))); });
     var now = make("p", "met");
@@ -313,7 +312,7 @@ var CheckDeckEditor = function (app) {
       b.dataset.edit = "use_file";
       b.dataset.value = k;
       b.setAttribute("aria-pressed", x.used);
-      b.innerHTML = svg('<circle cx="12" cy="12" r="9"/>' + (x.used ? '<circle cx="12" cy="12" r="4.2" fill="currentColor"/>' : ""));
+      paint(b, svg('<circle cx="12" cy="12" r="9"/>' + (x.used ? '<circle cx="12" cy="12" r="4.2" fill="currentColor"/>' : "")));
       left.appendChild(make("b", "", x.name || "Without a name"));
       left.appendChild(make("small", "", x.file));
       if (x.error) { left.appendChild(make("small", "bad", "Has a mistake: " + x.error)); }
