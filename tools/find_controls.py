@@ -21,7 +21,7 @@ API = os.environ.get("XPLANE_API", "http://127.0.0.1:8086") + "/api/v2"
 
 
 def get(path):
-    with urllib.request.urlopen(API + path, timeout=20) as r:
+    with urllib.request.urlopen(API + path, timeout=20) as r:  # noqa: S310 - X-Plane, on the address you gave
         return json.loads(r.read())["data"]
 
 

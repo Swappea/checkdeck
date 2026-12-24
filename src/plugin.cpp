@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <cwchar>
 #include <filesystem>
@@ -263,9 +264,10 @@ void fillRounded(float l, float b, float r, float t, float radius, uint32_t colo
     XPLMVertex_t v[36];
     const float x[4] = {r - radius, l + radius, l + radius, r - radius}, y[4] = {t - radius, t - radius, b + radius, b + radius};
     for (int i = 0; i < 36; ++i) {      // nine points to a corner, counterclockwise from the right
-        const double q = (i / 9 + (i % 9) / 8.0) * 1.570796327;
-        v[i].x = float(x[i / 9] + radius * std::cos(q));
-        v[i].y = float(y[i / 9] + radius * std::sin(q));
+        const int corner = i / 9;
+        const double q = (corner + (i % 9) / 8.0) * 1.570796327;
+        v[i].x = float(x[corner] + radius * std::cos(q));
+        v[i].y = float(y[corner] + radius * std::sin(q));
     }
     XPLMPolygon(colour, v, 36);
 }
@@ -749,7 +751,7 @@ std::string shortPath(const fs::path &p) {
 // my_checkdeck.txt for my.acf (a folder can hold several aircraft), checkdeck.txt, then any
 // other with "checkdeck" in its name that names my.acf. The plugin's: checklists/my.txt, then
 // any file in there that names my.acf.
-struct Place { fs::path file; bool mustName; };
+struct Place { fs::path file; bool mustName = true; };
 
 void addOthers(std::vector<Place> &to, const fs::path &folder, const char *with) {
     std::error_code ec;
@@ -1040,10 +1042,10 @@ void readWatch(bool set) {
 }
 
 void listFound() {
-    struct Hit { int points; std::string name; double was, now; };
+    struct Hit { int points = 0; std::string name; double was = 0, now = 0; };
     std::vector<Hit> hits;
     for (const auto &s : watch.slots) for (int k = 0; k < s.count; ++k) {
-        const size_t i = size_t(s.first + k);
+        const size_t i = size_t(s.first) + size_t(k);
         if (!watch.in[i]) continue;
         const std::string n = slotName(s, k);
         hits.push_back({likely(n, watch.words, watch.off[i], watch.on[i]), n, watch.off[i], watch.on[i]});
@@ -1394,9 +1396,9 @@ int menuItem = -1;
 } // namespace
 
 PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
-    std::strcpy(name, "CheckDeck");
-    std::strcpy(sig, "com.checkdeck.xplane");
-    std::strcpy(desc, "A checklist that shows you each control, and can tick itself.");
+    std::snprintf(name, 256, "CheckDeck");            // the SDK gives us 256 for each
+    std::snprintf(sig, 256, "com.checkdeck.xplane");
+    std::snprintf(desc, 256, "A checklist that shows you each control, and can tick itself.");
     XPLMEnableFeature("XPLM_USE_NATIVE_PATHS", 1);
     XPLMEnableFeature("XPLM_USE_NATIVE_WIDGET_WINDOWS", 1);
     view.find();

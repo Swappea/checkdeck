@@ -1,0 +1,4 @@
+clang-tidy==23.1.8
+cppcheck==1.5.3
+ruff==0.17.8
+zizmor==1.33.1

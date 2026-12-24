@@ -21,7 +21,7 @@
   var away = location.hash === "#outside";       // in the window outside X-Plane
   // In the plugin's windows; not in a browser. X-Plane once gave the page no
   // xplane.frame, and without the address it then had no close button.
-  var ours = !!(away || (window.xplane && xplane.frame) || /^file:.*\/plugins\/[^\/]+\/com\.checkdeck\.efb\//i.test(location.href));
+  var ours = !!(away || (window.xplane && xplane.frame) || /^file:.*\/plugins\/[^/]+\/com\.checkdeck\.efb\//i.test(location.href));
   function frame(word) { if (window.xplane && xplane.frame) { xplane.frame(word); } }
 
   function make(tag, cls, text) {
@@ -30,6 +30,10 @@
     if (text) { e.textContent = text; }
     return e;
   }
+  // The only way markup gets into the page, and only our own drawings may take it. What a
+  // checklist says is somebody else's text: that goes through make(), as text.
+  // eslint-disable-next-line no-unsanitized/method
+  function paint(e, drawing) { e.insertAdjacentHTML("beforeend", drawing); return e; }
   function flatten(profile) {
     var n = 0;
     return profile.sections.map(function (s, k) {
@@ -79,7 +83,7 @@
       if (it.heading) { main.appendChild(make("h2", "heading", it.heading)); }
       var row = make("div", "row"), box = make("button", "box"), words = make("div", it.action ? "words" : "words alone"), left = make("div");
       row.dataset.i = s.first + k;
-      box.innerHTML = TICK;
+      paint(box, TICK);
       box.dataset.act = "toggle";
       box.setAttribute("aria-label", "Tick " + it.text);
       left.appendChild(make("div", "item", it.text));
@@ -91,7 +95,7 @@
       row.appendChild(words);
       if (it.view) {
         var eye = make("button", "eye");
-        eye.innerHTML = EYE;
+        paint(eye, EYE);
         eye.dataset.act = "look";
         eye.setAttribute("aria-label", "Look at " + it.text);
         row.appendChild(eye);
@@ -110,7 +114,7 @@
       if (s.group !== group) { group = s.group; main.appendChild(make("h2", "heading", group)); }
       var b = make("button", "entry");
       b.dataset.section = s.index;
-      b.innerHTML = RING;
+      paint(b, RING);
       b.appendChild(make("span", "", s.name));
       b.appendChild(make("small"));
       main.appendChild(b);
@@ -184,7 +188,7 @@
   function editButton(word, act) { var b = make("button", "", word); b.dataset.go = act; return b; }
   function say(main, title, text, button) {
     var m = make("div", "message");
-    m.innerHTML = svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 3.283"/>');
+    paint(m, svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 3.283"/>'));
     m.appendChild(make("p", "", title));
     m.appendChild(make("p", "", text));
     if (button) { m.appendChild(button); }
@@ -371,7 +375,7 @@
     $("pop").onclick = function () { deck.fire("window_pop_out"); };
   }
 
-  var editor = CheckDeckEditor({ make: make, svg: svg, show: show, draw: draw, ours: ours, away: away, view: function () { return view; },
+  var editor = CheckDeckEditor({ make: make, svg: svg, paint: paint, show: show, draw: draw, ours: ours, away: away, view: function () { return view; },
     state: function () { return state; }, deck: function () { return deck; }, sections: function () { return sections; } });
 
   var host = "127.0.0.1:8086";
