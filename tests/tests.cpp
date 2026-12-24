@@ -132,16 +132,22 @@ static void editing() {
 static void capturing() {
     // Two looks at the same point find it again, from any seat
     const Vec3 spots[] = {{-0.65, 0.158, -5.057}, {0.3, 0.9, -5.2}, {-0.34, 1.3, -4.7}, {0.05, 0.2, -5}};
-    for (const Vec3 &v : spots) for (double psi : {0.0, 40.0, 320.0}) {
-        Pose a{-0.34, 0.795, -4.652, psi, 0, 60}, b;
+    const double offsets[][3] = {{0, 0, 0}, {20, 0, 0}, {0, -12, 0}, {0, 0, 15}, {-35, 10, 5}};
+    for (const Vec3 &v : spots) for (const auto &o : offsets) {
+        Pose a{-0.34, 0.795, -4.652, 0, 0, 60, o[0], o[1], o[2]}, b;
         Item i; i.at = {v}; i.hasEye = true; i.eye = {a.x, a.y, a.z};
-        a.the = lookAt(i, {}).the + 4; a.psi = lookAt(i, {}).psi + 5;
+        a.the = lookAt(i, {}).the; a.psi = lookAt(i, {}).psi;
+        const bool overhead = std::fabs(a.the) > 50 && (o[0] != 0 || o[1] != 0);      // the head cannot tip back far enough for that
+        a = aimed(a);
+        double mx, my, ms;         // whatever the offsets, a look has the control in the middle
+        CHECK(project(a, v, 2560, 1440, mx, my, ms) && (overhead || std::fabs(mx - 1280) + std::fabs(my - 720) < 0.01));
+        a.the += 4; a.psi += 5;
         double x, y, s, miss = 1;
         CHECK(project(a, v, 2560, 1440, x, y, s));
         const Vec3 u = rayAt(a, x, y, 2560, 1440);
         b = aside(a, u);
         CHECK(std::fabs(b.x) <= std::fabs(a.x) + 0.02 && apart(a, b) > 0.1);
-        CHECK(project(b, v, 2560, 1440, x, y, s) && x > 200 && x < 2360 && y > 100 && y < 1340);
+        CHECK(project(b, v, 2560, 1440, x, y, s) && (overhead || (x > 200 && x < 2360 && y > 100 && y < 1340)));
         Vec3 at;
         CHECK(meet(a, u, b, rayAt(b, x, y, 2560, 1440), at, miss) && miss < 1e-6 && std::fabs(at.x - v.x) + std::fabs(at.y - v.y) + std::fabs(at.z - v.z) < 1e-6);
         CHECK(!meet(a, u, b, rayAt(b, x + 900, y, 2560, 1440), at, miss) || miss < 9);      // no crash, whatever is clicked
@@ -218,6 +224,18 @@ sw_checklist:Nothing here
     CHECK(!importXchecklist("", "N", "a", r, err) && !importXchecklist("sw_checklist:A\nsw_item:\nsw_item:|:\n", "N", "a", r, err) && !err.empty());
     CHECK(!importXchecklist("sw_item:) (\nsw_item:%(:a/b:1", "N", "a", r, err));
     CHECK(!importXchecklist("sw_item:x|y:" + std::string(100000, '(') + "a/b:1", "N", "a", r, err) || r.linked == 0);
+}
+
+static void placing() {
+    const Box usual{60, 1350, 560, 550};                     // in a 2560 x 1440 X-Plane
+    CHECK((placeOn(usual, 1440, 2560, 1440) == usual));
+    CHECK((placeOn(usual, 1440, 3840, 2160) == Box{60, 2070, 560, 1270}));      // as far from the top
+    CHECK((placeOn(usual, 1440, 1280, 720) == Box{60, 630, 560, 10}));          // lower edge cut to fit
+    CHECK((placeOn({1900, 700, 2500, 100}, 1440, 1920, 1080) == Box{1310, 490, 1910, 10}));
+    for (int w : {640, 1280, 1920, 5120}) for (int h : {360, 720, 1080, 1440}) for (int x : {-400, 60, 2400}) for (int t : {90, 700, 1440}) {
+        const Box o = placeOn({x, t, x + 700, t - 900}, 1440, w, h);
+        CHECK(o.l >= 0 && o.r <= w && o.t <= h && o.b >= 0 && o.r - o.l >= 400 && o.t - o.b >= 320);
+    }
 }
 
 static void ringing() {
@@ -317,6 +335,7 @@ int main(int argc, char **argv) {
     importing();
     phoning();
     ringing();
+    placing();
     Condition c;
     CHECK(parseCondition("sim/a/b[3] >= 1.5", c) && c.a.name == "sim/a/b" && c.a.index == 3 && c.op == 'g' && c.b.number == 1.5);
     CHECK(parseCondition("a/b=c/d", c) && c.b.name == "c/d");
