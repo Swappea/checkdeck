@@ -3,6 +3,7 @@
 #include "Checklist.h"
 #include "Edit.h"
 #include "Eye.h"
+#include "Import.h"
 #include "Link.h"
 #include "Number.h"
 #include "Settings.h"
@@ -100,10 +101,12 @@ bool readSide(const Side &s, double &out) {
         if (!r.ref) return false;
         r.type = XPLMGetDataRefTypes(r.ref);
     }
-    if (s.index >= 0) {
+    // An array without [0] behind it means its first, as in Xchecklist.
+    if (s.index >= 0 || !(r.type & (xplmType_Double | xplmType_Float | xplmType_Int))) {
+        const int at = std::max(0, s.index);
         float f = 0; int i = 0;
-        if (r.type & xplmType_FloatArray) { if (XPLMGetDatavf(r.ref, &f, s.index, 1) != 1) return false; out = f; return true; }
-        if (r.type & xplmType_IntArray) { if (XPLMGetDatavi(r.ref, &i, s.index, 1) != 1) return false; out = i; return true; }
+        if (r.type & xplmType_FloatArray) { if (XPLMGetDatavf(r.ref, &f, at, 1) != 1) return false; out = f; return true; }
+        if (r.type & xplmType_IntArray) { if (XPLMGetDatavi(r.ref, &i, at, 1) != 1) return false; out = i; return true; }
         return false;
     }
     if (r.type & xplmType_Double) out = XPLMGetDatad(r.ref);
@@ -916,6 +919,7 @@ struct { int id = 0, section = -1, item = -1; std::string error; } answer;
 void listFiles();
 std::set<fs::path> backedUp;     // as they were before the first change since X-Plane started, in <file>.bak
 std::string files = "[]";        // the checklists there are for this aircraft, for the page that lists them
+std::string others = "[]";       // and those for Xchecklist, which can be made into one
 
 // "my.txt" in there, or "my_2.txt" when there is one.
 fs::path freeName(const fs::path &folder, const std::string &stem, const std::string &then = "_") {
@@ -990,8 +994,20 @@ void takeBack() {
     undo.pop_back();
 }
 
+// Where Xchecklist looks: my_clist.txt for my.acf, then clist.txt.
+std::vector<fs::path> xchecklists(const fs::path &folder, const std::string &acf) {
+    std::vector<fs::path> there;
+    std::error_code ec;
+    if (!acf.empty()) for (const auto &f : {folder / fs::u8path(fs::u8path(acf).stem().u8string() + "_clist.txt"), folder / "clist.txt"})
+        if (fs::is_regular_file(f, ec)) there.push_back(f);
+    return there;
+}
+
 void listFiles() {
     const auto [acf, folder] = userAircraft();
+    others = "[";
+    for (const auto &f : xchecklists(folder, acf)) others += (others.size() > 1 ? "," : "") + ::quoted(shortPath(f));
+    others += "]";
     std::error_code ec;
     files = "[";
     if (!acf.empty()) for (const auto &place : places(folder, acf)) {
@@ -1021,9 +1037,13 @@ void useFile(const std::string &which) {
     listFiles();
 }
 
+int madeItems = 0, madeLinks = 0, madeLeft = 0;      // what became of the last import
+
 // A checklist of the pilot's own, beside any there are. "aircraft": in its folder. "checkdeck":
 // in the pilot's own, where an update of the aircraft leaves it alone.
-void createFile(const std::string &where, bool copy, std::string name) {
+// "from": "empty", "copy", or the place of a checklist for Xchecklist.
+void createFile(const std::string &where, const std::string &from, std::string name) {
+    const bool copy = from == "copy";
     const auto [acf, folder] = userAircraft();
     if (acf.empty()) { answer.error = "Load an aircraft first."; return; }
     if (copy && !list.loaded()) { answer.error = "There is no checklist to copy."; return; }
@@ -1042,6 +1062,15 @@ void createFile(const std::string &where, bool copy, std::string name) {
     }
     for (char &c : name) if ((unsigned char)c < 0x20) c = ' ';
     std::string text = newFile(name, acf);
+    if (!copy && from != "empty") {
+        const auto there = xchecklists(folder, acf);      // one of these, not any file on the disk
+        const auto it = std::find_if(there.begin(), there.end(), [&](const fs::path &f) { return shortPath(f) == from; });
+        if (it == there.end()) { answer.error = "That Xchecklist file is not there any more."; return; }
+        Imported made;
+        if (!importXchecklist(slurp(*it), name, acf, made, answer.error)) return;
+        text = made.text;
+        madeItems = made.items; madeLinks = made.linked; madeLeft = made.left;
+    }
     if (copy) {
         std::string names;
         for (const auto &a : list.profile().aircraft) names += a + ", ";
@@ -1204,9 +1233,10 @@ void onEdit(const std::string &asked) {
     else if (word == "watch_end") watch = Watch();
     else if (word == "files") listFiles();
     else if (word == "use") useFile(rest);
-    else if (word == "create") {               // where, "empty" or "copy"; its name in the next line
+    else if (word == "create") {               // where, and from what; its name in the next line
         const auto line = what.find('\n');
-        createFile(rest.substr(0, rest.find(' ')), rest.find(" copy") != std::string::npos, line == std::string::npos ? "" : what.substr(line + 1));
+        const auto space = rest.find(' ');
+        createFile(rest.substr(0, space), space == std::string::npos ? "empty" : rest.substr(space + 1), line == std::string::npos ? "" : what.substr(line + 1));
     }
     else if (of != revision) answer.error = "The checklist changed in the meantime. Please do that once more.";
     else if (word == "undo") takeBack();
@@ -1223,7 +1253,8 @@ const std::string &editState() {
     return text = "{\"id\":" + std::to_string(answer.id) + ",\"revision\":" + std::to_string(revision) + ",\"error\":" + ::quoted(answer.error) + ",\"section\":" + std::to_string(answer.section) +
         ",\"item\":" + std::to_string(answer.item) + ",\"undo\":" + std::to_string(undo.size()) +
         ",\"pick\":{\"step\":\"" + picks[pick.state] + "\"" + (pick.found.empty() ? "" : "," + pick.found) + "},\"watch\":{\"step\":\"" + watches[watch.state] +
-        "\",\"again\":" + (watch.knowOn ? "true" : "false") + (watch.found.empty() ? "" : "," + watch.found) + "},\"files\":" + files + "}";
+        "\",\"again\":" + (watch.knowOn ? "true" : "false") + (watch.found.empty() ? "" : "," + watch.found) + "},\"files\":" + files + ",\"others\":" + others +
+        ",\"made\":[" + std::to_string(madeItems) + "," + std::to_string(madeLinks) + "," + std::to_string(madeLeft) + "]}";
 }
 
 // ---- typing ----

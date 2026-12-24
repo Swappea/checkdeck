@@ -10,6 +10,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 
 - `src/Checklist.*`: reading files, ticks, moving on. No X-Plane in it, so the tests run it.
 - `src/Edit.*`: changes to a checklist file, line by line, so that comments and everything else in it stay.
+- `src/Import.*`: makes a checklist out of one for Xchecklist.
 - `src/Link.*`: which dataref is most likely the switch that was moved.
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/plugin.cpp`: everything that touches X-Plane.

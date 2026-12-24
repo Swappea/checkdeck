@@ -10,6 +10,7 @@ var CheckDeckEditor = function (app) {
   var section = 0, item = -1;            // what is being edited
   var use = null, typing = false, shelf = null, where = null;   // see listForm, linkCard, eyeCard, buildNew
   var from = "empty", called = "My checklist";                   // and these: buildNew
+  var tour = false, mine = "mine";       // showing one place after the other, and where to look from then: see eyeCard
   var queue = [], busy = null, id = Math.floor(Date.now() / 1000) % 1000000000;
   var refused = 0, picked = "", picking = false, wordTimer = 0;       // picking: it was this page that asked
 
@@ -52,7 +53,8 @@ var CheckDeckEditor = function (app) {
     if (step !== picked) {
       picked = step;
       if (step === "done" && picking) { picking = false; gotPlace(e.pick); }
-      if (step === "missed" && picking) { picking = false; word("Those two clicks were not at the same place. Try again, a bit more exactly.", true); }
+      if (step === "missed" && picking && tour) { word("Those two clicks were not at the same place. Once more, please.", true); ask(function () { return "pick " + (thing() ? thing().text : ""); }); }
+      else if (step === "missed" && picking) { picking = false; word("Those two clicks were not at the same place. Try again, a bit more exactly.", true); }
     }
   }
 
@@ -167,7 +169,14 @@ var CheckDeckEditor = function (app) {
       if (s.group !== group) { group = s.group; if (group) { main.appendChild(make("h2", "heading", group)); } }
       main.appendChild(rowFor(k, "open", s.name, (s.choice ? "Only for " + s.choice + ", " : "") + (s.count === 1 ? "1 item" : s.count + " items")));
     });
-    var c = card(state().name || "This checklist", state().file);
+    var blind = state().profile.sections.reduce(function (n, s) { return n + s.items.filter(function (it) { return !it.view; }).length; }, 0), c;
+    if (blind) {
+      c = card(blind === 1 ? "1 item has no eye" : blind + " items have no eye", "Show CheckDeck where to look for them, one after the other. Skip the ones that need none, and stop whenever you like.");
+      row(c, [button("Show the places", "tour_all", "go")]);
+      c.classList.add("last");
+      main.appendChild(c);
+    }
+    c = card(state().name || "This checklist", state().file);
     row(c, [button("Name and choices", "about"), button("Other checklists", "files")]);
     c.classList.add("last");
     main.appendChild(c);
@@ -194,12 +203,16 @@ var CheckDeckEditor = function (app) {
       c = card(step === "first" ? "Now click the control in the cockpit" : "Click the same control once more",
         step === "first" ? "Move the view first if you cannot see it. Your click only marks the place, it does not move the switch." : "The view has moved a little to the side. From two sides, CheckDeck knows how far away the control is.");
       c.classList.add("busy");
-      row(c, [button("Cancel", "pick_end")]);
+      if (tour) {
+        c.insertBefore(make("p", "", "Next: " + it.text + (it.action ? ", " + it.action : "") + (it.panel ? ". " + it.panel : "")), c.firstChild);
+        line(c, "Look from", pick("tour_from", [["near", "Close by"], ["mine", "Where I am"]], mine));
+        row(c, [button("Skip this one", "tour_skip"), button("Stop", "tour_end")]);
+      } else { row(c, [button("Cancel", "pick_end")]); }
       return c;
     }
     if (!places.length) {
       c = card("No eye yet", "Show CheckDeck where the control is, and this item gets an eye: it moves your view there and puts a ring around it.");
-      row(c, [button("Show where it is", "pick", "go")]);
+      row(c, [button("Show where it is", "pick", "go"), button("This and all that follow", "tour")]);
       return c;
     }
     c = card("It has an eye", places.length > 1 ? places.length + " controls with a ring around them." : "One control with a ring around it.");
@@ -289,12 +302,15 @@ var CheckDeckEditor = function (app) {
 
   function buildNew(main) {
     if (where === null) { where = state()["settings/aircraft_folder_first"] ? "aircraft" : "checkdeck"; }
-    var some = state().profile, c = make("section", "card fields");
-    if (!some) { from = "empty"; }
+    var some = state().profile, other = edited().others || [], c = make("section", "card fields");
+    if (from === "copy" ? !some : from !== "empty" && other.indexOf(from) < 0) { from = "empty"; }
     c.appendChild(field("new_name", "Name", called, "My checklist"));
     main.appendChild(c);
-    c = card("Start with", from === "copy" ? "Everything in “" + state().name + "”, for you to change. That one stays as it is." : "One section with one item. Add your own from there.");
-    if (some) { c.appendChild(pick("start", [["empty", "An empty one"], ["copy", "A copy of this one"]], from)); }
+    c = card("Start with", from === "copy" ? "Everything in “" + state().name + "”, for you to change. That one stays as it is." :
+      from === "empty" ? "One section with one item. Add your own from there." :
+        "The sections and items of " + from.split("/").pop() + ", linked to the aircraft where they were. That file stays as it is. It has no places in it: you show CheckDeck where to look, one item after the other, now or later.");
+    var starts = [["empty", "An empty one"]].concat(some ? [["copy", "A copy of this one"]] : [], other.map(function (o) { return [o, "Xchecklist: " + o.split("/").pop()]; }));
+    if (starts.length > 1) { c.appendChild(pick("start", starts, from)).classList.toggle("wrap", starts.length > 2); }
     main.appendChild(c);
     c = card("Where should it live?", where === "aircraft" ? "In the aircraft's folder: it goes along when you copy or share the aircraft." : "With CheckDeck, in Output/CheckDeck: it stays when you update the aircraft or CheckDeck.");
     c.appendChild(pick("where", [["aircraft", "Aircraft's folder"], ["checkdeck", "CheckDeck's folder"]], where));
@@ -335,7 +351,7 @@ var CheckDeckEditor = function (app) {
   function build(main, view) {
     var f = document.activeElement, was = f && f.dataset && f.dataset.field ? { name: f.dataset.field, text: f.value, a: f.selectionStart, b: f.selectionEnd } : null, top = main.scrollTop;
     main.textContent = "";
-    if (view === "edit-files" && shownView !== view) { ask(function () { return "files"; }); }
+    if ((view === "edit-files" || view === "edit-new") && shownView !== view) { ask(function () { return "files"; }); }
     shownView = view;
     if (view === "edit-item" && !thing()) { app.show("edit"); return; }
     PAGES[view](main);
@@ -348,7 +364,7 @@ var CheckDeckEditor = function (app) {
   }
   var shownView = "", shown = "", wanted = "";            // the step the page stood at, and the field to type in on the next page
 
-  function key() { var e = edited(); return [refused, section, item, use, typing, where, from, app.view() === "edit-files" && JSON.stringify(e.files), e.undo, e.pick.step, e.watch.step, e.watch.count, state()["settings/self_tick"]].join(); }
+  function key() { var e = edited(); return [refused, section, item, use, typing, where, from, tour, mine, JSON.stringify(e.others), app.view() === "edit-files" && JSON.stringify(e.files), e.undo, e.pick.step, e.watch.step, e.watch.count, state()["settings/self_tick"]].join(); }
   function draw() {
     var l = document.querySelector('[data-edit="try"]');
     if (l) { l.textContent = state().look_at === item ? "Look back" : "Look at it"; }
@@ -393,17 +409,28 @@ var CheckDeckEditor = function (app) {
   function flush() { var f = document.activeElement; if (f && f.dataset && f.dataset.field) { f.blur(); } }
 
   function gotPlace(p) {
-    var more = shelf && shelf.more;
+    var more = shelf && shelf.more, own = ["eye: " + p.eye, "zoom: " + p.zoom];
     saveLines(function (it) {
       var at = "at: " + p.at;
       if (more) { return it.lines.concat(at); }
-      return [at].concat(without(it, ["at", "face", "eye", "zoom"]));
+      return [at].concat(tour && mine === "mine" ? own : [], without(it, ["at", "face", "eye", "zoom"]));
     }, function () {
+      if (tour) { onward(item + 1); return; }
       var it = thing();
       shelf = { eye: ["eye: " + p.eye, "zoom: " + p.zoom], at: it ? lines(it, ["at"]).join() : "" };
       app.deck().set("look_at", item);
       word("That is where the eye goes now.", false, true);
     });
+  }
+
+  // The next item without an eye, from k on: shows it and asks for its place.
+  function onward(k) {
+    var next = null;
+    lists().forEach(function (s) { s.items.forEach(function (it, n) { if (!next && s.first + n >= k && !it.view) { next = [s.index, s.first + n]; } }); });
+    if (!next) { tour = false; word("That was the last one without an eye."); app.show("edit"); return; }
+    section = next[0]; item = next[1]; shelf = null; typing = false; picking = true;
+    app.show("edit-item");
+    ask(function () { return "pick " + thing().text; });
   }
 
   // ---- what is pressed ----
@@ -427,6 +454,7 @@ var CheckDeckEditor = function (app) {
     open: function (k) { section = k; app.show("edit"); },
     item: function (k) { item = k; typing = false; shelf = null; app.show("edit-item"); },
     quiet: function () {           // nothing half done, and no view left behind
+      tour = false;
       if (picking) { picking = false; ask(function () { return "pick_end"; }); }
       if (edited().watch.step) { ask(function () { return "watch_end"; }); }
       if (state().look_at >= 0) { app.deck().set("look_at", -1); }
@@ -464,8 +492,9 @@ var CheckDeckEditor = function (app) {
     create: function () {
       ask(function () { return "create " + where + " " + from + "\n" + called; }, function () {
         section = 0; item = -1;
-        app.show(from === "copy" ? "edit-lists" : "edit");
-        word("“" + state().name + "” is made, and in use.");
+        var made = edited().made || [0, 0, 0], brought = from !== "copy" && from !== "empty";
+        app.show(from === "empty" ? "edit" : "edit-lists");
+        word(brought ? made[0] + " items, " + made[1] + " linked to the aircraft." + (made[2] ? " " + made[2] + " had conditions CheckDeck cannot use: tick those by hand." : "") : "“" + state().name + "” is made, and in use.");
         from = "empty"; called = "My checklist";
       });
     },
@@ -485,6 +514,11 @@ var CheckDeckEditor = function (app) {
     pick: function () { shelf = null; picking = true; ask(function () { return "pick " + (thing() ? thing().text : ""); }); },
     pick_more: function () { shelf = { more: true }; picking = true; ask(function () { return "pick " + (thing() ? thing().text : ""); }); },
     pick_end: function () { picking = false; ask(function () { return "pick_end"; }); },
+    tour: function () { tour = true; onward(item); },
+    tour_all: function () { tour = true; onward(0); },
+    tour_skip: function () { ask(function () { return "pick_end"; }, function () { onward(item + 1); }); },
+    tour_end: function () { tour = false; DO.pick_end(); },
+    tour_from: function (v) { mine = v; app.draw(); },
     try: function () { app.deck().set("look_at", state().look_at === item ? -1 : item); },
     ring: function (v) { saveLines(function (it) { return without(it, ["ring"]).concat(v ? "ring: " + v : []); }); },
     from: function (v) {

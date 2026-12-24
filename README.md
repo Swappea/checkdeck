@@ -37,6 +37,10 @@ No text editor needed. Without a checklist for the aircraft, press **Make a chec
 - **The eye:** press **Show where it is** and click the control in the cockpit. The view steps aside, and you click the same control again. From the two sides CheckDeck works out where it is. These clicks do not move the switch.
 - **The link to the aircraft:** press **It is the other way** with the switch not set, move the switch, press **It is set**. CheckDeck lists what changed with it, the most likely first, and you pick one.
 
+**From Xchecklist.** If the aircraft's folder has a `clist.txt` or `<name>_clist.txt`, press **Make a checklist** (or **Checklists > New checklist**) and pick it under **Start with**. CheckDeck makes its own file from it: the sections, the items, and the conditions it can use, such as `a/b:1`, `a/b:>0.5`, `a/b:10|20` and several of those with `&&`. Others, such as `||`, sums and "has moved", are left as comments, and you tick those items by hand. Xchecklist's own file is not changed.
+
+Such a file does not say where the controls are. Press the section's name in the editor, **Show the places**, and CheckDeck asks for one item after the other: move the view to where you want to look from, click the control twice, and the next one comes. Skip what needs no eye, stop when you like, and go on another day.
+
 Every change is saved at once into the checklist file, and **Undo** takes it back. Before the first change, a copy goes beside the file with `.bak` at the end.
 
 ## Checklist files
