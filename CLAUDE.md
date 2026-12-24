@@ -20,7 +20,9 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 ## Rules
 
 - This repository is meant to be public. Nothing personal in it: no names, paths, logs or screenshots from somebody's PC. Look at `git diff --cached` before every commit.
-- No checklists for bought aircraft: their text and control positions belong to somebody else.
+- Checklists for bought aircraft are welcome in `checklists/`, in our own words and with our own measurements. No text or tables out of their manuals, no pictures, none of their files.
+- One bad line or one missing dataref costs its own item, never the checklist (`problems`, met -2). An item with a line that could not be read must not tick itself: that line may have been a condition.
+- A dataref whose plugin has gone reads as 0: `lost()` in `plugin.cpp` tells that from a real 0.
 - To try a new build, restart X-Plane. A "reload plugins" command can crash it, through other plugins.
 - X-Plane's `acf_peX/Y/Z` follow the pilot's head and are wrong while an aircraft loads: do not use them as the seat.
 - In VR the view is the pilot's head: never write it. The ring there is `ring/ring.obj` (made by `tools/make_ring.py`), placed in the aircraft's own space. `-DCMAKE_CXX_FLAGS=-DCHECKDECK_AS_IN_VR` shows it without a headset; the window and the feel of it need a real one.

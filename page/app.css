@@ -104,6 +104,12 @@ main::-webkit-scrollbar-button { display: none; }
 .done .box svg { opacity: 1; transform: none; }
 .odd .box i { background: var(--ring); }
 .odd .panel { color: var(--ring); }
+/* It cannot check itself: a small sign at its circle, so that name and panel stay where they are */
+.box { position: relative; }
+.warn .box > svg { position: absolute; left: calc(50% + .06em); top: calc(50% - .06em); width: 1.4em; height: 1.4em; padding: 0; opacity: 1; transform: none; stroke-width: 2.6; color: var(--ink); fill: var(--ring); }
+.notice { display: flex; align-items: center; gap: .6em; width: 100%; min-height: 2.7em; margin: 2px 0 8px; padding: 0 1em; border-radius: 14px; background: var(--card); color: var(--ring); font-size: .92em; text-align: left; }
+.notice:hover { background: var(--lift); }
+.notice svg { flex: none; width: 1.3em; height: 1.3em; }
 
 /* Bottom: the three things you do while flying */
 footer { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 10px var(--gap) var(--gap); }
@@ -152,6 +158,8 @@ footer button:hover:enabled { background: var(--lift); }
 .link small { text-align: right; }
 .link .want { grid-column: 1; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .link .now-is { grid-column: 2; text-align: right; }
+.link .why { grid-column: 1 / -1; font-size: .87em; color: var(--ring); overflow-wrap: anywhere; }
+.link .why.want { color: var(--soft); }
 .yes { color: var(--done); }
 .no { color: var(--set); }
 .missing { color: var(--ring); }

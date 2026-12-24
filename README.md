@@ -63,9 +63,11 @@ CheckDeck takes the one picked under **Checklists**, or else the first of these 
 4. `Output/CheckDeck/<name>.txt`, then any other `.txt` in there with the aircraft on its `aircraft:` line.
 5. The same in `Resources/plugins/CheckDeck/checklists/`. These come with CheckDeck, and an update replaces them. Change one in the window and your own copy goes to `Output/CheckDeck`, which no update touches.
 
-In Settings you can put CheckDeck's folders before the aircraft's; that also forgets what you picked for this aircraft. After changing a file, press **Settings > Read the file again**. If there is a mistake in it, the window tells you the line.
+In Settings you can put CheckDeck's folders before the aircraft's; that also forgets what you picked for this aircraft. After changing a file, press **Settings > Read the file again**.
 
-[checklists/Cessna_172SP.txt](checklists/Cessna_172SP.txt) is an example to copy.
+**When something does not fit.** A line CheckDeck cannot read costs that line, not the checklist. The same goes for a dataref the aircraft does not have, after an update of the aircraft for instance: the item gets an orange sign and does not tick itself, you tick it by hand, and everything else works as before. The line **needs a look** above the items tells what is wrong; the names of missing datarefs are also in X-Plane's Log.txt. What CheckDeck cannot notice is a dataref that is still there and now means something else.
+
+[checklists/Cessna_172SP.txt](checklists/Cessna_172SP.txt) is a short example to copy, [checklists/Phenom_300.txt](checklists/Phenom_300.txt) a whole one: from cold and dark to parked, five kinds of approach, icing and emergencies, for the Phenom 300 by Aerobask (which you need to have; nothing of it is in here).
 
 ```
 checkdeck 1
@@ -94,7 +96,7 @@ group: Emergencies
 Thrust | IDLE | Pedestal
 ```
 
-The first line is always `checkdeck 1`. Lines that start with `#` are comments.
+The first line is always `checkdeck 1`. A file with a higher number is for a newer CheckDeck; this one shows what it knows of it. Lines that start with `#` are comments.
 
 **An item** is `name | action | panel`. Only the name is needed. `-- text --` is a heading above the next item.
 
@@ -168,7 +170,7 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `current` | int, write | The current item's number, counted from 0 through the whole file; -1 without a checklist |
 | `current_text`, `current_action`, `current_panel` | text | Its three parts |
 | `current_tick` | int | 0 open, 1 ticked by hand, 2 ticked by itself |
-| `current_met` | int | 1 set in the aircraft, 0 not set, -1 not known |
+| `current_met` | int | 1 set in the aircraft, 0 not set, -1 not known, -2 it cannot check itself (a missing dataref, or a line that cannot be read) |
 | `current_has_view` | int | 1 when it has an eye |
 | `section` | int, write | The current section's number |
 | `section_name` | text | Its name |

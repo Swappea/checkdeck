@@ -286,6 +286,16 @@ bool edit(const std::string &file, const std::string &change, Edited &out, std::
         if (e.profile.items.empty() && error.find("no items") != std::string::npos) error = "A checklist file needs one item at least.";
         return false;
     }
+    // A mistake that was in the file may stay in it. A new one is not written.
+    Profile old;
+    std::string none;
+    parseProfile(file, old, none);
+    auto times = [](const Profile &q, const std::string &t) { return std::count_if(q.problems.begin(), q.problems.end(), [&](const Problem &x) { return x.text == t; }); };
+    for (auto x = e.profile.problems.rbegin(); x != e.profile.problems.rend(); ++x) {
+        if (times(e.profile, x->text) <= times(old, x->text) && e.profile.problemCount <= old.problemCount) continue;
+        error = "line " + std::to_string(x->line) + ": " + x->text;
+        return false;
+    }
     for (const auto &i : e.profile.items) {
         const int old = all[size_t(i.line) - 1].item;
         e.was.push_back(old == 1 << 30 ? -1 : old);

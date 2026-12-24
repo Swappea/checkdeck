@@ -177,7 +177,7 @@ bool importXchecklist(const std::string &clist, const std::string &name, const s
     Profile p;
     if (!r.items) { error = "There are no items in that file."; return false; }
     if (!parseProfile(r.text, p, error)) return false;
-    if (int(p.items.size()) != r.items) { error = "That file could not be read right."; return false; }
+    if (int(p.items.size()) != r.items || p.problemCount) { error = "That file could not be read right."; return false; }
     out = std::move(r);
     return true;
 }

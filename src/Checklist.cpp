@@ -11,6 +11,8 @@ namespace {
 
 constexpr double kSettle = 0.5;       // a switch passing through a position does not count
 constexpr double kTolerance = 0.005;
+constexpr double kSilent = 15;        // an aircraft may publish its datarefs a little late
+constexpr size_t kProblems = 100;     // enough to see what is wrong
 constexpr size_t kLargest = 2 << 20;  // bytes in a file. A long checklist is 30,000
 
 std::string trim(const std::string &s) {
@@ -107,6 +109,13 @@ bool parseProfile(const std::string &file, Profile &out, std::string &error) {
     int n = 0;
     bool marked = false;
     auto fail = [&](const std::string &why) { error = "line " + std::to_string(n) + ": " + why; return false; };
+    // One line lost, and the checklist goes on without it.
+    auto skip = [&](const std::string &why, bool ofItem = false) {
+        const int item = ofItem ? int(p.items.size()) - 1 : -1;
+        if (p.problems.size() < kProblems) p.problems.push_back({n, why, item});
+        ++p.problemCount;
+        if (item >= 0 && p.items.back().problem.empty()) p.items.back().problem = "line " + std::to_string(n) + ": " + why;
+    };
     if (file.size() > kLargest) return fail("this is far too large for a checklist");
     std::istringstream in(file.compare(0, 3, "\xEF\xBB\xBF") == 0 ? file.substr(3) : file);
     while (std::getline(in, raw)) {
@@ -115,44 +124,50 @@ bool parseProfile(const std::string &file, Profile &out, std::string &error) {
         const std::string line = trim(raw);
         if (line.empty() || line[0] == '#') continue;
         if (!marked) {
-            if (lower(line) != "checkdeck 1") return fail("a checklist file starts with \"checkdeck 1\"");
+            std::istringstream first(lower(line));
+            std::string word, more;
+            int version = 0;
+            if (!(first >> word >> version) || word != "checkdeck" || version < 1 || first >> more) return fail("a checklist file starts with \"checkdeck 1\"");
+            if (version > 1) skip("this checklist is made for a newer CheckDeck. What this one does not know is left out");
             marked = true;
             continue;
         }
         const bool indented = raw[0] == ' ' || raw[0] == '\t';
 
         if (line[0] == '[') {
-            if (line.back() != ']' || line.size() < 3) return fail("a checklist's name goes in [ ]");
+            const bool closed = line.back() == ']' && line.size() > 2;
+            if (!closed) skip("a section's name goes in [ ]");
             Section s;
-            s.name = trim(line.substr(1, line.size() - 2));
+            s.name = trim(closed ? line.substr(1, line.size() - 2) : line.substr(1, line.find(']') - 1));
+            if (s.name.empty()) s.name = "?";
             s.first = int(p.items.size());
             p.sections.push_back(s);
             heading.clear();
             continue;
         }
         if (p.sections.empty()) {          // about the whole file
-            if (!keyed(line, {"name", "aircraft", "seat", "while looking", "choices"}, key, value))
-                return fail("expected name, aircraft, seat, while looking, choices, or the first [checklist]");
-            if (key == "name") p.name = value;
+            if (!keyed(line, {"name", "aircraft", "seat", "while looking", "choices"}, key, value)) {
+                skip("expected name, aircraft, seat, while looking, choices, or the first [section]");
+            } else if (key == "name") p.name = value;
             else if (key == "aircraft") for (const auto &a : split(value, ',')) p.aircraft.push_back(a);
             else if (key == "choices") p.choices = split(value, '|');
             else if (key == "seat") {
-                if (!vec(value, p.seat)) return fail("seat needs three numbers");
-                p.hasSeat = true;
+                Vec3 seat;
+                if (vec(value, seat)) { p.seat = seat; p.hasSeat = true; } else skip("seat needs three numbers");
             } else {
                 Condition c;
-                if (!parseCondition(value, c) || c.op != '=' || c.a.name.empty() || !c.b.name.empty()) return fail("while looking needs \"dataref = number\"");
-                if (!mayWrite(c.a.name)) return fail("while looking may only change what is in sim/graphics/, or the aircraft's own datarefs");
-                p.looking.push_back(c);
+                if (!parseCondition(value, c) || c.op != '=' || c.a.name.empty() || !c.b.name.empty()) skip("while looking needs \"dataref = number\"");
+                else if (!mayWrite(c.a.name)) skip("while looking may only change what is in sim/graphics/, or the aircraft's own datarefs");
+                else p.looking.push_back(c);
             }
             continue;
         }
         Section &sec = p.sections.back();
         if (!indented) {
             if (!sec.count && keyed(line, {"group", "only for"}, key, value)) {
-                if (key == "group") { sec.group = value; continue; }
-                if (std::find(p.choices.begin(), p.choices.end(), value) == p.choices.end()) return fail("\"" + value + "\" is not one of the choices");
-                sec.choice = value;
+                if (key == "group") sec.group = value;
+                else if (std::find(p.choices.begin(), p.choices.end(), value) != p.choices.end()) sec.choice = value;
+                else skip("\"" + value + "\" is not one of the choices");      // better in every flight than in none
                 continue;
             }
             if (line.compare(0, 2, "--") == 0) {
@@ -161,10 +176,8 @@ bool parseProfile(const std::string &file, Profile &out, std::string &error) {
                 continue;
             }
             const auto parts = split(line, '|');
-            if (parts.empty() || parts[0].empty()) return fail("an item needs a name: name | action | panel");
-            if (parts.size() > 3) return fail("an item has three parts at most: name | action | panel");
             Item it;
-            it.text = parts[0];
+            if (!parts.empty()) it.text = parts[0];
             if (parts.size() > 1) it.action = parts[1];
             if (parts.size() > 2) it.panel = parts[2];
             it.heading = heading;
@@ -172,27 +185,33 @@ bool parseProfile(const std::string &file, Profile &out, std::string &error) {
             heading.clear();
             p.items.push_back(it);
             ++sec.count;
+            if (it.text.empty()) { p.items.back().text = "?"; skip("an item needs a name: name | action | panel", true); }
+            if (parts.size() > 3) skip("an item has three parts at most: name | action | panel", true);
             continue;
         }
-        if (!sec.count) return fail("an indented line belongs to an item, and there is none above it");
+        if (!sec.count) { skip("an indented line belongs to an item, and there is none above it"); continue; }
         Item &it = p.items.back();
-        if (!keyed(line, {"when", "at", "face", "eye", "ring", "zoom"}, key, value)) return fail("expected when, at, face, eye, ring or zoom");
         it.lines.push_back(line);
-        if (key == "when") {
+        if (!keyed(line, {"when", "at", "face", "eye", "ring", "zoom"}, key, value)) {
+            it.unsure = true;              // "wehn: a/b = 1", or something a newer CheckDeck waits for
+            skip("expected when, at, face, eye, ring or zoom", true);
+        } else if (key == "when") {
             Condition c;
-            if (!parseCondition(value, c)) return fail("cannot read \"" + value + "\"");
-            it.when.push_back(c);
+            if (parseCondition(value, c)) it.when.push_back(c);
+            else { it.unsure = true; skip("cannot read \"" + value + "\"", true); }
         } else if (key == "at") {
             Vec3 v;
-            if (!vec(value, v)) return fail("at needs three numbers");
-            it.at.push_back(v);
+            if (vec(value, v)) it.at.push_back(v); else skip("at needs three numbers", true);
         } else if (key == "face") {
-            if (!vec(value, it.face) || (!it.face.x && !it.face.y && !it.face.z)) return fail("face needs three numbers, not all 0");
-            it.hasFace = true;
+            Vec3 v;
+            if (vec(value, v) && (v.x || v.y || v.z)) { it.face = v; it.hasFace = true; } else skip("face needs three numbers, not all 0", true);
         } else if (key == "eye") {
-            if (!vec(value, it.eye)) return fail("eye needs three numbers");
-            it.hasEye = true;
-        } else if (!positive(value, key == "ring" ? it.ring : it.fov)) return fail(key + " needs a number above 0");
+            Vec3 v;
+            if (vec(value, v)) { it.eye = v; it.hasEye = true; } else skip("eye needs three numbers", true);
+        } else {
+            double v = 0;
+            if (positive(value, v)) (key == "ring" ? it.ring : it.fov) = v; else skip(key + " needs a number above 0", true);
+        }
     }
     if (!marked) return fail("the file is empty");
     if (p.items.empty()) return fail("there are no items");
@@ -226,9 +245,18 @@ std::string toJson(const Profile &p) {
             o += std::string(i > q.first ? "," : "") + "{\"text\":" + quoted(it.text) + ",\"action\":" + quoted(it.action) + ",\"panel\":" + quoted(it.panel) +
                  ",\"heading\":" + quoted(it.heading) + ",\"line\":" + std::to_string(it.line) + ",\"view\":" + (it.at.empty() ? "false" : "true");
             for (size_t l = 0; l < it.lines.size(); ++l) o += (l ? "," : ",\"lines\":[") + quoted(it.lines[l]);
-            o += it.lines.empty() ? "}" : "]}";
+            if (!it.lines.empty()) o += "]";
+            if (!it.problem.empty()) o += ",\"problem\":" + quoted(it.problem);
+            o += "}";
         }
         o += "]}";
+    }
+    o += "],\"problems\":[";                  // those that are about no item
+    bool first = true;
+    for (const auto &x : p.problems) {
+        if (x.item >= 0) continue;
+        o += (first ? "" : ",") + quoted("line " + std::to_string(x.line) + ": " + x.text);
+        first = false;
     }
     return o + "]}";
 }
@@ -246,7 +274,7 @@ void Checklist::replace(Profile p, const std::vector<int> &was) {
     for (size_t i = 0; i < was.size() && i < profile_.items.size(); ++i) {
         if (!old.valid(was[i])) continue;
         const size_t o = size_t(was[i]);
-        ticks_[i] = old.ticks_[o]; met_[i] = old.met_[o]; since_[i] = old.since_[o]; refused_[i] = old.refused_[o];
+        ticks_[i] = old.ticks_[o]; met_[i] = old.met_[o]; since_[i] = old.since_[o]; silent_[i] = old.silent_[o]; refused_[i] = old.refused_[o];
         if (was[i] <= old.current_) current_ = int(i);      // or, when that one is gone, one before it
     }
     for (size_t i = 0; i < was.size() && i < profile_.items.size(); ++i) if (was[i] == old.current_ && old.current_ >= 0) current_ = int(i);
@@ -257,6 +285,7 @@ void Checklist::restart() {
     ticks_.assign(n, Open);
     met_.assign(n, -1);
     since_.assign(n, 0);
+    silent_.assign(n, 0);
     refused_.assign(n, 0);
     current_ = -1;
     for (int s = 0; s < int(profile_.sections.size()) && current_ < 0; ++s)
@@ -387,15 +416,18 @@ void Checklist::update(const Reader &read, double seconds, bool selfTick) {
     const int here = sectionOf(current_);
     for (int i = 0; i < int(profile_.items.size()); ++i) {
         const auto &w = profile_.items[i].when;
+        if (profile_.items[i].unsure) { met_[i] = -2; continue; }
         if (w.empty()) continue;
         bool known = true, ok = true;
         for (const auto &c : w) ok = holds(c, read, known) && ok;
-        met_[i] = known ? ok : -1;
+        silent_[i] = known ? 0 : silent_[i] + seconds;
+        met_[i] = known ? ok : silent_[i] < kSilent ? -1 : -2;
     }
     if (here < 0) return;
     const auto &q = profile_.sections[here];
     bool just = false;
     for (int i = q.first; i < q.first + q.count; ++i) {
+        if (met_[i] < 0) { since_[i] = 0; continue; }     // cannot tell: what is ticked stays ticked
         if (met_[i] != 1) {
             since_[i] = 0;
             refused_[i] = 0;
