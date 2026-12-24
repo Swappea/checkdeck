@@ -166,8 +166,7 @@ footer button:hover:enabled { background: var(--lift); }
 @media (prefers-reduced-motion: reduce) { *, *::after { transition: none !important; } }
 
 /* Editing: the same rows, with a grip in place of the ring */
-.wide { display: block; width: 100%; min-height: 3em; margin: 14px 0 4px; border-radius: 1.5em; background: var(--card); }
-.wide:hover { background: var(--lift); }
+#choose button { flex: 1; }
 .message button { min-height: 2.8em; margin-top: 1em; padding: 0 1.5em; border-radius: 1.4em; background: var(--press); color: var(--text); font-weight: 700; }
 .message button:hover { background: var(--press-over); }
 .grip { display: grid; place-items: center; width: 2.4em; height: 2.8em; margin: auto; border-radius: 10px; color: var(--soft); cursor: grab; touch-action: none; }

@@ -30,7 +30,7 @@ The circles mean what the ring in the cockpit means: orange for the item it is t
 
 ## Making a checklist
 
-No text editor needed. Without a checklist for the aircraft, press **Make a checklist** in the window. With one, press its name at the top, then **Edit checklists**.
+No text editor needed. Without a checklist for the aircraft, press **Make a checklist** in the window. With one, press the pencil at the top.
 
 - **Items and checklists:** add, change, delete, and drag them by the grip on the left. A checklist is for every flight, only for a choice such as ILS, or kept apart until needed.
 - **The eye:** press **Show where it is** and click the control in the cockpit. The view steps aside, and you click the same control again. From the two sides CheckDeck works out where it is. These clicks do not move the switch.

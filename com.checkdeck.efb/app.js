@@ -112,8 +112,6 @@
       b.appendChild(make("small"));
       main.appendChild(b);
     });
-    main.appendChild(editButton("Edit checklists", "edit"));
-    main.lastChild.className = "wide";
   }
 
   function buildSettings(main) {
@@ -216,7 +214,9 @@
     $("title").firstElementChild.textContent = view === "settings" ? "Settings" : view === "links" ? "Linked items" : view === "index" ? "All checklists" : editing ? editor.title(view) : here ? here.name : "CheckDeck";
     $("title").lastElementChild.style.display = some && !aside && view !== "edit-new" ? "" : "none";
     $("title").setAttribute("aria-expanded", view === "index" || view === "edit-lists");
-    $("reset").hidden = $("settings").hidden = editing;
+    $("reset").hidden = $("settings").hidden = $("edit").hidden = editing;
+    $("edit").disabled = !live;
+    $("choose").hidden = !some || view !== "index";
     $("tools").hidden = !editing;
     if (!editing) { $("word").hidden = true; }
     $("settings").setAttribute("aria-expanded", aside);
@@ -310,6 +310,13 @@
     else if (editor.is(view)) { show("edit-lists"); }
     else { show(view === "list" ? "index" : "list"); }
   };
+  // From a checklist to that one in the editor; from the list of all of them to all of them there.
+  function openEditor() {
+    if (!state.profile) { show("edit-new"); return; }
+    editor.begin();
+    show(view === "index" ? "edit-lists" : "edit");
+  }
+  $("edit").onclick = $("choose").onclick = openEditor;
   $("settings").onclick = function () { show(view === "settings" || view === "links" ? "list" : "settings"); };
   $("prev").onclick = function () { show("list"); deck.fire("previous_section"); };
   $("following").onclick = function () { show("list"); deck.fire("next_section"); };
@@ -330,7 +337,8 @@
     if (d.setting) { deck.set("settings/" + d.setting, d.value === undefined ? +!state["settings/" + d.setting] : +d.value); return; }
     if (d.go) {
       if (d.go === "reload") { deck.fire("reload"); }
-      else { if (d.go === "edit") { editor.begin(); if (view === "index") { d.go = "edit-lists"; } } show(d.go); }
+      else if (d.go === "edit") { openEditor(); }
+      else { show(d.go); }
       return;
     }
     var i = +b.closest(".row").dataset.i;
