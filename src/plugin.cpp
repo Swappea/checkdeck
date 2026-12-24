@@ -250,7 +250,7 @@ void moveView() {
     // from where it was then, or a look asked for in between would be over before it was seen.
     static double last = 0;
     const double now = clockNow(), still = now - std::max(last, look.began);
-    if (still > 0.25 && look.state != Look::Off && look.state != Look::There) look.began += still - 0.02;
+    if (still > 0.25 && look.state != Look::Off && look.state != Look::There) look.began += still - 0.25;
     last = now;
     if (look.state == Look::Off) {
         if (view.cockpit()) inside = {view.read(), true};
