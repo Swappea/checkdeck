@@ -23,6 +23,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - No checklists for bought aircraft: their text and control positions belong to somebody else.
 - To try a new build, restart X-Plane. A "reload plugins" command can crash it, through other plugins.
 - X-Plane's `acf_peX/Y/Z` follow the pilot's head and are wrong while an aircraft loads: do not use them as the seat.
+- In VR the view is the pilot's head: never write it. The ring there is `ring/ring.obj` (made by `tools/make_ring.py`), placed in the aircraft's own space. `-DCMAKE_CXX_FLAGS=-DCHECKDECK_AS_IN_VR` shows it without a headset; the window and the feel of it need a real one.
 - X-Plane saves the zoom in its preferences when it quits, so the view must be back by `XPLM_MSG_WILL_WRITE_PREFS`.
 - The checklist outside X-Plane is a cockpit device (`XPLMCreateAvionicsEx`), not the window moved out: X-Plane 12.4.5 draws a browser window that is moved out stretched to the size of the sim. Closing either kind can quit X-Plane, so on Windows the plugin catches the close. The page's own numbers and X-Plane's screenshots do not show that: look at a picture of the window itself.
 - `XPLMGetElapsedTime` stands still while X-Plane is paused and starts again when a flight loads. Wait on `clockNow()`.

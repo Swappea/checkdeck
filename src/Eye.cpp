@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace {
 constexpr double kRad = 3.14159265358979323846 / 180;
@@ -104,4 +105,21 @@ Pose aside(const Pose &p, const Vec3 &along) {
 double apart(const Pose &a, const Pose &b) {
     return len(sub({a.x, a.y, a.z}, {b.x, b.y, b.z})) +
            (std::fabs(turnTo(a.psi, b.psi)) + std::fabs(a.the - b.the)) / 100;
+}
+
+int ringShape(double radius, bool good) {
+    const int sizes = int(std::size(kRings));
+    int k = 0;
+    while (k + 1 < sizes && kRings[k] < radius * 0.95) ++k;
+    return k + (good ? sizes : 0);
+}
+
+Pose ringAt(const Vec3 &at, const Vec3 &eye, double radius) {
+    const Vec3 f = sub(at, eye);
+    const double n = std::max(len(f), 0.001), before = std::min(0.006 + radius * 0.55, n / 2);        // or the panel it leans over hides half of it
+    Pose p;
+    p.x = at.x - f.x / n * before; p.y = at.y - f.y / n * before; p.z = at.z - f.z / n * before;
+    p.psi = std::atan2(f.x, -f.z) / kRad;
+    p.the = std::asin(std::clamp(f.y / n, -1.0, 1.0)) / kRad;
+    return p;
 }

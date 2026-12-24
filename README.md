@@ -203,7 +203,7 @@ The **Build** workflow on GitHub (Actions tab, run by hand) builds and tests on 
 ## Limits
 
 - Only the Windows build has been flown with so far.
-- The ring does not show in VR.
+- **VR is new and nobody has tried it with a headset yet.** There the view stays your own: the eye does not move it, it puts the ring round the control. The window comes along into the headset. To place a control in the editor, take the headset off.
 - The window reads the checklist through X-Plane's own web server on this PC, at its usual port 8086. If that server is off or moved, the window stays empty; the commands still work.
 
 ## Licence
