@@ -220,7 +220,7 @@ void drawRing(XPLMWindowID w, void *) {
     const Item &item = list.profile().items[look.item];
     const Pose p = view.read();
     const bool good = list.met()[look.item] == 1;
-    const uint32_t colour = good ? XPLMMakeColor(0.45f, 0.87f, 0.65f, 1) : XPLMMakeColor(1.0f, 0.55f, 0.30f, 1);
+    const uint32_t colour = good ? XPLMMakeColor(0.27f, 0.77f, 0.42f, 1) : XPLMMakeColor(1.0f, 0.635f, 0.12f, 1);
     const uint32_t shade = XPLMMakeColor(0, 0, 0, 0.45f);
     const double age = std::clamp((XPLMGetElapsedTime() - look.began) / (kMove + 0.3), 0.0, 1.0);
     for (const auto &a : item.at) {
@@ -240,9 +240,9 @@ void drawRing(XPLMWindowID w, void *) {
     const std::string line = item.text + (item.action.empty() ? "" : ":  " + item.action);
     const float half = std::max(XPLMFontMeasureString(font, 24, line.c_str()), XPLMFontMeasureString(font, 15, item.panel.c_str())) / 2 + 30;
     const float cx = float(l + width / 2), y0 = float(b + height * 0.07);
-    fillRounded(cx - half, y0, cx + half, y0 + 76, 22, XPLMMakeColor(0.114f, 0.149f, 0.212f, 0.94f));
+    fillRounded(cx - half, y0, cx + half, y0 + 76, 22, XPLMMakeColor(0.082f, 0.098f, 0.102f, 0.95f));
     XPLMFontDrawString(font, colour, 24, cx, y0 + 40, line.c_str(), xplm_JustCenter);
-    XPLMFontDrawString(font, XPLMMakeColor(0.66f, 0.71f, 0.79f, 1), 15, cx, y0 + 17, item.panel.c_str(), xplm_JustCenter);
+    XPLMFontDrawString(font, XPLMMakeColor(0.64f, 0.68f, 0.71f, 1), 15, cx, y0 + 17, item.panel.c_str(), xplm_JustCenter);
 }
 
 int passClick(XPLMWindowID, int, int, XPLMMouseStatus, void *) { return 0; }

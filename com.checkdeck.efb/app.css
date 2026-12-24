@@ -1,21 +1,22 @@
 /* One idea holds this page together: the ring. In the cockpit it is orange around a control
    that is not set and green once it is; the circles in front of the items do the same.
-   The rest is dusk blue and quiet. The font is the one X-Plane itself brings along. */
+   The rest is X-Plane's own: the blue-black, the blue and the grey of its alerts, and its font. */
 @font-face { font-family: Deck; font-weight: 400; src: url(../../../fonts/Roboto-Regular.ttf), local("Roboto"), local("Segoe UI"); }
 @font-face { font-family: Deck; font-weight: 700; src: url(../../../fonts/Roboto-Bold.ttf), local("Roboto Bold"), local("Segoe UI Bold"); }
 @font-face { font-family: Deck Narrow; src: url(../../../fonts/RobotoCondensed-Regular.ttf), local("Roboto Condensed"), local("Bahnschrift SemiCondensed"); }
 :root {
-  --dusk: #1d2636; --card: #273246; --lift: #35435c; --edge: #46556f;
-  --text: #f4f2ed; --soft: #a9b6ca; --set: #b9d4ff; --ring: #ff8d4d; --done: #74dfa5; --ink: #17202e;
+  --panel: #15191a; --card: #1f2526; --lift: #2c3437; --edge: #485256;
+  --text: #fff; --soft: #a3adb4; --set: #7cc3e4; --press: #0081b3; --press-over: #0a92c7;
+  --ring: #ffa21f; --done: #45c46b; --ink: #0d1011;
   --size: 16px; --gap: 14px; --quick: 180ms cubic-bezier(.3, .8, .3, 1);
 }
 html[data-size="0"] { --size: 14px; }
 html[data-size="2"] { --size: 19px; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-html { background: var(--dusk); }
+html { background: var(--panel); }
 #deck {
-  height: 100%; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--dusk); color: var(--text);
+  height: 100%; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); color: var(--text);
   font: var(--size)/1.28 Deck, system-ui, sans-serif; -webkit-user-select: none; user-select: none;
 }
 /* In a window of our own (no X-Plane frame) this box is the window, corners and all. */
@@ -49,7 +50,7 @@ header { position: relative; z-index: 2; flex: none; padding: var(--gap) var(--g
 #track i.now.done { background: var(--text); }
 #count { flex: none; padding-left: 6px; color: var(--soft); font-size: .9em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-#menu { position: absolute; top: calc(100% - 2.4em); right: var(--gap); width: 19em; max-width: calc(100% - 2 * var(--gap)); padding: 6px; border-radius: 18px; background: var(--lift); box-shadow: 0 14px 34px rgba(5, 9, 18, .5); }
+#menu { position: absolute; top: calc(100% - 2.4em); right: var(--gap); width: 19em; max-width: calc(100% - 2 * var(--gap)); padding: 6px; border-radius: 18px; background: var(--lift); box-shadow: 0 14px 34px rgba(0, 0, 0, .55); }
 #menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 1em; min-height: 2.9em; padding: 0 1em; border-radius: 12px; text-align: left; }
 #menu button:hover:enabled { background: var(--edge); }
 #menu small { font-size: .88em; color: var(--soft); }
@@ -58,7 +59,7 @@ header { position: relative; z-index: 2; flex: none; padding: var(--gap) var(--g
 .pick { display: flex; padding: 4px; border-radius: 14px; background: var(--card); }
 .pick button { flex: 1; min-height: 2.1em; padding: 0 .8em; border-radius: 10px; color: var(--soft); white-space: nowrap; }
 .pick button:hover { color: var(--text); }
-.pick button[aria-pressed=true] { background: var(--text); color: var(--ink); }
+.pick button[aria-pressed=true] { background: var(--press); color: var(--text); }
 #choices { flex: none; margin: 0 var(--gap) 8px; }
 #choices button { padding: 0 .3em; }
 
@@ -93,7 +94,7 @@ main::-webkit-scrollbar-button { display: none; }
 .eye[aria-pressed=true] { background: var(--ring); color: var(--ink); }
 
 .now .box i { box-shadow: inset 0 0 0 3px var(--ring); }
-.now .panel { color: #c3cddd; }
+.now .panel { color: #c5cdd2; }
 .done .item, .done .action { color: var(--soft); font-weight: 400; }
 .now.done .item, .now.done .action { color: var(--text); }
 .done .box i { background: var(--done); box-shadow: none; }
@@ -103,14 +104,14 @@ main::-webkit-scrollbar-button { display: none; }
 
 /* Bottom: the three things you do while flying */
 footer { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 10px var(--gap) var(--gap); }
-footer::before { content: ""; position: absolute; left: 0; right: 14px; bottom: 100%; height: 18px; background: linear-gradient(transparent, var(--dusk)); pointer-events: none; }
+footer::before { content: ""; position: absolute; left: 0; right: 14px; bottom: 100%; height: 18px; background: linear-gradient(transparent, var(--panel)); pointer-events: none; }
 footer button { height: 3em; border-radius: 1.5em; background: var(--card); }
 footer .icon { width: 3em; height: 3em; }
 footer button:hover:enabled { background: var(--lift); }
 #look { flex: none; display: flex; align-items: center; justify-content: center; gap: .5em; min-width: 7.4em; padding: 0 1.2em 0 1em; }
 #look[aria-pressed=true] { background: var(--ring); color: var(--ink); }
-#next { flex: 1; min-width: 0; background: var(--text); color: var(--ink); font-weight: 700; }
-#next:hover:enabled { background: #fff; }
+#next { flex: 1; min-width: 0; background: var(--press); color: var(--text); font-weight: 700; }
+#next:hover:enabled { background: var(--press-over); }
 
 /* All checklists */
 .entry { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; width: 100%; align-items: center; gap: .85em; min-height: 3.1em; padding: 0 1em 0 .75em; border-radius: 14px; text-align: left; }
@@ -125,7 +126,7 @@ footer button:hover:enabled { background: var(--lift); }
 .entry.full span { color: var(--soft); }
 .entry.here { background: var(--lift); font-weight: 700; }
 .entry.here .rail { stroke: var(--edge); }
-.entry.here small { font-weight: 400; color: #c3cddd; }
+.entry.here small { font-weight: 400; color: #c5cdd2; }
 
 /* Settings, linked items, and what to say when there is no list */
 .card { margin-bottom: 10px; border-radius: 18px; background: var(--card); }
@@ -137,11 +138,11 @@ footer button:hover:enabled { background: var(--lift); }
 .about button:hover { background: var(--edge); }
 .set { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5em 1em; min-height: 4em; padding: .5em 1.2em; }
 .set span { flex: 1; min-width: 8.5em; }
-.set .pick { flex: none; background: var(--dusk); }
+.set .pick { flex: none; background: var(--panel); }
 .switch { flex: none; width: 3.1em; height: 1.8em; padding: .22em; border-radius: .9em; background: var(--edge); }
 .switch::after { content: ""; display: block; width: 1.36em; height: 1.36em; border-radius: 50%; background: var(--text); transition: transform var(--quick); }
-.switch[aria-checked=true] { background: var(--done); }
-.switch[aria-checked=true]::after { transform: translateX(1.3em); background: var(--ink); }
+.switch[aria-checked=true] { background: var(--press); }
+.switch[aria-checked=true]::after { transform: translateX(1.3em); }
 .link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3em 1.2em; padding: .85em 1.1em; margin-bottom: 6px; border-radius: 16px; background: var(--card); }
 .link small, .link .want, .link .now-is { font-size: .87em; }
 .link small, .link .want { color: var(--soft); }
