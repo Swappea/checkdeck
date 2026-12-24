@@ -396,11 +396,11 @@
   $("edit").onclick = function () { if (state.profile) { menu($("editMenu").hidden ? "editMenu" : ""); } else { show("edit-files"); } };
   $("settings").onclick = function () { show(view === "settings" || view === "links" ? "list" : "settings"); };
   $("phone").onclick = function () { show(view === "phone" ? "list" : "phone"); };
-  $("prev").onclick = function () { show("list"); deck.fire("previous_section"); };
-  $("following").onclick = function () { show("list"); deck.fire("next_section"); };
+  $("prev").onclick = function () { show("list"); deck.fire("section/previous"); };
+  $("following").onclick = function () { show("list"); deck.fire("section/next"); };
   $("reset").onclick = function () { menu($("menu").hidden ? "menu" : ""); };
-  $("resetOne").onclick = function () { menu(""); deck.fire("reset_section"); };
-  $("resetAll").onclick = function () { menu(""); show("list"); deck.fire("reset_all"); };
+  $("resetOne").onclick = function () { menu(""); deck.fire("section/reset"); };
+  $("resetAll").onclick = function () { menu(""); show("list"); deck.fire("checklist/reset"); };
   document.addEventListener("pointerdown", function (e) { if (!e.target.closest(".menu, #reset, #edit")) { menu(""); } });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { menu(""); } });
   $("back").onclick = function () { deck.fire("back"); };
@@ -418,7 +418,7 @@
     if (d.section) { deck.set("section", +d.section); show("list"); return; }
     if (d.setting) { deck.set("settings/" + d.setting, d.value === undefined ? +!state["settings/" + d.setting] : +d.value); return; }
     if (d.go) {
-      if (d.go === "reload") { deck.fire("reload"); }
+      if (d.go === "reload") { deck.fire("checklist/reload"); }
       else { show(d.go); }
       return;
     }
@@ -440,8 +440,8 @@
     });
     window.addEventListener("pointerup", drop);
     window.addEventListener("pointermove", function (e) { if (!e.buttons) { drop(); } });
-    $("close").onclick = function () { deck.fire("window_hide"); };
-    $("pop").onclick = function () { deck.fire("window_pop_out"); };
+    $("close").onclick = function () { deck.fire("window/hide"); };
+    $("pop").onclick = function () { deck.fire("window/pop_out"); };
   }
 
   var editor = CheckDeckEditor({ make: make, svg: svg, paint: paint, show: show, draw: draw, ours: ours, away: away, view: function () { return view; },

@@ -134,23 +134,30 @@ The first line is always `checkdeck 1`. Lines that start with `#` are comments.
 
 For a joystick button or a key: in X-Plane, open **Settings > Joystick** or **Settings > Keyboard**, pick the button or key and search for `checkdeck`. All commands start with `checkdeck/`.
 
+The everyday ones come first in X-Plane's list, the others are in groups below them.
+
 | Command | Does |
 | --- | --- |
+| `next_and_look` | Tick this item, then look at the next one |
 | `next` | Tick this item and go to the next |
-| `next_and_look` | The same, and look at the next one |
 | `back` | Untick the last item and return to it |
-| `toggle` | Tick or untick this item |
-| `next_item`, `previous_item` | Move without ticking |
 | `look` | Look at this item, press again to look back |
-| `look_back` | Look back |
-| `next_section`, `previous_section` | Change section |
-| `next_choice` | Pick the next choice, such as the approach |
-| `reset_section` | Reset this section |
-| `reset_all` | Reset the whole checklist, without asking |
-| `reload` | Read the checklist file again |
-| `window`, `window_show`, `window_hide` | The window |
-| `window_pop_out` | Move the checklist out of X-Plane, or back in |
-| `self_tick` | Turn ticking by itself on or off |
+| `show_or_hide` | Show or hide the window |
+| **Item** | |
+| `item/next`, `item/previous` | Move without ticking |
+| `item/toggle` | Tick or untick this item |
+| `item/look_back` | Look back |
+| **Section** | |
+| `section/next`, `section/previous` | Change section |
+| `section/next_choice` | Pick the next choice, such as the approach |
+| `section/reset` | Reset this section |
+| **Checklist** | |
+| `checklist/reset` | Reset the whole checklist, without asking |
+| `checklist/reload` | Read the checklist file again |
+| `checklist/self_tick` | Turn ticking by itself on or off |
+| **Window** | |
+| `window/show`, `window/hide` | Show it, hide it |
+| `window/pop_out` | Move the checklist out of X-Plane, or back in |
 
 ## DataRefs
 
