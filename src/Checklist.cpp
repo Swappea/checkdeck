@@ -1,16 +1,17 @@
 #include "Checklist.h"
+#include "Number.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <locale>
 #include <sstream>
 
 namespace {
 
 constexpr double kSettle = 0.5;       // a switch passing through a position does not count
 constexpr double kTolerance = 0.005;
+constexpr size_t kLargest = 2 << 20;  // bytes in a file. A long checklist is 30,000
 
 std::string trim(const std::string &s) {
     const auto a = s.find_first_not_of(" \t"), b = s.find_last_not_of(" \t");
@@ -20,31 +21,28 @@ std::string trim(const std::string &s) {
 bool parseSide(const std::string &raw, Side &out) {
     const std::string s = trim(raw);
     if (s.empty()) return false;
-    char *stop = nullptr;
-    out.number = std::strtod(s.c_str(), &stop);
-    if (*stop == 0) return true;
+    if (toNumber(s, out.number)) return true;
     if (s.find('/') == std::string::npos || s.find(' ') != std::string::npos) return false;
     out.name = s;
     const auto open = s.find('[');
     if (open != std::string::npos) {
         out.name = s.substr(0, open);
-        out.index = int(std::strtol(s.c_str() + open + 1, &stop, 10));
-        if (*stop != ']' || out.index < 0) return false;
+        char *stop = nullptr;
+        const long index = std::strtol(s.c_str() + open + 1, &stop, 10);
+        if (*stop != ']' || index < 0 || index > 100000) return false;
+        out.index = int(index);
     }
     return true;
 }
 
 bool vec(const std::string &s, Vec3 &v) {
     std::istringstream in(s);
-    in.imbue(std::locale::classic());
-    std::string rest;
-    return (in >> v.x >> v.y >> v.z) && !(in >> rest);
+    std::string x, y, z, rest;
+    return in >> x >> y >> z && !(in >> rest) && toNumber(x, v.x) && toNumber(y, v.y) && toNumber(z, v.z);
 }
 
 bool positive(const std::string &s, double &v) {
-    char *stop = nullptr;
-    v = std::strtod(s.c_str(), &stop);
-    return stop != s.c_str() && *stop == 0 && v > 0;
+    return toNumber(s, v) && v > 0;
 }
 
 std::string lower(std::string s) { for (auto &c : s) c = char(std::tolower((unsigned char)c)); return s; }
@@ -63,6 +61,12 @@ bool keyed(const std::string &line, const std::vector<std::string> &keys, std::s
     key = lower(trim(line.substr(0, at)));
     value = trim(line.substr(at + 1));
     return std::find(keys.begin(), keys.end(), key) != keys.end();
+}
+
+// "while looking" writes, and the file may be somebody else's. Of X-Plane's own datarefs only
+// those about the picture: not the engines, not the failures. An aircraft names its yoke as it likes.
+bool mayWrite(const std::string &dataref) {
+    return dataref.compare(0, 4, "sim/") != 0 || dataref.compare(0, 13, "sim/graphics/") == 0;
 }
 
 bool holds(const Condition &c, const Reader &read, bool &known) {
@@ -103,6 +107,7 @@ bool parseProfile(const std::string &file, Profile &out, std::string &error) {
     int n = 0;
     bool marked = false;
     auto fail = [&](const std::string &why) { error = "line " + std::to_string(n) + ": " + why; return false; };
+    if (file.size() > kLargest) return fail("this is far too large for a checklist");
     std::istringstream in(file.compare(0, 3, "\xEF\xBB\xBF") == 0 ? file.substr(3) : file);
     while (std::getline(in, raw)) {
         ++n;
@@ -137,6 +142,7 @@ bool parseProfile(const std::string &file, Profile &out, std::string &error) {
             } else {
                 Condition c;
                 if (!parseCondition(value, c) || c.op != '=' || c.a.name.empty() || !c.b.name.empty()) return fail("while looking needs \"dataref = number\"");
+                if (!mayWrite(c.a.name)) return fail("while looking may only change what is in sim/graphics/, or the aircraft's own datarefs");
                 p.looking.push_back(c);
             }
             continue;

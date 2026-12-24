@@ -4,6 +4,7 @@
 #include "Link.h"
 #include "Settings.h"
 
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -144,9 +145,34 @@ static void capturing() {
     CHECK(worthWatching("a/b") && worthWatching("sim/cockpit2/x") && !worthWatching("sim/time/x") && !worthWatching("checkdeck/current"));
 }
 
+// Files and changes from somebody who means no good, or whose editor broke them.
+static void hostile() {
+    Profile p;
+    std::string err;
+    Condition c;
+    CHECK(!parseCondition("a/b = nan", c) && !parseCondition("a/b = inf", c) && !parseCondition("a/b = 1e999", c) && !parseCondition("a/b[-1] = 1", c));
+    CHECK(!parseCondition("a/b[99999999999] = 1", c) && parseCondition("a/b[7] >= -.5e1", c) && c.b.number == -5);
+    CHECK(!parseProfile(file("", "  at: nan 0 0"), p, err) && !parseProfile(file("", "  ring: inf"), p, err) && !parseProfile(file("", "  zoom: 1e999"), p, err));
+    CHECK(!parseProfile(file("while looking: sim/operation/failures/rel_engfai0 = 6"), p, err) && err.find("sim/graphics/") != std::string::npos);
+    CHECK(!parseProfile(file("while looking: sim/graphicsx = 1"), p, err) && parseProfile(file("while looking: sim/graphics/view/hide_yoke = 1"), p, err));
+    CHECK(!parseProfile(file("") + std::string(3 << 20, '#'), p, err) && err.find("too large") != std::string::npos);
+
+    Edited e;
+    const std::string f = file("");
+    for (const char *bad : {"", "item", "item x\nz", "remove -5", "remove 99999999999999", "add 99 0\nx", "add 0 1073741824\nx", "list -1\nx", "remove_list 7", "nonsense 1", "move_list -3 1"})
+        CHECK(!edit(f, bad, e, err) && !err.empty());
+    CHECK(edit(f, "move 0 2147483647", e, err) && edit(f, "move 0 -2147483648", e, err) && edit(f, "move_list 0 99999999999", e, err));
+
+    // Another plugin may switch the program to a comma.
+    for (const char *german : {"de_DE.UTF-8", "de-DE", "German"}) if (std::setlocale(LC_ALL, german)) break;
+    CHECK(parseCondition("a/b > 0.5", c) && c.b.number == 0.5 && conditionFor("a/b", 0, 0.5) == "a/b > 0.25");
+    std::setlocale(LC_ALL, "C");
+}
+
 int main(int argc, char **argv) {
     editing();
     capturing();
+    hostile();
     Condition c;
     CHECK(parseCondition("sim/a/b[3] >= 1.5", c) && c.a.name == "sim/a/b" && c.a.index == 3 && c.op == 'g' && c.b.number == 1.5);
     CHECK(parseCondition("a/b=c/d", c) && c.b.name == "c/d");

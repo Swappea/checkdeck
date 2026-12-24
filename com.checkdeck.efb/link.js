@@ -1,7 +1,7 @@
 // The line between a page and the CheckDeck plugin, over X-Plane's own web API.
 // Used by our page, and by any other page that wants to follow the checklist:
 //
-//   const deck = CheckDeck.connect({ change(state) { … } });
+//   const deck = CheckDeck.connect({ change(state) { … } });      // and key, to edit
 //   deck.set("look_at", 12);
 //   deck.fire("next");
 //
@@ -99,9 +99,9 @@ var CheckDeck = (function () {
     }
 
     // Change the checklist: "item 3\nBattery | ON", as in the plugin's Edit.h. The answer comes in
-    // state.edit_state, with the same id.
+    // state.edit_state, with the same id. Needs options.key, from Output/preferences/CheckDeck.key.
     function edit(id, words) {
-      var raw = new TextEncoder().encode(id + " " + state.revision + "\n" + words + "\n.\n"), s = "";
+      var raw = new TextEncoder().encode(id + " " + state.revision + " " + options.key + "\n" + words + "\n.\n"), s = "";
       for (var i = 0; i < raw.length; i++) { s += String.fromCharCode(raw[i]); }
       return send("dataref_set_values", { datarefs: [{ id: ids.edit, value: btoa(s) }] });
     }

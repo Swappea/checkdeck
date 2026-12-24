@@ -110,7 +110,7 @@ The first line is always `checkdeck 1`. Lines that start with `#` are comments.
 | `aircraft:` | The `.acf` files it is for. Leave it out and it is for any aircraft in that folder. |
 | `choices:` | Such as the kinds of approach, separated by a vertical bar. |
 | `seat: x y z` | The pilot's eyes. Without it, where they are when you press the eye. |
-| `while looking: dataref = 1` | Set while the eye is on and put back after. For getting the yoke out of the way: `sim/graphics/view/hide_yoke`. |
+| `while looking: dataref = 1` | Set while the eye is on and put back after. For getting the yoke out of the way: `sim/graphics/view/hide_yoke`. Of X-Plane's own datarefs only those in `sim/graphics/`, so that a checklist from somebody else cannot touch the rest of the aircraft. |
 
 **Finding positions.** With the aircraft loaded, `python tools/find_controls.py "<aircraft folder>" out.json` lists where every clickable control is.
 
@@ -164,7 +164,7 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `reset_section` | int, write | Write a section's number to reset it |
 | `name`, `file`, `note` | text | The checklist's name and file, or what is wrong |
 | `revision` | int | Goes up each time a file is read or changed |
-| `edit` | text, write | A change to the checklist, as the window sends them; `src/Edit.h` lists them |
+| `edit` | text, write | A change to the checklist, as the window sends them; `src/Edit.h` lists them. Needs the key in `Output/preferences/CheckDeck.key`: X-Plane's web server lets any web page write datarefs, and this one writes a file |
 | `edit_state` | text | What became of the last change, and the checklists there are for the aircraft, as JSON |
 | `keyboard` | int, write | 1 while the keys you press go to the window |
 | `json`, `links` | text | The checklist, and the linked items with their values now, as JSON for pages |

@@ -190,10 +190,15 @@ bool edit(const std::string &file, const std::string &change, Edited &out, std::
         lines.push_back(l);
     }
     std::string verb, first;
-    int a = -1, b = -1;
+    int a = -1, b = -1;                       // stay so when there is no number
     std::getline(asked, first);
     std::istringstream words(first);
-    words >> verb >> a >> b;
+    words >> verb;
+    for (int *n : {&a, &b}) {
+        int v = 0;
+        if (!(words >> v)) break;
+        *n = std::clamp(v, -1000000, 1000000);
+    }
     for (std::string l; std::getline(asked, l);) text.push_back(l);
     if (text.empty()) text.push_back("");
 

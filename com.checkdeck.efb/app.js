@@ -19,6 +19,7 @@
   var deck, state = { status: "waiting" };
   var view = "list", page = "", sections = [], built = "", seen = -1;
   var away = location.hash === "#outside";       // in the window outside X-Plane
+  var secret = new URLSearchParams(location.search).get("key") || "";    // lets us change the file; only the plugin's windows get it
   // In the plugin's windows; not in a browser. X-Plane once gave the page no
   // xplane.frame, and without the address it then had no close button.
   var ours = !!(away || (window.xplane && xplane.frame) || /^file:.*\/plugins\/[^/]+\/com\.checkdeck\.efb\//i.test(location.href));
@@ -126,7 +127,7 @@
     about.appendChild(make("p", "", state.profile ? state.name || "Checklist" : "No checklist"));
     about.appendChild(make("p", "", state.file || state.note));
     [["edit-files", "Checklists"], ["links", "Show linked items"], ["reload", "Read the file again"]].forEach(function (x) {
-      if (x[0] === "links" && !state.profile) { return; }
+      if (x[0] === "links" && !state.profile || x[0] === "edit-files" && !secret) { return; }
       var b = make("button", "", x[1]);
       b.dataset.go = x[0];
       buttons.appendChild(b);
@@ -161,6 +162,7 @@
     if (!links.length) { say(main, "Nothing is linked", "Add “when: dataref = value” under an item in the checklist file, and it ticks itself."); return; }
     var last = null;
     links.forEach(function (l) {
+      if (!all[l.item]) { return; }                 // of a checklist that is not here yet, or not any more
       var s = all[l.item][0], it = all[l.item][1], box = make("div", "link");
       if (s !== last) { last = s; main.appendChild(make("h2", "heading", s.name)); }
       box.appendChild(make("b", "", it.text));
@@ -203,7 +205,7 @@
     var live = state.status === "live", some = live && state.profile, main = $("view");
     if (!live || (!some && view !== "settings" && view !== "edit-new" && view !== "edit-files")) { view = "list"; }
     document.documentElement.dataset.size = live ? state["settings/text_size"] : 1;
-    if (some && (!sections.of || sections.of !== state.revision)) { sections = flatten(state.profile); sections.of = state.revision; }
+    if (some && sections.of !== state.profile) { sections = flatten(state.profile); sections.of = state.profile; }
     var here = some ? sections[state.section] : null, editing = editor.is(view);
     editor.heard();
     if (editing !== editor.is(view)) { return; }           // it turned the page, and drew that
@@ -223,9 +225,10 @@
     $("title").firstElementChild.textContent = view === "settings" ? "Settings" : view === "links" ? "Linked items" : view === "index" ? "All sections" : editing ? editor.title(view) : here ? here.name : "CheckDeck";
     $("title").lastElementChild.style.display = some && !aside && !files ? "" : "none";
     $("title").setAttribute("aria-expanded", view === "index" || view === "edit-lists");
-    $("reset").hidden = $("settings").hidden = $("edit").hidden = editing;
+    $("reset").hidden = $("settings").hidden = editing;
+    $("edit").hidden = editing || !secret;
     $("edit").disabled = !live;
-    $("choose").hidden = !some || view !== "index";
+    $("choose").hidden = !some || !secret || view !== "index";
     $("tools").hidden = !editing;
     if (!editing) { $("word").hidden = true; }
     $("settings").setAttribute("aria-expanded", aside);
@@ -259,7 +262,7 @@
       } else if (view === "settings") { buildSettings(main); }
       else if (!some) {
         if (/, line \d/.test(state.note)) { say(main, "The checklist has a mistake in it", state.note); }
-        else { say(main, state.note || "No checklist", "Make one here, or put a checkdeck.txt in the aircraft's folder and choose Settings, Read the file again.", editButton("Make a checklist", "edit-new")); }
+        else { say(main, state.note || "No checklist", "Make one here, or put a checkdeck.txt in the aircraft's folder and choose Settings, Read the file again.", secret && editButton("Make a checklist", "edit-new")); }
       } else if (view === "index") { buildIndex(main); }
       else if (view === "links") { if (state.links) { buildLinks(main); } }
       else { buildList(main, here); }
@@ -379,6 +382,6 @@
     state: function () { return state; }, deck: function () { return deck; }, sections: function () { return sections; } });
 
   var host = "127.0.0.1:8086";
-  function begin() { deck = CheckDeck.connect({ host: host, change: function (s) { state = s; draw(); } }); }
+  function begin() { deck = CheckDeck.connect({ host: host, key: secret, change: function (s) { state = s; draw(); } }); }
   begin();
 }());
