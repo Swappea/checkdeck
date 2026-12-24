@@ -132,7 +132,7 @@ The first line is always `checkdeck 1`. Lines that start with `#` are comments.
 
 ## Commands
 
-All start with `checkdeck/`.
+For a joystick button or a key: in X-Plane, open **Settings > Joystick** or **Settings > Keyboard**, pick the button or key and search for `checkdeck`. All commands start with `checkdeck/`.
 
 | Command | Does |
 | --- | --- |
