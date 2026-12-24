@@ -3,13 +3,15 @@
 #include <string>
 
 struct Settings {
-    int selfTick = 1;              // items tick when the aircraft shows them done
+    int selfTick = 0;              // items tick when the aircraft shows them done
     int lookBack = 5;              // in flight, seconds before the view comes back; 0: when told
     int textSize = 1;              // 0 small, 1 medium, 2 large
     int openWithAircraft = 0;      // open the window when an aircraft with a checklist loads
     int aircraftFolderFirst = 1;   // 0: the plugin's own checklists win
     int ownFrame = 1;              // the page is the whole window; 0: in a frame of X-Plane's
+    int outside = 0;               // the window is outside X-Plane, in one of its own
     int left = 0, top = 0, right = 0, bottom = 0;   // the window; all 0: the usual place
+    int outLeft = 0, outTop = 0, outRight = 0, outBottom = 0;   // and outside, in pixels
 
     bool operator==(const Settings &o) const { return text() == o.text(); }
     std::string text() const;
@@ -18,4 +20,4 @@ struct Settings {
 
 struct Setting { const char *name; int Settings::*value; int low, high; };
 constexpr int kPilotSettings = 6;      // the first ones; the rest is the window's place
-extern const Setting kSettings[10];
+extern const Setting kSettings[15];

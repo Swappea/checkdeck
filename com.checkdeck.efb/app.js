@@ -198,6 +198,11 @@
 
     var list = view === "list", aside = view === "settings" || view === "links";
     document.documentElement.dataset.frame = ours && live && state.window_own_frame ? "own" : "theirs";
+    var out = state.window_popped_out, word = out ? "Move back into X-Plane" : "Move to its own window";
+    $("pop").hidden = !(ours && live && (out || state.window_own_frame));   // X-Plane's frame has a button for it
+    $("pop").title = word;
+    $("pop").setAttribute("aria-label", word);
+    $("pop").classList.toggle("in", !!out);
     $("title").disabled = $("prev").disabled = $("following").disabled = !some;
     $("reset").disabled = !some || !state.ticks.some(Boolean);
     $("settings").disabled = !live;

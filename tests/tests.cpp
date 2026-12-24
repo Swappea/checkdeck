@@ -167,8 +167,9 @@ int main(int argc, char **argv) {
     CHECK(refuses(file("seat: 1 2"), "seat"));
 
     Settings o, o2;
-    o.lookBack = 0; o.left = -1920; o.textSize = 2;
+    o.lookBack = 0; o.left = -1920; o.textSize = 2; o.selfTick = 1;
     o2.read(o.text() + "\nnonsense\ntext_size 9\nself_tick\n");
+    CHECK(Settings().selfTick == 0);                     // ticking by itself is asked for, not given
     CHECK(o2 == o && o2.textSize == 2 && o2.selfTick == 1 && !(o == Settings()));
 
     // The eye: every control of an item must land on the screen, the middle in its middle.

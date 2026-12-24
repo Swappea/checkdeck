@@ -2,17 +2,22 @@
 
 #include <sstream>
 
-const Setting kSettings[10] = {
+const Setting kSettings[15] = {
     {"self_tick", &Settings::selfTick, 0, 1},
     {"look_back_seconds", &Settings::lookBack, 0, 60},
     {"text_size", &Settings::textSize, 0, 2},
     {"open_with_aircraft", &Settings::openWithAircraft, 0, 1},
     {"aircraft_folder_first", &Settings::aircraftFolderFirst, 0, 1},
     {"own_frame", &Settings::ownFrame, 0, 1},
+    {"window_outside", &Settings::outside, 0, 1},
     {"window_left", &Settings::left, -100000, 100000},
     {"window_top", &Settings::top, -100000, 100000},
     {"window_right", &Settings::right, -100000, 100000},
     {"window_bottom", &Settings::bottom, -100000, 100000},
+    {"outside_left", &Settings::outLeft, -100000, 100000},
+    {"outside_top", &Settings::outTop, -100000, 100000},
+    {"outside_right", &Settings::outRight, -100000, 100000},
+    {"outside_bottom", &Settings::outBottom, -100000, 100000},
 };
 
 std::string Settings::text() const {

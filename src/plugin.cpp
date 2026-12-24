@@ -4,6 +4,14 @@
 #include "Eye.h"
 #include "Settings.h"
 
+#if IBM
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 #include <XPLMDataAccess.h>
 #include <XPLMDisplay.h>
 #include <XPLMMenus.h>
@@ -16,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -328,11 +337,16 @@ std::string fileUrl(const fs::path &p) {
     return out;
 }
 
+int madeOwn = 0;           // the frame the window was made with
+double settled = 0;        // just moved out or in: until then its place means nothing
+
 fs::path settingsFile() { return fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.prf"; }
 
 void saveSettings() {
-    if (page && !XPLMWindowIsPoppedOut(page) && !XPLMWindowIsInVR(page))
-        XPLMGetWindowGeometry(page, &settings.left, &settings.top, &settings.right, &settings.bottom);
+    if (page && XPLMGetWindowIsVisible(page) && !XPLMWindowIsInVR(page) && XPLMGetElapsedTime() > settled) {
+        if (XPLMWindowIsPoppedOut(page)) XPLMGetWindowGeometryOS(page, &settings.outLeft, &settings.outTop, &settings.outRight, &settings.outBottom);
+        else XPLMGetWindowGeometry(page, &settings.left, &settings.top, &settings.right, &settings.bottom);
+    }
     if (settings == saved) return;
     std::ofstream f(settingsFile(), std::ios::binary | std::ios::trunc);
     f << settings.text();
@@ -372,12 +386,108 @@ void movePage() {
     XPLMSetWindowGeometry(page, drag.left + dx, drag.top + dy, drag.right + dx, drag.bottom + dy);
 }
 
+// ---- the window outside X-Plane: always the same window, moved (making a new one crashed) ----
+
+// The X of a browser window outside quits X-Plane without asking (12.4.5 on Windows). So we
+// catch it before X-Plane does, and only close the checklist.
+bool closeAsked = false;
+#if IBM
+HWND caught = nullptr;
+WNDPROC theirs = nullptr;
+
+LRESULT CALLBACK onOutside(HWND h, UINT message, WPARAM w, LPARAM l) {
+    if (message == WM_CLOSE || (message == WM_SYSCOMMAND && (w & 0xFFF0) == SC_CLOSE)) { closeAsked = true; return 0; }
+    return CallWindowProcW(theirs, h, message, w, l);
+}
+void letCloseBox() {
+    if (caught && IsWindow(caught) && GetWindowLongPtrW(caught, GWLP_WNDPROC) == LONG_PTR(onOutside)) SetWindowLongPtrW(caught, GWLP_WNDPROC, LONG_PTR(theirs));
+    caught = nullptr;
+    closeAsked = false;
+}
+void catchCloseBox() {
+    if (caught && IsWindow(caught)) return;
+    caught = nullptr;
+    EnumWindows([](HWND h, LPARAM) -> BOOL {
+        DWORD process = 0;
+        wchar_t title[32] = L"";
+        GetWindowThreadProcessId(h, &process);
+        if (process != GetCurrentProcessId() || !IsWindowVisible(h)) return TRUE;
+        GetWindowTextW(h, title, 32);
+        if (std::wcscmp(title, L"CheckDeck") != 0) return TRUE;
+        caught = h;
+        return FALSE;
+    }, 0);
+    if (caught) theirs = WNDPROC(SetWindowLongPtrW(caught, GWLP_WNDPROC, LONG_PTR(onOutside)));
+}
+#else
+void letCloseBox() {}
+void catchCloseBox() {}
+#endif
+
+void destroyPage() {
+    letCloseBox();
+    XPLMDestroyWindow(page);
+    page = nullptr;
+}
+
+struct Box { int l, t, r, b; };
+using Monitors = std::map<int, Box>;
+void addMonitor(int i, int l, int t, int r, int b, void *m) { (*static_cast<Monitors *>(m))[i] = {l, t, r, b}; }
+
+// Where it was, if there still is a monitor there. Otherwise a monitor X-Plane is not on:
+// over the sim it would be gone behind it at the first click.
+void placeOutside() {
+    Monitors all, sim;
+    XPLMGetAllMonitorBoundsOS(addMonitor, &all);
+    XPLMGetAllMonitorBoundsGlobal(addMonitor, &sim);
+    const int x = settings.outLeft + 60, y = settings.outTop;
+    for (const auto &m : all) {
+        const Box &o = m.second;
+        if (settings.outRight - settings.outLeft < 200 || x < o.l || x > o.r || y < std::min(o.t, o.b) || y > std::max(o.t, o.b)) continue;
+        XPLMSetWindowGeometryOS(page, settings.outLeft, settings.outTop, settings.outRight, settings.outBottom);
+        return;
+    }
+    double scale = 1;                 // pixels to one of X-Plane's units
+    for (const auto &m : sim)
+        if (all.count(m.first) && m.second.r > m.second.l) scale = double(all[m.first].r - all[m.first].l) / (m.second.r - m.second.l);
+    for (const auto &m : all) {
+        if (sim.count(m.first)) continue;
+        const Box &o = m.second;
+        const int w = int((settings.right > settings.left ? settings.right - settings.left : 500) * scale);
+        const int h = std::min(int((settings.top > settings.bottom ? settings.top - settings.bottom : 800) * scale), std::abs(o.t - o.b) - 160);
+        XPLMSetWindowGeometryOS(page, o.l + 80, o.t - 80, o.l + 80 + w, o.t - 80 - h);
+        return;
+    }
+}
+
+void goOut() {
+    settings.outside = 1;
+    settled = XPLMGetElapsedTime() + 1;
+    XPLMSetWindowPositioningMode(page, xplm_WindowPopOut, -1);
+    placeOutside();
+}
+void goIn() {
+    letCloseBox();
+    settled = XPLMGetElapsedTime() + 1;
+    XPLMSetWindowPositioningMode(page, xplm_WindowPositionFree, -1);
+    if (settings.right > settings.left) XPLMSetWindowGeometry(page, settings.left, settings.top, settings.right, settings.bottom);
+}
+
 bool pageShown() { return page && XPLMGetWindowIsVisible(page); }
 
 void showPage(bool show) {
     if (show == pageShown()) return;
-    if (!show) { saveSettings(); XPLMSetWindowIsVisible(page, 0); return; }
-    if (page) { XPLMSetWindowIsVisible(page, 1); return; }
+    if (!show) {
+        saveSettings();
+        if (XPLMWindowIsPoppedOut(page)) goIn();       // it still counts as outside, and opens there
+        XPLMSetWindowIsVisible(page, 0);
+        return;
+    }
+    if (page) {
+        XPLMSetWindowIsVisible(page, 1);
+        if (settings.outside) goOut();
+        return;
+    }
     int l, t, r, b;
     XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
     XPLMCreateWindow_t p = windowParams();
@@ -398,29 +508,35 @@ void showPage(bool show) {
         say("the page did not load: " + std::string(url ? url : "") + " " + (e ? e : ""));
     };
     page = XPLMCreateWindowEx(&p);
+    madeOwn = settings.ownFrame;
     if (!page) { say("X-Plane could not open the checklist window"); return; }
     XPLMSetWindowTitle(page, "CheckDeck");
     XPLMSetWindowResizingLimits(page, 400, 320, 1100, 1600);
     XPLMWindowAddBrowserFunction(page, "frame", onFrame, nullptr);
     XPLMWindowSetURL(page, fileUrl(pluginFolder() / kApp / "index.html").c_str());
+    if (settings.outside) goOut();
 }
 
-// X-Plane decides on the frame when a window is made, so another frame is another window.
-void remakePage() {
-    if (!page) return;
-    const bool shown = pageShown();
+void moveOutOrIn() {
+    if (page && XPLMWindowIsInVR(page)) return;
+    if (!pageShown()) { showPage(true); return; }
     saveSettings();
-    XPLMDestroyWindow(page);
-    page = nullptr;
-    if (shown) showPage(true);
+    if (XPLMWindowIsPoppedOut(page)) { settings.outside = 0; goIn(); } else goOut();
 }
 
-void popOut() {                      // to a window of its own, for another monitor, and back
-    showPage(true);
-    if (!page) return;
-    if (!XPLMWindowIsPoppedOut(page)) { saveSettings(); XPLMSetWindowPositioningMode(page, xplm_WindowPopOut, -1); return; }
-    XPLMSetWindowPositioningMode(page, xplm_WindowPositionFree, -1);
-    if (settings.right > settings.left) XPLMSetWindowGeometry(page, settings.left, settings.top, settings.right, settings.bottom);
+void watchPage() {
+    if (!pageShown() || XPLMWindowIsInVR(page) || XPLMGetElapsedTime() < settled) return;
+    if (closeAsked) { closeAsked = false; showPage(false); return; }
+    // X-Plane's own frame has a button to move the window out as well: follow it.
+    settings.outside = XPLMWindowIsPoppedOut(page);
+    if (settings.outside) { catchCloseBox(); return; }
+    letCloseBox();
+    // X-Plane decides on the frame when a window is made, so another frame is another window.
+    if (madeOwn != settings.ownFrame && !drag.on) {
+        saveSettings();
+        destroyPage();
+        showPage(true);
+    }
 }
 
 // ---- finding the checklist for this aircraft ----
@@ -493,7 +609,6 @@ void setSetting(const Setting &s, int v) {
     if (settings.*s.value == v) return;
     settings.*s.value = v;
     saveSettings();
-    if (s.value == &Settings::ownFrame) remakePage();
     if (s.value == &Settings::aircraftFolderFirst) { goHome(); loadForAircraft(); }
 }
 
@@ -521,7 +636,7 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
     {"checkdeck/window", "Show or hide the checklist window", [] { showPage(!pageShown()); }, nullptr},
     {"checkdeck/window_show", "Show the checklist window", [] { showPage(true); }, nullptr},
     {"checkdeck/window_hide", "Hide the checklist window", [] { showPage(false); }, nullptr},
-    {"checkdeck/window_pop_out", "Move the checklist to its own window, or back", popOut, nullptr},
+    {"checkdeck/window_pop_out", "Move the checklist out of X-Plane, or back in", moveOutOrIn, nullptr},
     {"checkdeck/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
 };
 
@@ -698,6 +813,7 @@ float tick(float, float, int, void *) {
     moveView();
     showRing();
     movePage();
+    watchPage();
     return look.state == Look::Off && !drag.on ? 0.2f : -1.0f;
 }
 
@@ -715,7 +831,7 @@ int menuItem = -1;
 PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
     std::strcpy(name, "CheckDeck");
     std::strcpy(sig, "com.checkdeck.xplane");
-    std::strcpy(desc, "A checklist that shows you each control and ticks itself.");
+    std::strcpy(desc, "A checklist that shows you each control, and can tick itself.");
     XPLMEnableFeature("XPLM_USE_NATIVE_PATHS", 1);
     XPLMEnableFeature("XPLM_USE_NATIVE_WIDGET_WINDOWS", 1);
     view.find();
@@ -749,7 +865,7 @@ PLUGIN_API int XPluginEnable() {
 PLUGIN_API void XPluginDisable() {
     lookBackNow();
     saveSettings();
-    if (page) { XPLMDestroyWindow(page); page = nullptr; }
+    if (page) destroyPage();
     if (loop) { XPLMDestroyFlightLoop(loop); loop = nullptr; }
     for (auto &c : commands) XPLMUnregisterCommandHandler(c.ref, onCommand, 1, &c);
 }

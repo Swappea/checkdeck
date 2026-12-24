@@ -34,6 +34,8 @@ svg { display: block; width: 1.5em; height: 1.5em; fill: none; stroke: currentCo
 .icon { flex: none; display: grid; place-items: center; width: 2.4em; height: 2.4em; border-radius: 50%; color: var(--soft); }
 .icon:hover:enabled, .icon[aria-expanded=true] { background: var(--card); color: var(--text); }
 
+.icon.in svg { transform: rotate(180deg); }
+
 /* Top: which checklist, how far along it is */
 header { position: relative; z-index: 2; flex: none; padding: var(--gap) var(--gap) 10px; }
 .bar { display: flex; align-items: center; gap: 2px; }

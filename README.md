@@ -1,9 +1,9 @@
 # CheckDeck - X-Plane Plugin
 
-A checklist inside X-Plane 12 that shows you each control and ticks itself.
+A checklist inside X-Plane 12 that shows you each control, and can tick itself.
 
 - **Look.** Press the eye beside an item. The camera goes to the control, looks straight at its panel and puts a ring round it: orange until it is set, then green. Press again to go back to where you were. In flight the view comes back by itself after a few seconds, and if you move it yourself it lets go.
-- **Ticks itself.** An item linked to the aircraft ticks when the switch really is set, in the checklist you are working on. Untick one by hand and it stays open until the switch moves. The rest you tick yourself.
+- **Ticks itself**, if you turn that on in Settings. An item linked to the aircraft ticks when the switch really is set, in the checklist you are working on. Untick one by hand and it stays open until the switch moves. The rest you tick yourself.
 - **One text file per aircraft.** Easy to write, change and share. It goes in the aircraft's folder or in the plugin's.
 - **Everything has a command and a dataref**, for keys, joystick buttons, a Stream Deck or another plugin.
 
@@ -22,7 +22,7 @@ Open the window with **Plugins > CheckDeck > Show or hide the checklist**.
 - **Done, look at next** ticks the item and looks at the next one. The arrow beside it unticks the last one. **Look** shows the current one.
 - Press the checklist's name for the list of all of them. The arrows go one back or on.
 - The round arrow at the top resets this checklist or all of them. A new flight resets them too.
-- Drag the window by its top, resize it at its edges. The arrow in the box moves it to a window of its own, for another monitor.
+- Drag the window by its top, resize it at its edges. The arrow in the box moves it to a window of its own, on your other monitor if X-Plane leaves one free, and back. It opens again where you left it.
 - **Settings**: ticking by itself, when the view comes back, text size, opening with the aircraft, which folder to look in first, and whether the window has X-Plane's frame.
 - **Settings > Show linked items** lists what each item waits for and what the aircraft says now. Use it when you write a checklist: a dataref that does not exist says "Not found".
 
@@ -123,7 +123,7 @@ All start with `checkdeck/`.
 | `reset_all` | Reset all checklists, without asking |
 | `reload` | Read the checklist file again |
 | `window`, `window_show`, `window_hide` | The window |
-| `window_pop_out` | Move the checklist to its own window, or back |
+| `window_pop_out` | Move the checklist out of X-Plane, or back in |
 | `self_tick` | Turn ticking by itself on or off |
 
 ## DataRefs
