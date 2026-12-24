@@ -9,6 +9,11 @@ constexpr double kRad = 3.14159265358979323846 / 180;
 Vec3 sub(const Vec3 &a, const Vec3 &b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 double len(const Vec3 &v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 double turnTo(double from, double to) { return std::remainder(to - from, 360.0); }
+void turn(double &a, double &b, double degrees) {
+    const double c = std::cos(degrees * kRad), s = std::sin(degrees * kRad), was = a;
+    a = was * c - b * s;
+    b = was * s + b * c;
+}
 }
 
 Pose lookAt(const Item &item, const Vec3 &seat) {
@@ -41,10 +46,20 @@ Pose lookAt(const Item &item, const Vec3 &seat) {
     return p;
 }
 
+Pose aimed(const Pose &p) {
+    // The middle of the picture, seen from the head. Then the head's angles that bring it there.
+    const double r = p.right * kRad, u = p.up * kRad, up = std::sin(u), right = std::cos(u) * std::sin(r), depth = std::cos(u) * std::cos(r);
+    const double the = std::asin(std::clamp(std::sin(p.the * kRad) / std::max(std::hypot(up, depth), 0.001), -1.0, 1.0)) - std::atan2(up, depth);
+    Pose q = p;
+    q.the = std::clamp(the / kRad, -89.0, 89.0);
+    q.psi = std::fmod(p.psi - std::atan2(right, depth * std::cos(the) - up * std::sin(the)) / kRad + 720, 360);
+    return q;
+}
+
 Pose blend(const Pose &a, const Pose &b, double t) {
     t = std::clamp(t, 0.0, 1.0);
     t = t * t * (3 - 2 * t);
-    Pose p;
+    Pose p = a;
     p.x = a.x + (b.x - a.x) * t;
     p.y = a.y + (b.y - a.y) * t;
     p.z = a.z + (b.z - a.z) * t;
@@ -57,10 +72,13 @@ Pose blend(const Pose &a, const Pose &b, double t) {
 bool project(const Pose &p, const Vec3 &at, double w, double h, double &x, double &y, double &perMetre) {
     const Vec3 d = sub(at, {p.x, p.y, p.z});
     const double a = p.psi * kRad, b = p.the * kRad;
-    const double right = d.x * std::cos(a) + d.z * std::sin(a);
+    double right = d.x * std::cos(a) + d.z * std::sin(a);
     const double ahead = d.x * std::sin(a) - d.z * std::cos(a);
-    const double up = d.y * std::cos(b) - ahead * std::sin(b);
-    const double depth = d.y * std::sin(b) + ahead * std::cos(b);
+    double up = d.y * std::cos(b) - ahead * std::sin(b);
+    double depth = d.y * std::sin(b) + ahead * std::cos(b);
+    turn(right, depth, p.right);
+    turn(up, depth, p.up);
+    turn(right, up, p.roll);
     if (depth < 0.02) return false;
     perMetre = w / 2 / std::tan(p.fov / 2 * kRad) / depth;
     x = w / 2 + right * perMetre;
@@ -70,8 +88,12 @@ bool project(const Pose &p, const Vec3 &at, double w, double h, double &x, doubl
 
 Vec3 rayAt(const Pose &p, double x, double y, double w, double h) {
     const double a = p.psi * kRad, b = p.the * kRad, f = w / 2 / std::tan(p.fov / 2 * kRad);
-    const double right = (x - w / 2) / f, up = (y - h / 2) / f, ahead = std::cos(b) - up * std::sin(b);
-    const Vec3 d{right * std::cos(a) + ahead * std::sin(a), up * std::cos(b) + std::sin(b), right * std::sin(a) - ahead * std::cos(a)};
+    double right = (x - w / 2) / f, up = (y - h / 2) / f, depth = 1;
+    turn(right, up, -p.roll);
+    turn(up, depth, -p.up);
+    turn(right, depth, -p.right);
+    const double ahead = depth * std::cos(b) - up * std::sin(b);
+    const Vec3 d{right * std::cos(a) + ahead * std::sin(a), up * std::cos(b) + depth * std::sin(b), right * std::sin(a) - ahead * std::cos(a)};
     const double n = len(d);
     return {d.x / n, d.y / n, d.z / n};
 }
@@ -97,8 +119,11 @@ Pose aside(const Pose &p, const Vec3 &along) {
     q.x += std::cos(a) * step;
     q.z += std::sin(a) * step;
     const Vec3 to = sub({p.x + along.x * 0.6, p.y + along.y * 0.6, p.z + along.z * 0.6}, {q.x, q.y, q.z});
-    if (std::hypot(to.x, to.z) > 0.15) q.psi = std::fmod(std::atan2(to.x, -to.z) / kRad + 360, 360);
+    const bool ahead = std::hypot(to.x, to.z) > 0.15;
+    if (ahead) q.psi = std::fmod(std::atan2(to.x, -to.z) / kRad + 360, 360);
     q.the = std::asin(std::clamp(to.y / std::max(len(to), 0.001), -1.0, 1.0)) / kRad;
+    q = aimed(q);
+    if (!ahead) q.psi = p.psi;
     return q;
 }
 

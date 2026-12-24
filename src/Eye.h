@@ -3,11 +3,17 @@
 #pragma once
 #include "Checklist.h"
 
-struct Pose { double x = 0, y = 0, z = 0, psi = 0, the = 0, fov = 60; };
+struct Pose {
+    double x = 0, y = 0, z = 0, psi = 0, the = 0, fov = 60;
+    // X-Plane's offsets for a monitor beside, above or tilted against the pilot's line of sight:
+    // the picture is turned by these against the head.
+    double right = 0, up = 0, roll = 0;
+};
 
 constexpr double kEyeFov = 55;
 
 Pose lookAt(const Item &item, const Vec3 &seat);
+Pose aimed(const Pose &p);        // the head for which the middle of the picture is where p looks, offsets and all
 Pose blend(const Pose &from, const Pose &to, double t);   // t 0..1, eased, short way round
 bool project(const Pose &p, const Vec3 &at, double width, double height, double &x, double &y, double &perMetre);
 Vec3 rayAt(const Pose &p, double x, double y, double width, double height);   // from the eye through that point of the screen

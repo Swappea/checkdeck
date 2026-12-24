@@ -1,8 +1,9 @@
 #include "Settings.h"
 
+#include <algorithm>
 #include <sstream>
 
-const Setting kSettings[16] = {
+const Setting kSettings[18] = {
     {"self_tick", &Settings::selfTick, 0, 1},
     {"look_back_seconds", &Settings::lookBack, 0, 60},
     {"text_size", &Settings::textSize, 0, 2},
@@ -15,6 +16,8 @@ const Setting kSettings[16] = {
     {"window_top", &Settings::top, -100000, 100000},
     {"window_right", &Settings::right, -100000, 100000},
     {"window_bottom", &Settings::bottom, -100000, 100000},
+    {"screen_wide", &Settings::screenWide, 0, 100000},
+    {"screen_high", &Settings::screenHigh, 0, 100000},
     {"outside_left", &Settings::outLeft, -100000, 100000},
     {"outside_top", &Settings::outTop, -100000, 100000},
     {"outside_right", &Settings::outRight, -100000, 100000},
@@ -43,4 +46,14 @@ void Settings::read(const std::string &text) {
         if (!(words >> name >> v)) continue;
         for (const auto &s : kSettings) if (name == s.name && v >= s.low && v <= s.high) this->*s.value = v;
     }
+}
+
+Box placeOn(const Box &was, int wasHigh, int wide, int high) {
+    constexpr int edge = 10;
+    const int w = std::max(400, std::min(was.r - was.l, wide - 2 * edge));
+    const int below = std::max(edge, wasHigh - was.t);           // the top's distance from the top of the screen
+    int h = was.t - was.b;
+    h = std::max({320, std::min(h, high - below - edge), std::min({h, 480, high - 2 * edge})});
+    const int l = std::max(edge, std::min(was.l, wide - edge - w)), t = std::min(high - edge, std::max(high - below, h + edge));
+    return {l, t, l + w, t - h};
 }

@@ -23,7 +23,7 @@ Open the window with **Plugins > CheckDeck > Show or hide the checklist**.
 - **Done, look at next** ticks the item and looks at the next one. The arrow beside it unticks the last one. **Look** shows the current one.
 - A checklist is made of sections, such as Before start and Taxi. Press the section's name for the list of all of them. The arrows go one back or on.
 - The round arrow at the top resets this section or the whole checklist. A new flight resets it too.
-- Drag the window by its top, resize it at its edges. The arrow in the box moves it to a window of its own, on your other monitor if X-Plane leaves one free, and back. It opens again where you left it.
+- Drag the window by its top, resize it at its edges. The arrow in the box moves it to a window of its own, on your other monitor if X-Plane leaves one free, and back. It opens again where you left it. If X-Plane is smaller by then, it is moved and shortened to fit.
 - **Settings**: ticking by itself, when the view comes back, text size, opening with the aircraft, which folder to look in first, and whether the window has X-Plane's frame.
 - **Settings > Show linked items** lists what each item waits for and what the aircraft says now. Use it when you write a checklist: a dataref that does not exist says "Not found".
 

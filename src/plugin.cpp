@@ -123,7 +123,7 @@ bool readSide(const Side &s, double &out) {
 // ---- the eye ----
 
 struct View {
-    XPLMDataRef x, y, z, psi, the, fov, type, ground, vr;
+    XPLMDataRef x, y, z, psi, the, fov, right, up, roll, type, ground, vr;
     void find() {
         const std::string v = "sim/graphics/view/";
         x = XPLMFindDataRef((v + "pilots_head_x").c_str());
@@ -132,6 +132,9 @@ struct View {
         psi = XPLMFindDataRef((v + "pilots_head_psi").c_str());
         the = XPLMFindDataRef((v + "pilots_head_the").c_str());
         fov = XPLMFindDataRef((v + "field_of_view_deg").c_str());
+        right = XPLMFindDataRef((v + "field_of_view_horizontal_deg").c_str());
+        up = XPLMFindDataRef((v + "field_of_view_vertical_deg").c_str());
+        roll = XPLMFindDataRef((v + "field_of_view_roll_deg").c_str());
         type = XPLMFindDataRef((v + "view_type").c_str());
         ground = XPLMFindDataRef("sim/flightmodel/failures/onground_any");
         vr = XPLMFindDataRef("sim/graphics/VR/enabled");
@@ -146,7 +149,8 @@ struct View {
     }
     bool cockpit() const { return XPLMGetDatai(type) == kCockpit3D; }
     Pose read() const {
-        return {XPLMGetDataf(x), XPLMGetDataf(y), XPLMGetDataf(z), XPLMGetDataf(psi), XPLMGetDataf(the), XPLMGetDataf(fov)};
+        return {XPLMGetDataf(x), XPLMGetDataf(y), XPLMGetDataf(z), XPLMGetDataf(psi), XPLMGetDataf(the), XPLMGetDataf(fov),
+                right ? XPLMGetDataf(right) : 0, up ? XPLMGetDataf(up) : 0, roll ? XPLMGetDataf(roll) : 0};
     }
     // The angles only from inside: setting them in an outside view throws the pilot back into the
     // seat, through the head of the figure that sits there. X-Plane comes back looking ahead anyway.
@@ -200,7 +204,10 @@ XPLMWindowID pickWindow = nullptr;
 
 Pose poseFor(int item) {
     const Profile &p = list.profile();
-    return lookAt(p.items[item], p.hasSeat ? p.seat : Vec3{look.home.x, look.home.y, look.home.z});
+    Pose to = lookAt(p.items[item], p.hasSeat ? p.seat : Vec3{look.home.x, look.home.y, look.home.z});
+    const Pose now = view.read();
+    to.right = now.right; to.up = now.up; to.roll = now.roll;
+    return aimed(to);
 }
 
 void travel(const Pose &to, decltype(look.state) state) {
@@ -333,12 +340,21 @@ void fillRounded(float l, float b, float r, float t, float radius, uint32_t colo
     XPLMPolygon(colour, v, 36);
 }
 
-void banner(float cx, float y0, const std::string &line, const std::string &small, uint32_t colour) {
+bool pageBox(Box &o);
+
+// In the middle between l and r, or beside the checklist where that would cover it.
+void banner(float l, float r, float y0, const std::string &line, const std::string &small, uint32_t colour) {
     if (!font) return;
-    const float half = std::max(XPLMFontMeasureString(font, 24, line.c_str()), XPLMFontMeasureString(font, 15, small.c_str())) / 2 + 30;
-    fillRounded(cx - half, y0, cx + half, y0 + 76, 22, XPLMMakeColor(0.082f, 0.098f, 0.102f, 0.95f));
-    XPLMFontDrawString(font, colour, 24, cx, y0 + 40, line.c_str(), xplm_JustCenter);
-    XPLMFontDrawString(font, XPLMMakeColor(0.64f, 0.68f, 0.71f, 1), 15, cx, y0 + 17, small.c_str(), xplm_JustCenter);
+    const float need = std::max(XPLMFontMeasureString(font, 24, line.c_str()), XPLMFontMeasureString(font, 15, small.c_str())) / 2 + 30;
+    Box o{};
+    if (pageBox(o) && float(o.b) < y0 + 76 && float(o.t) > y0 && float(o.l) < (l + r) / 2 + need && float(o.r) > (l + r) / 2 - need) {
+        const bool rightOf = r - float(o.r) > float(o.l) - l;
+        if (std::max(r - float(o.r), float(o.l) - l) > 220) (rightOf ? l : r) = float(rightOf ? o.r : o.l);
+    }
+    const float cx = (l + r) / 2, k = std::min(1.0f, (r - l - 20) / 2 / need), half = need * k;      // smaller where it would not fit
+    fillRounded(cx - half, y0, cx + half, y0 + 76 * k, 22 * k, XPLMMakeColor(0.082f, 0.098f, 0.102f, 0.95f));
+    XPLMFontDrawString(font, colour, 24 * k, cx, y0 + 40 * k, line.c_str(), xplm_JustCenter);
+    XPLMFontDrawString(font, XPLMMakeColor(0.64f, 0.68f, 0.71f, 1), 15 * k, cx, y0 + 17 * k, small.c_str(), xplm_JustCenter);
 }
 
 void drawRing(XPLMWindowID w, void *) {
@@ -365,7 +381,7 @@ void drawRing(XPLMWindowID w, void *) {
         XPLMLineLoopWithWidth(shade, 9, v, 64);
         XPLMLineLoopWithWidth(colour, 5, v, 64);
     }
-    banner(float(l + width / 2), float(b + height * 0.07), item.text + (item.action.empty() ? "" : ":  " + item.action), item.panel, colour);
+    banner(float(l), float(r), float(b + height * 0.07), item.text + (item.action.empty() ? "" : ":  " + item.action), item.panel, colour);
 }
 
 // In VR nothing can be drawn over the picture. There the ring is an object in the cockpit.
@@ -487,7 +503,7 @@ void drawPick(XPLMWindowID w, void *) {
     int l, t, r, b;
     XPLMGetWindowGeometry(w, &l, &t, &r, &b);
     const bool again = pick.state != Pick::First;
-    banner((l + r) / 2.0f, float(t - (t - b) * 0.2), again ? "Click the same control once more" : "Click the control: " + pick.name,
+    banner(float(l), float(r), float(t - (t - b) * 0.2), again ? "Click the same control once more" : "Click the control: " + pick.name,
         again ? "From the side as well, CheckDeck knows how far away it is" : "Move the view first if you cannot see it. Your click will not move the switch.", XPLMMakeColor(1.0f, 0.635f, 0.12f, 1));
 }
 
@@ -638,9 +654,68 @@ bool insideShown() { return page && XPLMGetWindowIsVisible(page); }
 bool awayShown() { return away && XPLMIsAvionicsPopupVisible(away); }
 bool pageShown() { return insideShown() || awayShown(); }
 
+// The pilot's place for the window and the size X-Plane had then; and where the window is now, if
+// that place did not fit. In a larger X-Plane it goes back there.
+struct {
+    Box want{}, got{};
+    int wantWide = 0, wantHigh = 0, wide = 0, high = 0;
+    double changed = 0;        // when X-Plane's size did
+} placed;
+
+bool ourPlace() { return insideShown() && !XPLMWindowIsInVR(page) && !XPLMWindowIsPoppedOut(page); }
+
+bool pageBox(Box &o) {
+    if (!ourPlace()) return false;
+    XPLMGetWindowGeometry(page, &o.l, &o.t, &o.r, &o.b);
+    return true;
+}
+
+// The window's place, counted from the corner of X-Plane's, and how large that is.
+Box placeNow(int &wide, int &high) {
+    int l, t, r, b;
+    XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
+    wide = r - l; high = t - b;
+    Box o;
+    XPLMGetWindowGeometry(page, &o.l, &o.t, &o.r, &o.b);
+    return {o.l - l, o.t - b, o.r - l, o.b - b};
+}
+void putPage(const Box &o) {
+    int l, t, r, b;
+    XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
+    XPLMSetWindowGeometry(page, o.l + l, o.t + b, o.r + l, o.b + b);
+}
+
+// X-Plane was made smaller or larger: the whole window has to stay in reach.
+void fitPage() {
+    if (!ourPlace()) return;
+    int wide, high;
+    Box now = placeNow(wide, high);
+    if (wide == placed.wide && high == placed.high) { placed.changed = 0; return; }
+    if (!placed.changed) placed.changed = clockNow();
+    if (clockNow() - placed.changed < 0.4) return;            // while somebody drags its edge
+    placed.changed = 0;
+    // X-Plane keeps windows as far from its top as they were. Beyond that, the pilot moved it.
+    const Box moved{placed.got.l, placed.got.t + high - placed.high, placed.got.r, placed.got.b + high - placed.high};
+    if (!(now == placed.got) && !(now == moved)) {
+        placed.want = {now.l, now.t - high + placed.high, now.r, now.b - high + placed.high};
+        placed.wantWide = placed.wide; placed.wantHigh = placed.high;
+    }
+    placed.got = wide == placed.wantWide && high == placed.wantHigh ? placed.want : placeOn(placed.want, placed.wantHigh, wide, high);
+    placed.wide = wide; placed.high = high;
+    putPage(placed.got);
+}
+
 void saveSettings() {
-    if (insideShown() && !XPLMWindowIsInVR(page) && !XPLMWindowIsPoppedOut(page))
-        XPLMGetWindowGeometry(page, &settings.left, &settings.top, &settings.right, &settings.bottom);
+    if (ourPlace()) {
+        int wide, high;
+        const Box now = placeNow(wide, high);
+        if (wide == placed.wide && high == placed.high) {
+            const bool ours = now == placed.got;
+            const Box &o = ours ? placed.want : now;
+            settings.left = o.l; settings.top = o.t; settings.right = o.r; settings.bottom = o.b;
+            settings.screenWide = ours ? placed.wantWide : wide; settings.screenHigh = ours ? placed.wantHigh : high;
+        }
+    }
     if (awayShown() && XPLMIsAvionicsPoppedOut(away) && clockNow() > settled) {
         int l, t, r, b;
         XPLMGetAvionicsGeometryOS(away, &l, &t, &r, &b);
@@ -734,7 +809,6 @@ void letCloseBox() {}
 void catchCloseBox() {}
 #endif
 
-struct Box { int l, t, r, b; };
 using Monitors = std::map<int, Box>;
 void addMonitor(int i, int l, int t, int r, int b, void *m) { (*static_cast<Monitors *>(m))[i] = {l, t, r, b}; }
 
@@ -842,15 +916,17 @@ void showInside() {
     int l, t, r, b;
     XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
     XPLMCreateWindow_t p = windowParams();
-    p.left = l + 60;
-    p.top = t - 90;
-    p.right = p.left + 500;
-    p.bottom = std::max(b + 60, p.top - 800);
-    // Where it was last time, unless that is off the screen now.
-    if (settings.right - settings.left >= 400 && settings.top - settings.bottom >= 320 &&
-        settings.left >= l - 200 && settings.left < r - 100 && settings.top <= t && settings.top > b + 100) {
-        p.left = settings.left; p.top = settings.top; p.right = settings.right; p.bottom = settings.bottom;
+    placed = {};
+    placed.wide = placed.wantWide = r - l;
+    placed.high = placed.wantHigh = t - b;
+    placed.want = {60, placed.high - 90, 560, std::max(60, placed.high - 890)};
+    if (settings.right - settings.left >= 400 && settings.top - settings.bottom >= 320) {        // where it was last time
+        placed.want = {settings.left, settings.top, settings.right, settings.bottom};
+        if (settings.screenWide > 0 && settings.screenHigh > 0) { placed.wantWide = settings.screenWide; placed.wantHigh = settings.screenHigh; }
     }
+    const bool same = settings.screenWide == placed.wide && settings.screenHigh == placed.high;
+    placed.got = same ? placed.want : placeOn(placed.want, placed.wantHigh, placed.wide, placed.high);
+    p.left = placed.got.l + l; p.top = placed.got.t + b; p.right = placed.got.r + l; p.bottom = placed.got.b + b;
     p.visible = 1;
     p.decorateAsFloatingWindow = wantOwn() ? xplm_WindowDecorationSelfDecoratedResizable : xplm_WindowDecorationRoundRectangle;
     p.layer = xplm_WindowLayerFloatingWindows;
@@ -899,6 +975,7 @@ void watchPage() {
     if (now < settled) return;
     if (awayShown() && !XPLMIsAvionicsPoppedOut(away)) { goIn(); return; }
     if (awayShown()) fitAway();
+    if (!drag.on) fitPage();
     // A window stays behind on the screen when the pilot puts the headset on, and the other way round.
     if (page && madeInVr != view.headset()) {
         const bool shown = insideShown();
@@ -911,7 +988,7 @@ void watchPage() {
     if (!insideShown() || XPLMWindowIsInVR(page)) return;
     if (XPLMWindowIsPoppedOut(page)) {               // with the button in X-Plane's own frame
         XPLMSetWindowPositioningMode(page, xplm_WindowPositionFree, -1);
-        if (settings.right > settings.left) XPLMSetWindowGeometry(page, settings.left, settings.top, settings.right, settings.bottom);
+        putPage(placed.got);
         goOut();
         return;
     }

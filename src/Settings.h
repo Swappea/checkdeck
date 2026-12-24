@@ -13,6 +13,7 @@ struct Settings {
     int outside = 0;               // the window is outside X-Plane, in one of its own
     int phone = 0;                 // the checklist on a phone or in a browser: 0 off, 1 only on this PC, 2 in the home network
     int left = 0, top = 0, right = 0, bottom = 0;   // the window; all 0: the usual place
+    int screenWide = 0, screenHigh = 0;             // X-Plane's own size when the window was there
     int outLeft = 0, outTop = 0, outRight = 0, outBottom = 0;   // and outside, in pixels
 
     std::map<std::string, std::string> used;   // the checklist picked for an aircraft: my.acf, its file
@@ -24,4 +25,12 @@ struct Settings {
 
 struct Setting { const char *name; int Settings::*value; int low, high; };
 constexpr int kPilotSettings = 6;      // the first ones; the rest is the window's place
-extern const Setting kSettings[16];
+extern const Setting kSettings[18];
+
+struct Box {
+    int l, t, r, b;                 // up is more
+    bool operator==(const Box &o) const { return l == o.l && t == o.t && r == o.r && b == o.b; }
+};
+// Where a window goes when X-Plane is wide x high now and was wasHigh then: as far from the top
+// left corner as it was, but all of it on the screen, smaller if it has to be.
+Box placeOn(const Box &was, int wasHigh, int wide, int high);
