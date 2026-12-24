@@ -124,6 +124,8 @@ int main(int argc, char **argv) {
     CHECK(l.sectionOf(l.current()) == 1);
     l.moveSection(-1); l.moveSection(-1);
     CHECK(l.sectionOf(l.current()) == 0);
+    run();
+    CHECK(l.current() == 0);                             // looking at a finished item again: it stays
     l.step(1);
     CHECK(l.current() == 1 && l.ticks()[0] == Checklist::ByItself);
     l.setCurrent(2); l.step(1);

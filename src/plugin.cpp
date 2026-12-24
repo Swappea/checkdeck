@@ -623,11 +623,12 @@ float tick(float, float, int, void *) {
     const double now = XPLMGetElapsedTime();
     if (list.loaded() && (now - lastCheck >= 0.2 || now < lastCheck)) {
         const int before = list.current();
+        const bool done = list.sectionDone(list.sectionOf(before));
         list.update(readSide, std::clamp(now - lastCheck, 0.0, 0.5), settings.selfTick);
         lastCheck = now;
         // The switch was just set while we looked at it: on to the next one.
         if (look.on() && look.item == before && list.current() != before) follow(true);
-        else if (look.on() && look.item == before && list.sectionDone(list.sectionOf(before))) goHome();
+        else if (!done && look.on() && look.item == before && list.sectionDone(list.sectionOf(before))) goHome();
     }
     moveView();
     showRing();

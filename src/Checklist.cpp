@@ -372,6 +372,7 @@ void Checklist::update(const Reader &read, double seconds, bool selfTick) {
     }
     if (here < 0) return;
     const auto &q = profile_.sections[here];
+    bool just = false;
     for (int i = q.first; i < q.first + q.count; ++i) {
         if (met_[i] != 1) {
             since_[i] = 0;
@@ -380,8 +381,9 @@ void Checklist::update(const Reader &read, double seconds, bool selfTick) {
             continue;
         }
         since_[i] += seconds;
-        if (selfTick && !ticks_[i] && !refused_[i] && since_[i] >= kSettle) ticks_[i] = ByItself;
+        if (selfTick && !ticks_[i] && !refused_[i] && since_[i] >= kSettle) { ticks_[i] = ByItself; just = just || i == current_; }
     }
+    // On from here only at the moment it is done, so that one can go back to a finished item.
     // Stop at the end of the section: going on to the next one stays the pilot's word.
-    if (selfTick && ticks_[current_] == ByItself) goOn(false);
+    if (just) goOn(false);
 }
