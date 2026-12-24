@@ -1,0 +1,32 @@
+build/
+dist/
+__pycache__/
+Log.txt
+
+# Only the headers and the Windows link library of the SDK are needed
+/SDK/*
+!/SDK/license.txt
+!/SDK/CHeaders/
+/SDK/CHeaders/*
+!/SDK/CHeaders/XPLM/
+!/SDK/Libraries/
+/SDK/Libraries/*
+!/SDK/Libraries/Win/
+/SDK/Libraries/Win/*
+!/SDK/Libraries/Win/XPLM_64.lib
+
+# Checklists for aircraft you bought hold their maker's text and positions: they stay on your PC
+/private/
+controls.json
+
+# Working notes and tools of whoever is developing: not part of the plugin
+.beads/
+.dolt/
+*.db
+.beads-credential-key
+.claude/
+AGENTS.md
+CLAUDE.local.md
+.vscode/
+.idea/
+.DS_Store

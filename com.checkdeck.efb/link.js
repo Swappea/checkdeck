@@ -1,0 +1,99 @@
+// The line between a page and the CheckDeck plugin, over X-Plane's own web API.
+// Used by our page, and by any other page that wants to follow the checklist:
+//
+//   const deck = CheckDeck.connect({ change(state) { … } });
+//   deck.set("look_at", 12);
+//   deck.fire("next");
+//
+// state: { status, revision, profile, note, ticks, met, current, choice, look_at }
+// status: "waiting" (no X-Plane), "absent" (X-Plane without the plugin), "live"
+//
+// Everything goes through one WebSocket: X-Plane's plain HTTP route refuses the
+// browser's permission question (OPTIONS) that a write from a page would ask first.
+var CheckDeck = (function () {
+  "use strict";
+  var NAMES = ["revision", "profile", "note", "ticks", "met", "current", "choice", "look_at"];
+  var WRITES = ["toggle", "reset_section"];
+
+  function text(base64) {
+    var raw = atob(base64), bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) { bytes[i] = raw.charCodeAt(i); }
+    return new TextDecoder().decode(bytes).replace(/\0+$/, "");
+  }
+
+  function connect(options) {
+    var host = options.host || "127.0.0.1:8086";
+    var state = { status: "waiting", ticks: [], met: [], current: -1, choice: 0, look_at: -1, profile: null };
+    var ids = {}, names = {}, commands = {}, socket = null, request = 0, timer = 0, stopped = false, raw = {};
+
+    function tell() { options.change(state); }
+    function status(s) { if (state.status !== s) { state.status = s; tell(); } }
+    function again(ms) { clearTimeout(timer); if (!stopped) { timer = setTimeout(start, ms); } }
+    function send(type, params) {
+      if (!socket || socket.readyState !== 1) { return false; }
+      socket.send(JSON.stringify({ req_id: ++request, type: type, params: params }));
+      return true;
+    }
+
+    // Ids are new every session, and the list is empty for the first seconds of one.
+    function start() {
+      var query = NAMES.concat(WRITES).map(function (n) { return "filter[name]=checkdeck/" + n; }).join("&");
+      fetch("http://" + host + "/api/v2/datarefs?" + query).then(function (r) {
+        return r.ok ? r.json() : { data: [] };
+      }).then(function (body) {
+        ids = {}; names = {}; commands = {};
+        (body.data || []).forEach(function (d) {
+          var n = d.name.replace("checkdeck/", "");
+          ids[n] = d.id; names[d.id] = n;
+        });
+        if (!NAMES.concat(WRITES).every(function (n) { return ids[n] !== undefined; })) { status("absent"); again(3000); return; }
+        open();
+      }).catch(function () { status("waiting"); again(3000); });
+    }
+
+    function open() {
+      var s = socket = new WebSocket("ws://" + host + "/api/v2");
+      s.onopen = function () {
+        send("dataref_subscribe_values", { datarefs: NAMES.map(function (n) { return { id: ids[n] }; }) });
+      };
+      s.onmessage = function (e) {
+        var m = JSON.parse(e.data);
+        if (m.type !== "dataref_update_values") { return; }
+        Object.keys(m.data).forEach(function (id) { take(names[id], m.data[id]); });
+        state.status = "live";
+        tell();
+      };
+      s.onclose = function () { if (socket === s) { socket = null; status("waiting"); again(1500); } };
+    }
+
+    function take(name, value) {
+      if (name === "profile" || name === "note") {
+        if (raw[name] === value) { return; }
+        raw[name] = value;
+        var t = typeof value === "string" ? text(value) : "";
+        if (name === "note") { state.note = t; return; }
+        try { state.profile = t ? JSON.parse(t) : null; } catch (err) { state.profile = null; }
+      } else if (name) { state[name] = value; }
+    }
+
+    // The same commands a Stream Deck key fires: next, next_and_look, back, look...
+    function fire(name) {
+      var base = "http://" + host + "/api/v2/";
+      return (commands[name] ? Promise.resolve(commands[name]) : fetch(base + "commands?filter[name]=checkdeck/" + name)
+        .then(function (r) { return r.json(); }).then(function (b) { return (commands[name] = b.data[0].id); }))
+        .then(function (id) {
+          // text/plain: X-Plane does not answer the question a browser asks before it sends JSON
+          return fetch(base + "command/" + id + "/activate", { method: "POST", headers: { "Content-Type": "text/plain" }, body: '{"duration":0}' });
+        }).catch(function () { commands = {}; });
+    }
+
+    start();
+    return {
+      state: state,
+      fire: fire,
+      set: function (name, value) { return send("dataref_set_values", { datarefs: [{ id: ids[name], value: value }] }); },
+      close: function () { stopped = true; clearTimeout(timer); if (socket) { socket.close(); } }
+    };
+  }
+  return { connect: connect };
+}());

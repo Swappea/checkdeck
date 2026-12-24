@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>CheckDeck</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <button id="prev" aria-label="Previous checklist">‹</button>
+  <select id="section" aria-label="Checklist"></select>
+  <button id="nextSection" aria-label="Next checklist">›</button>
+  <span id="count"></span>
+</header>
+<div id="choices" hidden></div>
+<main id="items"></main>
+<p id="message">Looking for X-Plane…</p>
+<footer hidden>
+  <button id="back">Back</button>
+  <button id="look">Look</button>
+  <button id="next" class="primary">Tick, look at next</button>
+</footer>
+<script src="link.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
