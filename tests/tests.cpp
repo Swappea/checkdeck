@@ -290,8 +290,8 @@ static void phoning() {
     CHECK(readAsked(std::string(9000, 'a'), a, used) == Reading::Bad);
 
     Pressed p;
-    CHECK(readPressed("toggle 12", p) && p.number && p.value == 12 && readPressed("look_at -1", p) && p.value == -1 && readPressed("next_and_look", p) && !p.number);
-    for (const char *no : {"", " ", "edit", "edit 1", "window_open 0", "window_hide", "reload", "toggle", "next 1", "toggle x", "toggle 1 2", "toggle -", "toggle 99999999", "settings/aircraft_folder_first 1", "phone 2"})
+    CHECK(readPressed("toggle 12", p) && p.number && p.value == 12 && readPressed("look_at -1", p) && p.value == -1 && readPressed("next_and_look", p) && !p.number && readPressed("section/next", p) && readPressed("checklist/reset", p));
+    for (const char *no : {"", " ", "edit", "edit 1", "window_open 0", "window/hide", "window/pop_out", "checklist/reload", "checklist/self_tick", "section/", "/next", "toggle", "next 1", "toggle x", "toggle 1 2", "toggle -", "toggle 99999999", "settings/aircraft_folder_first 1", "phone 2"})
         CHECK(!readPressed(no, p));
     CHECK(isHome(0xC0A80105) && isHome(0x7F000001) && isHome(0x0A000001) && isHome(0xAC1F0001) && !isHome(0xAC200001) && !isHome(0x08080808));
     const std::string code = newCode();

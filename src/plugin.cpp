@@ -1545,29 +1545,31 @@ void setSetting(const Setting &s, int v) {
 int section() { return list.sectionOf(list.current()); }
 void lookToggle() { if (look.on()) goHome(); else goLook(list.current()); }
 
+// X-Plane's lists of commands for keys and joysticks make headings out of what comes before the
+// last slash, and sort by name below it. So: the everyday ones on top, the others in groups.
 struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } commands[] = {
-    {"checkdeck/next", "Tick this item and go to the next", [] { list.next(); follow(false); }, nullptr},
     {"checkdeck/next_and_look", "Tick this item, then look at the next one", [] { list.next(); follow(true); }, nullptr},
+    {"checkdeck/next", "Tick this item and go to the next", [] { list.next(); follow(false); }, nullptr},
     {"checkdeck/back", "Untick the last item and return to it", [] { list.back(); follow(false); }, nullptr},
-    {"checkdeck/toggle", "Tick or untick this item", [] { list.toggle(list.current()); follow(false); }, nullptr},
-    {"checkdeck/next_item", "Go to the next item, ticking nothing", [] { list.step(1); follow(false); }, nullptr},
-    {"checkdeck/previous_item", "Go to the previous item, ticking nothing", [] { list.step(-1); follow(false); }, nullptr},
     {"checkdeck/look", "Look at this item, press again to look back", lookToggle, nullptr},
-    {"checkdeck/look_back", "Look back to where you were", goHome, nullptr},
-    {"checkdeck/next_section", "Go to the next section", [] { list.moveSection(1); follow(false); }, nullptr},
-    {"checkdeck/previous_section", "Go to the previous section", [] { list.moveSection(-1); follow(false); }, nullptr},
-    {"checkdeck/next_choice", "Pick the next choice, such as the approach", [] {
+    {"checkdeck/show_or_hide", "Show or hide the checklist window", [] { showPage(!pageShown()); }, nullptr},
+    {"checkdeck/item/next", "Go to the next item, ticking nothing", [] { list.step(1); follow(false); }, nullptr},
+    {"checkdeck/item/previous", "Go to the previous item, ticking nothing", [] { list.step(-1); follow(false); }, nullptr},
+    {"checkdeck/item/toggle", "Tick or untick this item", [] { list.toggle(list.current()); follow(false); }, nullptr},
+    {"checkdeck/item/look_back", "Look back to where you were", goHome, nullptr},
+    {"checkdeck/section/next", "Go to the next section", [] { list.moveSection(1); follow(false); }, nullptr},
+    {"checkdeck/section/previous", "Go to the previous section", [] { list.moveSection(-1); follow(false); }, nullptr},
+    {"checkdeck/section/next_choice", "Pick the next choice, such as the approach", [] {
         const int n = int(list.profile().choices.size());
         if (n) list.setChoice((list.choice() + 1) % n);
     }, nullptr},
-    {"checkdeck/reset_section", "Reset this section", [] { list.resetSection(section()); follow(false); }, nullptr},
-    {"checkdeck/reset_all", "Reset the whole checklist", [] { goHome(); list.restart(); }, nullptr},
-    {"checkdeck/reload", "Read the checklist file again", [] { goHome(); loadForAircraft(); }, nullptr},
-    {"checkdeck/window", "Show or hide the checklist window", [] { showPage(!pageShown()); }, nullptr},
-    {"checkdeck/window_show", "Show the checklist window", [] { showPage(true); }, nullptr},
-    {"checkdeck/window_hide", "Hide the checklist window", [] { showPage(false); }, nullptr},
-    {"checkdeck/window_pop_out", "Move the checklist out of X-Plane, or back in", moveOutOrIn, nullptr},
-    {"checkdeck/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
+    {"checkdeck/section/reset", "Reset this section", [] { list.resetSection(section()); follow(false); }, nullptr},
+    {"checkdeck/checklist/reset", "Reset the whole checklist", [] { goHome(); list.restart(); }, nullptr},
+    {"checkdeck/checklist/reload", "Read the checklist file again", [] { goHome(); loadForAircraft(); }, nullptr},
+    {"checkdeck/checklist/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
+    {"checkdeck/window/show", "Show the checklist window", [] { showPage(true); }, nullptr},
+    {"checkdeck/window/hide", "Hide the checklist window", [] { showPage(false); }, nullptr},
+    {"checkdeck/window/pop_out", "Move the checklist out of X-Plane, or back in", moveOutOrIn, nullptr},
 };
 
 bool runCommand(const std::string &name) {
@@ -1817,9 +1819,9 @@ PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
     menuItem = XPLMAppendMenuItem(XPLMFindPluginsMenu(), "CheckDeck", nullptr, 0);
     menu = XPLMCreateMenu("CheckDeck", XPLMFindPluginsMenu(), menuItem, nullptr, nullptr);
     const std::pair<const char *, const char *> entries[] = {
-        {"Show or hide the checklist", "checkdeck/window"}, {"Look at this item", "checkdeck/look"},
-        {"Done, look at next", "checkdeck/next_and_look"}, {"Reset this section", "checkdeck/reset_section"},
-        {"Reset the whole checklist", "checkdeck/reset_all"}, {"Read the checklist file again", "checkdeck/reload"}};
+        {"Show or hide the checklist", "checkdeck/show_or_hide"}, {"Look at this item", "checkdeck/look"},
+        {"Done, look at next", "checkdeck/next_and_look"}, {"Reset this section", "checkdeck/section/reset"},
+        {"Reset the whole checklist", "checkdeck/checklist/reset"}, {"Read the checklist file again", "checkdeck/checklist/reload"}};
     for (const auto &e : entries) XPLMAppendMenuItemWithCommand(menu, e.first, XPLMFindCommand(e.second));
     return 1;
 }
