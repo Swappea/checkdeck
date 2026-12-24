@@ -184,9 +184,11 @@ footer button:hover:enabled { background: var(--lift); }
 .field { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); align-items: center; gap: .25em .9em; padding: .4em 1.1em .4em 1.2em; }
 .field span { color: var(--soft); }
 .field small { grid-column: 2; color: var(--soft); font-size: .84em; }
-.field input { width: 100%; height: 2.6em; padding: 0 .85em; border: 0; border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; box-shadow: inset 0 0 0 1px var(--lift); -webkit-user-select: text; user-select: text; caret-color: #fff; cursor: default; }
+.field input { width: 100%; height: 2.6em; padding: 0 .85em; border: 0; border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; box-shadow: inset 0 0 0 2px rgba(124, 195, 228, 0), inset 0 0 0 1px var(--lift); transition: box-shadow 100ms linear; -webkit-user-select: text; user-select: text; caret-color: #fff; cursor: default; }
 .field input::placeholder { color: #68737a; }
-.field input:focus { outline: none; box-shadow: inset 0 0 0 2px var(--set); }
+/* The outline is gone from one box for some frames before it comes up in the next. Otherwise graphics drivers
+   that add frames of their own (NVIDIA Smooth Motion) take it for one that moves, and smear it. */
+.field input:focus { outline: none; box-shadow: inset 0 0 0 2px rgba(124, 195, 228, 1), inset 0 0 0 1px var(--lift); transition: box-shadow 140ms linear 220ms; }
 .about .field { padding: .4em 0; }
 .about p + .field { margin-top: .8em; }
 .about .set { min-height: 0; padding: .5em 0 0; }
