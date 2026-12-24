@@ -5,6 +5,7 @@ A checklist inside X-Plane 12 that shows you each control, and can tick itself.
 - **Look.** Press the eye beside an item. The camera goes to the control, looks straight at its panel and puts a ring round it: orange until it is set, then green. Press again to go back to where you were. In flight the view comes back by itself after a few seconds, and if you move it yourself it lets go.
 - **Ticks itself**, if you turn that on in Settings. An item linked to the aircraft ticks when the switch really is set, in the checklist you are working on. Untick one by hand and it stays open until the switch moves. The rest you tick yourself.
 - **One text file per aircraft.** Easy to write, change and share. It goes in the aircraft's folder or in `Output/CheckDeck`.
+- **On a phone, a tablet or in a browser too**, if you turn that on.
 - **Everything has a command and a dataref**, for keys, joystick buttons, a Stream Deck or another plugin.
 
 On an aircraft without a checklist file it does nothing.
@@ -25,6 +26,15 @@ Open the window with **Plugins > CheckDeck > Show or hide the checklist**.
 - Drag the window by its top, resize it at its edges. The arrow in the box moves it to a window of its own, on your other monitor if X-Plane leaves one free, and back. It opens again where you left it.
 - **Settings**: ticking by itself, when the view comes back, text size, opening with the aircraft, which folder to look in first, and whether the window has X-Plane's frame.
 - **Settings > Show linked items** lists what each item waits for and what the aircraft says now. Use it when you write a checklist: a dataref that does not exist says "Not found".
+
+### On a phone or in a browser
+
+Press the **phone** at the top of the window and pick **On this PC** or **Home network**. The page then shows an address, such as `http://<this PC>:8790`, and a code. Open the address on the phone, type the code once, and you have the same checklist: tick, go on, look, reset. Looking moves the view in X-Plane.
+
+- It is off until you turn it on, and stays on until you turn it off there.
+- The phone cannot change a checklist file, read other files or reach the rest of X-Plane.
+- **New code** shuts out every phone that has the old one.
+- "Home network" only answers addresses of a home network, not of the internet. What is sent is not encrypted: leave it off in a network you share with strangers. Windows may ask whether X-Plane may use the network; allow private networks.
 
 The circles mean what the ring in the cockpit means: orange for the item it is the turn of, green when it is done. An orange "Not set in the aircraft yet" means you ticked an item and the aircraft disagrees.
 
@@ -180,7 +190,7 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `settings/aircraft_folder_first` | int, write | 0 or 1 |
 | `settings/own_frame` | int, write | 1, or 0 for X-Plane's window frame |
 
-Settings and the window's place are kept in `Output/preferences/CheckDeck.prf`.
+Settings and the window's place are kept in `Output/preferences/CheckDeck.prf`, the key and the phone's code in `CheckDeck.key` beside it. Neither the code nor the phone's address is in a dataref, and no dataref can turn the phone page on.
 
 ## Build
 

@@ -16,10 +16,13 @@
     ["aircraft_folder_first", "Look for a checklist first in", [[1, "Aircraft"], [0, "CheckDeck"]]],
     ["own_frame", "Window frame", [[1, "None"], [0, "X-Plane's"]]]
   ];
+  var REMOTE = ["self_tick", "look_back_seconds", "text_size"];         // the ones that make sense out there
   var deck, state = { status: "waiting" };
   var view = "list", page = "", sections = [], built = "", seen = -1;
   var away = location.hash === "#outside";       // in the window outside X-Plane
-  var secret = new URLSearchParams(location.search).get("key") || "";    // lets us change the file; only the plugin's windows get it
+  var given = new URLSearchParams(location.search);
+  var secret = given.get("key") || "";            // lets us change the file; only the plugin's windows get it
+  var remote = !!CheckDeck.remote;                // on a phone or in a browser: see remote.js
   var ours = !!secret;                            // in the plugin's windows, not in a browser
   function frame(word) { if (window.xplane && xplane.frame) { xplane.frame(word); } else { deck.set("window_drag", +(word === "drag")); } }
 
@@ -120,12 +123,66 @@
     });
   }
 
+  // Letting a phone in. What it needs comes in our address, which only our windows get: X-Plane
+  // shows datarefs to every web page on this PC.
+  function buildPhone(main) {
+    var on = +given.get("phone") || 0, at = given.get("at"), card = make("section", "card about"), pick = make("div", "pick");
+    card.appendChild(make("p", "", "Use CheckDeck on a phone, a tablet or in a browser"));
+    card.appendChild(make("p", "", "It shows the same checklist and can tick, move on and look. It cannot change the checklist file."));
+    [[0, "Off"], [1, "On this PC"], [2, "Home network"]].forEach(function (o) {
+      var b = make("button", "", o[1]);
+      b.dataset.phone = o[0];
+      b.setAttribute("aria-pressed", o[0] === on);
+      pick.appendChild(b);
+    });
+    card.appendChild(pick);
+    main.appendChild(card);
+    if (!on) { return; }
+    card = make("section", "card about");
+    if (!at) {
+      card.appendChild(make("p", "", "It did not start"));
+      card.appendChild(make("p", "", "Another program may be using its place on the network. Turn it off and on again."));
+      main.appendChild(card);
+      return;
+    }
+    card.appendChild(make("p", "", on === 2 ? "On the phone, open" : "In a browser on this PC, open"));
+    card.appendChild(make("p", "at", "http://" + at));
+    card.appendChild(make("p", "", "and type this code once:"));
+    card.appendChild(make("p", "code", given.get("code")));
+    var row = make("div"), b = make("button", "", "New code");
+    b.dataset.phone = "code";
+    row.appendChild(b);
+    card.appendChild(row);
+    main.appendChild(card);
+    card = make("section", "card about");
+    card.appendChild(make("p", "", "Good to know"));
+    if (on === 2) { card.appendChild(make("p", "", "The phone has to be in the same network as this PC. Windows may ask whether X-Plane may use the network: allow private ones. What is sent is not encrypted, so leave this off in a network you share with strangers.")); }
+    card.appendChild(make("p", "", "It stays on until you turn it off here. A new code shuts out whoever has the old one."));
+    main.appendChild(card);
+  }
+  // On the phone: the code, once.
+  function buildPair(main) {
+    var form = make("form", "card about pair"), field = make("label", "field"), i = make("input"), row = make("div"), b = make("button", "go", "Connect");
+    form.appendChild(make("p", "", "Type the code"));
+    form.appendChild(make("p", state.wrong ? "bad" : "", state.wrong || "CheckDeck in X-Plane shows it: press the phone at the top of its window."));
+    field.appendChild(make("span", "", "Code"));
+    i.type = "text"; i.maxLength = 12; i.autocomplete = "off"; i.spellcheck = false; i.setAttribute("autocapitalize", "characters");
+    field.appendChild(i);
+    form.appendChild(field);
+    b.type = "submit";
+    row.appendChild(b);
+    form.appendChild(row);
+    form.onsubmit = function (e) { e.preventDefault(); deck.pair(i.value); };
+    main.appendChild(form);
+    i.focus();
+  }
+
   function buildSettings(main) {
     var about = make("div", "card about"), buttons = make("div"), card = make("div", "card");
     about.appendChild(make("p", "", state.profile ? state.name || "Checklist" : "No checklist"));
-    about.appendChild(make("p", "", state.file || state.note));
+    about.appendChild(make("p", "", remote ? "In X-Plane" : state.file || state.note));
     [["edit-files", "Checklists"], ["links", "Show linked items"], ["reload", "Read the file again"]].forEach(function (x) {
-      if (x[0] === "links" && !state.profile || x[0] === "edit-files" && !secret) { return; }
+      if (remote || x[0] === "links" && !state.profile || x[0] === "edit-files" && !secret) { return; }
       var b = make("button", "", x[1]);
       b.dataset.go = x[0];
       buttons.appendChild(b);
@@ -133,7 +190,7 @@
     about.appendChild(buttons);
     main.appendChild(about);
     SETTINGS.forEach(function (x) {
-      if (x[0] === "own_frame" && !ours) { return; }
+      if (x[0] === "own_frame" && !ours || remote && REMOTE.indexOf(x[0]) < 0) { return; }
       var line = make("div", "set"), pick = make(x[2] ? "div" : "button", x[2] ? "pick" : "switch");
       line.appendChild(make("span", "", x[1]));
       (x[2] || []).forEach(function (o) {
@@ -201,14 +258,15 @@
 
   function draw() {
     var live = state.status === "live", some = live && state.profile, main = $("view");
-    if (!live || (!some && view !== "settings" && view !== "edit-new" && view !== "edit-files")) { view = "list"; }
-    document.documentElement.dataset.size = live ? state["settings/text_size"] : 1;
+    if (state.status === "waiting" && given.get("open") === "phone" && !built) { return; }      // back in a moment, on that page
+    if (!live || (!some && view !== "settings" && view !== "phone" && view !== "edit-new" && view !== "edit-files")) { view = "list"; }
+    document.documentElement.dataset.size = live || remote ? state["settings/text_size"] : 1;
     if (some && sections.of !== state.profile) { sections = flatten(state.profile); sections.of = state.profile; }
     var here = some ? sections[state.section] : null, editing = editor.is(view);
     editor.heard();
     if (editing !== editor.is(view)) { return; }           // it turned the page, and drew that
 
-    var list = view === "list", aside = view === "settings" || view === "links";
+    var list = view === "list", aside = view === "settings" || view === "links", phone = view === "phone";
     document.documentElement.dataset.frame = ours && live && state.window_own_frame ? "own" : "theirs";
     var out = state.window_popped_out, word = out ? "Move back into X-Plane" : "Move to its own window";
     $("pop").hidden = !(ours && live && (out || state.window_own_frame));   // X-Plane's frame has a button for it
@@ -220,11 +278,14 @@
     $("prev").disabled = $("following").disabled = !some;
     $("reset").disabled = !some || !state.ticks.some(Boolean);
     $("settings").disabled = !live;
-    $("title").firstElementChild.textContent = view === "settings" ? "Settings" : view === "links" ? "Linked items" : view === "index" ? "All sections" : editing ? editor.title(view) : here ? here.name : "CheckDeck";
-    $("title").lastElementChild.style.display = some && !aside && !files ? "" : "none";
+    $("title").firstElementChild.textContent = view === "settings" ? "Settings" : phone ? "Phone or browser" : view === "links" ? "Linked items" : view === "index" ? "All sections" : editing ? editor.title(view) : here ? here.name : "CheckDeck";
+    $("title").lastElementChild.style.display = some && !aside && !phone && !files ? "" : "none";
     $("title").setAttribute("aria-expanded", view === "index" || view === "edit-lists");
     $("reset").hidden = $("settings").hidden = editing;
-    $("edit").hidden = editing || !secret;
+    $("edit").hidden = $("phone").hidden = editing || !secret;
+    $("phone").disabled = !live;
+    $("phone").classList.toggle("on", !!+given.get("phone"));
+    $("phone").setAttribute("aria-expanded", phone);
     $("edit").disabled = !live;
     $("choose").hidden = !some || !secret || view !== "index";
     $("tools").hidden = !editing;
@@ -248,19 +309,21 @@
     }
     Array.prototype.forEach.call(bar.children, function (b, k) { b.setAttribute("aria-pressed", k === state.choice); });
 
-    var key = [state.status, view, state.revision, state["settings/text_size"], view === "list" ? state.section : state.choice, view === "links" && !!state.links, state.note, editing && editor.key()].join();
+    var key = [state.status, view, state.revision, state["settings/text_size"], view === "list" ? state.section : state.choice, view === "links" && !!state.links, state.note, state.wrong, editing && editor.key()].join();
     if (built !== key) {
       built = key;
       if (!editing) { main.textContent = ""; main.scrollTop = 0; }
       main.classList.toggle("editing", editing);
       if (editing) { if (page !== view) { main.scrollTop = 0; } page = view; editor.build(main, view); even(); }
       else if (!live) {
-        if (state.status === "absent") { say(main, "The CheckDeck plugin is not running", "Turn it on in Plugins > Plugin Admin."); }
-        else { say(main, "Looking for X-Plane", "This page follows the checklist in X-Plane."); }
-      } else if (view === "settings") { buildSettings(main); }
+        if (state.status === "code") { buildPair(main); }
+        else if (state.status === "absent") { say(main, "The CheckDeck plugin is not running", "Turn it on in Plugins > Plugin Admin."); }
+        else { say(main, "Looking for X-Plane", remote ? "This page follows the checklist in X-Plane. The phone at the top of CheckDeck's window there has to be on." : "This page follows the checklist in X-Plane."); }
+      } else if (phone) { buildPhone(main); }
+      else if (view === "settings") { buildSettings(main); }
       else if (!some) {
         if (/, line \d/.test(state.note)) { say(main, "The checklist has a mistake in it", state.note); }
-        else { say(main, state.note || "No checklist", "Make one here, or put a checkdeck.txt in the aircraft's folder and choose Settings, Read the file again.", secret && editButton("Make a checklist", "edit-new")); }
+        else { say(main, state.note || "No checklist", remote ? "Make or pick one in CheckDeck's window in X-Plane." : "Make one here, or put a checkdeck.txt in the aircraft's folder and choose Settings, Read the file again.", secret && editButton("Make a checklist", "edit-new")); }
       } else if (view === "index") { buildIndex(main); }
       else if (view === "links") { if (state.links) { buildLinks(main); } }
       else { buildList(main, here); }
@@ -269,7 +332,7 @@
     if (editing) { editor.draw(); return; }
     if (view === "links") { drawLinks(); }
     main.querySelectorAll(".switch").forEach(function (b) { b.setAttribute("aria-checked", !!state["settings/" + b.dataset.setting]); });
-    main.querySelectorAll(".pick button").forEach(function (b) { b.setAttribute("aria-pressed", state["settings/" + b.dataset.setting] === +b.dataset.value); });
+    main.querySelectorAll(".pick [data-setting]").forEach(function (b) { b.setAttribute("aria-pressed", state["settings/" + b.dataset.setting] === +b.dataset.value); });
     main.querySelectorAll(".entry").forEach(function (b) {
       var s = sections[+b.dataset.section], n = ticked(s);
       b.lastElementChild.textContent = n + " of " + s.count;
@@ -332,6 +395,7 @@
   $("editMenu").onclick = $("choose").onclick = openEditor;
   $("edit").onclick = function () { if (state.profile) { menu($("editMenu").hidden ? "editMenu" : ""); } else { show("edit-files"); } };
   $("settings").onclick = function () { show(view === "settings" || view === "links" ? "list" : "settings"); };
+  $("phone").onclick = function () { show(view === "phone" ? "list" : "phone"); };
   $("prev").onclick = function () { show("list"); deck.fire("previous_section"); };
   $("following").onclick = function () { show("list"); deck.fire("next_section"); };
   $("reset").onclick = function () { menu($("menu").hidden ? "menu" : ""); };
@@ -344,9 +408,13 @@
   $("next").onclick = function () { deck.fire("next_and_look"); };
   $("choices").onclick = function (e) { if (e.target.dataset.choice) { deck.set("choice", +e.target.dataset.choice); } };
   $("view").onclick = function (e) {
-    var b = e.target.closest("[data-act],[data-section],[data-setting],[data-go]");
+    var b = e.target.closest("[data-act],[data-section],[data-setting],[data-go],[data-phone]");
     if (!b) { return; }
     var d = b.dataset;
+    if (d.phone) {                // the plugin does it, and opens this page anew with what came of it
+      deck.edit(0, d.phone === "code" ? "phone_code" : "phone " + d.phone);
+      return;
+    }
     if (d.section) { deck.set("section", +d.section); show("list"); return; }
     if (d.setting) { deck.set("settings/" + d.setting, d.value === undefined ? +!state["settings/" + d.setting] : +d.value); return; }
     if (d.go) {
@@ -379,5 +447,6 @@
   var editor = CheckDeckEditor({ make: make, svg: svg, paint: paint, show: show, draw: draw, ours: ours, away: away, view: function () { return view; },
     state: function () { return state; }, deck: function () { return deck; }, sections: function () { return sections; } });
 
+  if (given.get("open") === "phone") { view = "phone"; }
   deck = CheckDeck.connect({ key: secret, change: function (s) { state = s; draw(); } });
 }());

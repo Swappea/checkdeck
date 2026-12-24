@@ -3,7 +3,7 @@
   // This page keeps its pixels, and X-Plane stretches them to the window. "wide" and "high" are
   // what the window really shows, in X-Plane's units: laid out for that, ours comes out right.
   var page = document.querySelector("iframe"), given = location.search.slice(1).split(","), size = [+given[0], +given[1]];
-  page.src = "index.html?key=" + (given[2] || "") + "#outside";
+  page.src = "index.html?" + given.slice(2).join("&") + "#outside";
   function fit(wide, high) {
     size = [wide || innerWidth, high || innerHeight];
     page.style.width = size[0] + "px";

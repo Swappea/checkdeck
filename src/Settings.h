@@ -11,6 +11,7 @@ struct Settings {
     int aircraftFolderFirst = 1;   // 0: the plugin's own checklists win
     int ownFrame = 1;              // the page is the whole window; 0: in a frame of X-Plane's
     int outside = 0;               // the window is outside X-Plane, in one of its own
+    int phone = 0;                 // the checklist on a phone or in a browser: 0 off, 1 only on this PC, 2 in the home network
     int left = 0, top = 0, right = 0, bottom = 0;   // the window; all 0: the usual place
     int outLeft = 0, outTop = 0, outRight = 0, outBottom = 0;   // and outside, in pixels
 
@@ -23,4 +24,4 @@ struct Settings {
 
 struct Setting { const char *name; int Settings::*value; int low, high; };
 constexpr int kPilotSettings = 6;      // the first ones; the rest is the window's place
-extern const Setting kSettings[15];
+extern const Setting kSettings[16];
