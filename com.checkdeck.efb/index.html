@@ -12,20 +12,26 @@
   <div class="bar">
     <button id="title" aria-expanded="false"><span></span><svg viewBox="0 0 24 24"><path d="M6.5 9.5L12 15l5.5-5.5"/></svg></button>
     <button id="reset" class="icon" aria-label="Reset" title="Reset" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.6-5.7"/><path d="M4.2 4.2l.3 4.3 4.3-.4"/></svg></button>
-    <button id="edit" class="icon" aria-label="Edit checklists" title="Edit checklists"><svg viewBox="0 0 24 24"><path d="M5 19l.9-4L15.5 5.4a1.8 1.8 0 0 1 2.6 0l.5.5a1.8 1.8 0 0 1 0 2.6L9 18.1z"/><path d="M13.5 7.4l3.1 3.1"/></svg></button>
+    <button id="edit" class="icon" aria-label="Edit" title="Edit" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M5 19l.9-4L15.5 5.4a1.8 1.8 0 0 1 2.6 0l.5.5a1.8 1.8 0 0 1 0 2.6L9 18.1z"/><path d="M13.5 7.4l3.1 3.1"/></svg></button>
     <button id="settings" class="icon" aria-label="Settings" title="Settings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7.5h7.5M17 7.5h3M4 16.5h3M12.5 16.500h7.5"/><circle cx="14.2" cy="7.5" r="2.6"/><circle cx="9.8" cy="16.5" r="2.6"/></svg></button>
     <button id="pop" class="icon" hidden><svg viewBox="0 0 24 24"><path d="M13.5 5H19v5.500M19 5l-7.5 7.500M10 6H7.500A2.5 2.5 0 0 0 5 8.500v8A2.5 2.5 0 0 0 7.5 19h8a2.5 2.5 0 0 0 2.5-2.500V14"/></svg></button>
     <button id="close" class="icon own" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="M6.5 6.500l11 11M17.5 6.500l-11 11"/></svg></button>
   </div>
   <div class="where">
-    <button id="prev" class="icon" aria-label="Previous checklist" title="Previous checklist"><svg viewBox="0 0 24 24"><path d="M14.5 6L8.5 12l6 6"/></svg></button>
+    <button id="prev" class="icon" aria-label="Previous section" title="Previous section"><svg viewBox="0 0 24 24"><path d="M14.5 6L8.5 12l6 6"/></svg></button>
     <div id="track" aria-hidden="true"></div>
     <span id="count"></span>
-    <button id="following" class="icon" aria-label="Next checklist" title="Next checklist"><svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg></button>
+    <button id="following" class="icon" aria-label="Next section" title="Next section"><svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg></button>
   </div>
-  <div id="menu" role="menu" hidden>
-    <button id="resetOne" role="menuitem"><span>Reset this checklist</span><small></small></button>
-    <button id="resetAll" role="menuitem"><span>Reset all checklists</span><small></small></button>
+  <div id="menu" class="menu" role="menu" hidden>
+    <button id="resetOne" role="menuitem"><span>Reset this section</span><small></small></button>
+    <button id="resetAll" role="menuitem"><span>Reset the whole checklist</span><small></small></button>
+  </div>
+  <div id="editMenu" class="menu" role="menu" hidden>
+    <button data-open="edit" role="menuitem"><span>Edit this section</span></button>
+    <button data-open="section" role="menuitem"><span>Add a section</span></button>
+    <button data-open="edit-lists" role="menuitem"><span>All sections</span><small>Move or delete</small></button>
+    <button data-open="edit-files" role="menuitem"><span>Checklists</span><small>Pick or make one</small></button>
   </div>
 </header>
 <div id="choices" class="pick" hidden></div>
@@ -35,7 +41,7 @@
   <button id="look" aria-label="Look" title="Look"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg><span>Look</span></button>
   <button id="next">Done, look at next</button>
 </footer>
-<footer id="choose" hidden><button>Edit checklists</button></footer>
+<footer id="choose" hidden><button data-open="edit-files">Checklists</button><button data-open="edit-lists">Edit sections</button></footer>
 <div id="word" role="status" hidden></div>
 <footer id="tools" hidden></footer>
 </div>

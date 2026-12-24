@@ -52,10 +52,10 @@ header { position: relative; z-index: 2; flex: none; padding: var(--gap) var(--g
 #track i.now.done { background: var(--text); }
 #count { flex: none; padding-left: 6px; color: var(--soft); font-size: .9em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-#menu { position: absolute; top: calc(100% - 2.4em); right: var(--gap); width: 19em; max-width: calc(100% - 2 * var(--gap)); padding: 6px; border-radius: 18px; background: var(--lift); box-shadow: 0 14px 34px rgba(0, 0, 0, .55); }
-#menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 1em; min-height: 2.9em; padding: 0 1em; border-radius: 12px; text-align: left; }
-#menu button:hover:enabled { background: var(--edge); }
-#menu small { font-size: .88em; color: var(--soft); }
+.menu { position: absolute; top: calc(100% - 2.4em); right: var(--gap); width: 19em; max-width: calc(100% - 2 * var(--gap)); padding: 6px; border-radius: 18px; background: var(--lift); box-shadow: 0 14px 34px rgba(0, 0, 0, .55); }
+.menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 1em; min-height: 2.9em; padding: 0 1em; border-radius: 12px; text-align: left; }
+.menu button:hover:enabled { background: var(--edge); }
+.menu small { font-size: .88em; color: var(--soft); }
 
 /* One of a few: the approach, a setting */
 .pick { display: flex; padding: 4px; border-radius: 14px; background: var(--card); }
@@ -184,7 +184,7 @@ footer button:hover:enabled { background: var(--lift); }
 .field { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); align-items: center; gap: .25em .9em; padding: .4em 1.1em .4em 1.2em; }
 .field span { color: var(--soft); }
 .field small { grid-column: 2; color: var(--soft); font-size: .84em; }
-.field input { width: 100%; height: 2.6em; padding: 0 .85em; border: 0; border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; box-shadow: inset 0 0 0 1px var(--lift); -webkit-user-select: text; user-select: text; }
+.field input { width: 100%; height: 2.6em; padding: 0 .85em; border: 0; border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; box-shadow: inset 0 0 0 1px var(--lift); -webkit-user-select: text; user-select: text; caret-color: #fff; cursor: default; }
 .field input::placeholder { color: #68737a; }
 .field input:focus { outline: none; box-shadow: inset 0 0 0 2px var(--set); }
 .about .field { padding: .4em 0; }
@@ -209,7 +209,7 @@ footer button:hover:enabled { background: var(--lift); }
 .about button.found small { flex: none; color: var(--soft); }
 .last { margin-top: 14px; }
 
-#tools button:not(.icon) { flex: 1; min-width: 0; padding: 0 .8em; white-space: nowrap; }
+#tools button:not(.icon) { flex: 1 1 auto; min-width: 0; padding: 0 .4em; white-space: nowrap; }
 #tools .go { background: var(--press); font-weight: 700; }
 #tools .go:hover:enabled { background: var(--press-over); }
 #word { flex: none; display: flex; align-items: center; gap: 1em; margin: 0 var(--gap) 2px; padding: .7em .7em .7em 1.2em; border-radius: 16px; background: var(--lift); }
@@ -219,3 +219,7 @@ footer button:hover:enabled { background: var(--lift); }
 #word button { flex: none; min-height: 2.2em; padding: 0 1em; border-radius: 1.1em; background: var(--edge); }
 @media (max-width: 440px) { .field { grid-template-columns: minmax(0, 1fr); } .field small { grid-column: 1; } }
 #title:disabled { opacity: 1; }
+.file { grid-template-columns: 1.6em minmax(0, 1fr) auto; min-height: 4em; }
+.file div small { display: block; margin-top: .15em; font-size: .84em; white-space: normal; overflow-wrap: anywhere; }
+.file b { display: block; }
+.file .bad { color: var(--ring); }

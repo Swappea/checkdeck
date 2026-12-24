@@ -1,5 +1,6 @@
 // What the pilot can set, kept in a small text file. No X-Plane in here.
 #pragma once
+#include <map>
 #include <string>
 
 struct Settings {
@@ -12,6 +13,8 @@ struct Settings {
     int outside = 0;               // the window is outside X-Plane, in one of its own
     int left = 0, top = 0, right = 0, bottom = 0;   // the window; all 0: the usual place
     int outLeft = 0, outTop = 0, outRight = 0, outBottom = 0;   // and outside, in pixels
+
+    std::map<std::string, std::string> used;   // the checklist picked for an aircraft: my.acf, its file
 
     bool operator==(const Settings &o) const { return text() == o.text(); }
     std::string text() const;

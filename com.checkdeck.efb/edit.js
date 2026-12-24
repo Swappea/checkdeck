@@ -1,4 +1,4 @@
-// Making and changing checklists in the window. Every change is saved at once, by the plugin,
+// Making and changing checklists, their sections and items in the window. Every change is saved at once, by the plugin,
 // into the checklist's own file; Undo takes it back. "app" is what app.js lends us.
 var CheckDeckEditor = function (app) {
   "use strict";
@@ -9,6 +9,7 @@ var CheckDeckEditor = function (app) {
   var RINGS = [["0.015", "Small"], ["", "Medium"], ["0.05", "Large"]];
   var section = 0, item = -1;            // what is being edited
   var use = null, typing = false, shelf = null, where = null;   // see listForm, linkCard, eyeCard, buildNew
+  var from = "empty", called = "My checklist";                   // and these: buildNew
   var queue = [], busy = null, id = Math.floor(Date.now() / 1000) % 1000000000;
   var refused = 0, picked = "", picking = false, wordTimer = 0;       // picking: it was this page that asked
 
@@ -155,7 +156,7 @@ var CheckDeckEditor = function (app) {
       if (it.heading) { var h = make("h2", "heading", it.heading); h.dataset.part = ""; main.appendChild(h); }
       main.appendChild(rowFor(s.first + k, "item", it.text, it.panel, it.action));
     });
-    bar(main, "leave", [button("Add item", "add")]);
+    bar(main, "leave", [button("Add item", "add"), button("Add section", "add_list")]);
   }
 
   function buildLists(main) {
@@ -164,11 +165,11 @@ var CheckDeckEditor = function (app) {
       if (s.group !== group) { group = s.group; if (group) { main.appendChild(make("h2", "heading", group)); } }
       main.appendChild(rowFor(k, "open", s.name, (s.choice ? "Only for " + s.choice + ", " : "") + (s.count === 1 ? "1 item" : s.count + " items")));
     });
-    var c = card("About this file", state().file);
-    row(c, [button("Name and choices", "about")]);
+    var c = card(state().name || "This checklist", state().file);
+    row(c, [button("Name and choices", "about"), button("Other checklists", "files")]);
     c.classList.add("last");
     main.appendChild(c);
-    bar(main, "leave", [button("Add checklist", "add_list")]);
+    bar(main, "leave", [button("Add section", "add_list")]);
   }
 
   function buildItem(main) {
@@ -178,7 +179,7 @@ var CheckDeckEditor = function (app) {
     c.appendChild(field("text", "Item", it.text, "Battery"));
     c.appendChild(field("action", "Set to", it.action, "ON"));
     c.appendChild(field("panel", "Where", it.panel, "Overhead panel"));
-    c.appendChild(field("heading", "Heading above", it.heading, "None", "For a new part of the checklist that starts with this item."));
+    c.appendChild(field("heading", "Heading above", it.heading, "None", "For a new part of the section that starts with this item."));
     main.appendChild(c);
     main.appendChild(eyeCard(it));
     main.appendChild(linkCard(it));
@@ -269,14 +270,14 @@ var CheckDeckEditor = function (app) {
     if (now === "choice") { row(c, [button(choices.length ? "Change the choices" : "Add choices first", "about")]); }
     if (now === "group") { c.appendChild(field("group", "Heading", s.group || "Emergencies", "Emergencies")); }
     main.appendChild(c);
-    bar(main, "list_back", [round(BIN, "remove_list", "Delete this checklist")]);
+    bar(main, "list_back", [round(BIN, "remove_list", "Delete this section")]);
   }
 
   function buildAbout(main) {
     var p = state().profile, c = make("section", "card fields");
     c.appendChild(field("file_name", "Name", p.name, "My aircraft"));
     main.appendChild(c);
-    c = card("Choices", "For flights that differ, such as ILS or visual approaches. You pick one in the checklist, and checklists that are only for another one are left out.");
+    c = card("Choices", "For flights that differ, such as ILS or visual approaches. You pick one in the checklist, and sections that are only for another one are left out.");
     p.choices.concat([""]).forEach(function (x, k) { c.appendChild(field("choice" + k, x ? "Choice " + (k + 1) : "Add one", x, x ? "" : "ILS")); });
     main.appendChild(c);
     c = card("Where it is saved", state().file);
@@ -287,23 +288,54 @@ var CheckDeckEditor = function (app) {
 
   function buildNew(main) {
     if (where === null) { where = state()["settings/aircraft_folder_first"] ? "aircraft" : "checkdeck"; }
-    var c = card("Make a checklist for this aircraft", "You start with one checklist and one item, and change them here. No text editor needed.");
+    var some = state().profile, c = make("section", "card fields");
+    if (!some) { from = "empty"; }
+    c.appendChild(field("new_name", "Name", called, "My checklist"));
+    main.appendChild(c);
+    c = card("Start with", from === "copy" ? "Everything in “" + state().name + "”, for you to change. That one stays as it is." : "One section with one item. Add your own from there.");
+    if (some) { c.appendChild(pick("start", [["empty", "An empty one"], ["copy", "A copy of this one"]], from)); }
     main.appendChild(c);
     c = card("Where should it live?", where === "aircraft" ? "In the aircraft's folder: it goes along when you copy or share the aircraft." : "With CheckDeck: it stays when you update or reinstall the aircraft.");
     c.appendChild(pick("where", [["aircraft", "Aircraft's folder"], ["checkdeck", "CheckDeck's folder"]], where));
-    row(c, [button("Make it", "create", "go")]);
     main.appendChild(c);
-    document.getElementById("tools").textContent = "";
-    document.getElementById("tools").appendChild(button("Not now", "leave"));
+    var f = document.getElementById("tools");
+    f.textContent = "";
+    f.appendChild(button("Not now", some ? "files" : "leave"));
+    f.appendChild(button("Make it", "create", "go"));
   }
 
-  var PAGES = { edit: buildList, "edit-lists": buildLists, "edit-item": buildItem, "edit-list": buildListForm, "edit-about": buildAbout, "edit-new": buildNew };
-  var TITLES = { "edit-lists": "Edit checklists", "edit-item": "Item", "edit-list": "Checklist", "edit-about": "Name and choices", "edit-new": "New checklist" };
+  // The checklists there are for this aircraft: press one to use it.
+  function buildFiles(main) {
+    var all = edited().files || [];
+    main.appendChild(make("p", "hint", all.length ? "Press the one you want to use. CheckDeck remembers it for this aircraft." : "There is none for this aircraft yet."));
+    all.forEach(function (x, k) {
+      var b = make("button", "entry file" + (x.used ? " here" : "")), left = make("div");
+      b.dataset.edit = "use_file";
+      b.dataset.value = k;
+      b.setAttribute("aria-pressed", x.used);
+      b.innerHTML = svg('<circle cx="12" cy="12" r="9"/>' + (x.used ? '<circle cx="12" cy="12" r="4.2" fill="currentColor"/>' : ""));
+      left.appendChild(make("b", "", x.name || "Without a name"));
+      left.appendChild(make("small", "", x.file));
+      if (x.error) { left.appendChild(make("small", "bad", "Has a mistake: " + x.error)); }
+      b.appendChild(left);
+      b.appendChild(make("small", "", x.used ? "In use" : x.items === 1 ? "1 item" : x.items + " items"));
+      main.appendChild(b);
+    });
+    var f = document.getElementById("tools");
+    f.textContent = "";
+    f.appendChild(button("New checklist", "new"));
+    f.appendChild(button("Done", "leave", "go"));
+  }
+
+  var PAGES = { edit: buildList, "edit-lists": buildLists, "edit-item": buildItem, "edit-list": buildListForm, "edit-about": buildAbout, "edit-new": buildNew, "edit-files": buildFiles };
+  var TITLES = { "edit-lists": "Edit sections", "edit-item": "Item", "edit-list": "Section", "edit-about": "Name and choices", "edit-new": "New checklist", "edit-files": "Checklists" };
 
   // What is typed must survive a page that is built again under it.
   function build(main, view) {
     var f = document.activeElement, was = f && f.dataset && f.dataset.field ? { name: f.dataset.field, text: f.value, a: f.selectionStart, b: f.selectionEnd } : null, top = main.scrollTop;
     main.textContent = "";
+    if (view === "edit-files" && shownView !== view) { ask(function () { return "files"; }); }
+    shownView = view;
     if (view === "edit-item" && !thing()) { app.show("edit"); return; }
     PAGES[view](main);
     main.scrollTop = top;
@@ -313,9 +345,9 @@ var CheckDeckEditor = function (app) {
     if (wanted) { was = null; f = main.querySelector('[data-field="' + wanted + '"]'); wanted = ""; if (f) { f.focus(); f.select(); } }
     if (was && (f = main.querySelector('[data-field="' + was.name + '"]'))) { if (f.value !== was.text) { f.dataset.dirty = 1; f.value = was.text; } f.focus(); f.setSelectionRange(was.a, was.b); }
   }
-  var shown = "", wanted = "";            // the step the page stood at, and the field to type in on the next page
+  var shownView = "", shown = "", wanted = "";            // the step the page stood at, and the field to type in on the next page
 
-  function key() { var e = edited(); return [refused, section, item, use, typing, where, e.undo, e.pick.step, e.watch.step, e.watch.count, state()["settings/self_tick"]].join(); }
+  function key() { var e = edited(); return [refused, section, item, use, typing, where, from, app.view() === "edit-files" && JSON.stringify(e.files), e.undo, e.pick.step, e.watch.step, e.watch.count, state()["settings/self_tick"]].join(); }
   function draw() {
     var l = document.querySelector('[data-edit="try"]');
     if (l) { l.textContent = state().look_at === item ? "Look back" : "Look at it"; }
@@ -327,6 +359,7 @@ var CheckDeckEditor = function (app) {
 
   function save(f) {
     var name = f.dataset.field, text = clean(f.value);
+    if (name === "new_name") { called = text; return; }
     if (name === "text" || name === "action" || name === "panel") {
       ask(function () {
         var it = thing(), n;
@@ -375,7 +408,16 @@ var CheckDeckEditor = function (app) {
   // ---- what is pressed ----
 
   var DO = {
-    undo: function () { ask(function () { return "undo"; }, function (e) { if (item >= state().met.length) { item = -1; } document.getElementById("word").hidden = true; }); },
+    undo: function () {
+      var many = [lists().length, state().met.length];
+      ask(function () { return "undo"; }, function () {
+        document.getElementById("word").hidden = true;
+        section = Math.min(section, state().profile.sections.length - 1);
+        // What this page was about is gone, or back: its numbers now mean something else.
+        if (app.view() === "edit-list" && many[0] !== state().profile.sections.length) { app.show("edit-lists"); }
+        if (app.view() === "edit-item" && many[1] !== state().met.length) { item = -1; app.show("edit"); }
+      });
+    },
     leave: function () { DO.quiet(); if (here() && here().count && state().section !== section) { app.deck().set("section", section); } app.show("list"); },
     list_back: function () { DO.quiet(); use = null; app.show("edit"); },
     lists: function () { app.show("edit-lists"); },
@@ -399,12 +441,33 @@ var CheckDeckEditor = function (app) {
       DO.quiet();
       ask(function () { return "remove " + item; }, function () { item = -1; app.show("edit"); word("“" + name + "” is deleted.", false, true); });
     },
-    add_list: function () { ask(function () { return "add_list -1\nNew checklist"; }, function () { wanted = "list_name"; use = null; app.show("edit-list"); }); },
+    // After the one that is open, and under the same heading; from the list, after the flight's last one.
+    add_list: function () { ask(function () {
+      var s = here(), after = lists().filter(function (x) { return !x.group; }).pop();
+      if (app.view() === "edit-lists") { s = after; }
+      return "add_list " + (s ? s.index : -1) + "\nNew section" + (s && s.group ? "\ngroup: " + s.group : "");
+    }, function () { wanted = "list_name"; use = null; app.show("edit-list"); }); },
     remove_list: function () {
       var name = here().name;
       ask(function () { return "remove_list " + section; }, function () { app.show("edit-lists"); word("“" + name + "” is deleted.", false, true); });
     },
-    create: function () { ask(function () { return "create " + where; }, function () { section = 0; item = 0; wanted = "text"; app.show("edit-item"); }); },
+    files: function () { app.show("edit-files"); },
+    "new": function () { from = state().profile ? from : "empty"; wanted = "new_name"; app.show("edit-new"); },
+    start: function (v) { from = v; app.draw(); },
+    use_file: function (k) {
+      var f = edited().files[k];
+      if (f.used) { return; }
+      DO.quiet();
+      ask(function () { return "use " + f.file; }, function () { section = 0; item = -1; word("“" + f.name + "” is in use now."); });
+    },
+    create: function () {
+      ask(function () { return "create " + where + " " + from + "\n" + called; }, function () {
+        section = 0; item = -1;
+        app.show(from === "copy" ? "edit-lists" : "edit");
+        word("“" + state().name + "” is made, and in use.");
+        from = "empty"; called = "My checklist";
+      });
+    },
     where: function (v) { where = v; app.draw(); },
     use: function (v, b) {
       if (b.classList.contains("found")) {
@@ -520,6 +583,7 @@ var CheckDeckEditor = function (app) {
   return {
     is: function (view) { return !!PAGES[view]; },
     title: function (view) { return TITLES[view] || (here() ? here().name : ""); },
+    addSection: function () { DO.add_list(); },
     begin: function () { section = Math.max(0, state().section); item = -1; },
     leave: function () { DO.leave(); },
     build: build, draw: draw, key: key, heard: heard

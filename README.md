@@ -20,8 +20,8 @@ Needs X-Plane 12.4.4 or newer.
 Open the window with **Plugins > CheckDeck > Show or hide the checklist**.
 
 - **Done, look at next** ticks the item and looks at the next one. The arrow beside it unticks the last one. **Look** shows the current one.
-- Press the checklist's name for the list of all of them. The arrows go one back or on.
-- The round arrow at the top resets this checklist or all of them. A new flight resets them too.
+- A checklist is made of sections, such as Before start and Taxi. Press the section's name for the list of all of them. The arrows go one back or on.
+- The round arrow at the top resets this section or the whole checklist. A new flight resets it too.
 - Drag the window by its top, resize it at its edges. The arrow in the box moves it to a window of its own, on your other monitor if X-Plane leaves one free, and back. It opens again where you left it.
 - **Settings**: ticking by itself, when the view comes back, text size, opening with the aircraft, which folder to look in first, and whether the window has X-Plane's frame.
 - **Settings > Show linked items** lists what each item waits for and what the aircraft says now. Use it when you write a checklist: a dataref that does not exist says "Not found".
@@ -30,9 +30,10 @@ The circles mean what the ring in the cockpit means: orange for the item it is t
 
 ## Making a checklist
 
-No text editor needed. Without a checklist for the aircraft, press **Make a checklist** in the window. With one, press the pencil at the top.
+No text editor needed. Without a checklist for the aircraft, press **Make a checklist** in the window. With one, press the pencil at the top: it edits this section, adds a section, or opens **Checklists**.
 
-- **Items and checklists:** add, change, delete, and drag them by the grip on the left. A checklist is for every flight, only for a choice such as ILS, or kept apart until needed.
+- **Checklists** lists all there are for the aircraft. Press one to use it; CheckDeck remembers that. **New checklist** makes your own, empty or as a copy of the one in use, which stays as it is.
+- **Items and sections:** add, change, delete, and drag them by the grip on the left. A section is for every flight, only for a choice such as ILS, or kept apart until needed.
 - **The eye:** press **Show where it is** and click the control in the cockpit. The view steps aside, and you click the same control again. From the two sides CheckDeck works out where it is. These clicks do not move the switch.
 - **The link to the aircraft:** press **It is the other way** with the switch not set, move the switch, press **It is set**. CheckDeck lists what changed with it, the most likely first, and you pick one.
 
@@ -40,14 +41,15 @@ Every change is saved at once into the checklist file, and **Undo** takes it bac
 
 ## Checklist files
 
-CheckDeck takes the first of these that exists:
+CheckDeck takes the one picked under **Checklists**, or else the first of these that exists:
 
 1. `<aircraft folder>/<name>_checkdeck.txt`, where `<name>.acf` is the aircraft. For folders with more than one aircraft in them.
 2. `<aircraft folder>/checkdeck.txt`
-3. `Resources/plugins/CheckDeck/checklists/<name>.txt`
-4. Any other `.txt` in that `checklists` folder with the aircraft on its `aircraft:` line.
+3. Any other `.txt` in there with `checkdeck` in its name and the aircraft on its `aircraft:` line.
+4. `Resources/plugins/CheckDeck/checklists/<name>.txt`
+5. Any other `.txt` in that `checklists` folder with the aircraft on its `aircraft:` line.
 
-In Settings you can put the plugin's folder first. After changing a file, press **Settings > Read the file again**. If there is a mistake in it, the window tells you the line.
+In Settings you can put the plugin's folder first; that also forgets what you picked for this aircraft. After changing a file, press **Settings > Read the file again**. If there is a mistake in it, the window tells you the line.
 
 [checklists/Cessna_172SP.txt](checklists/Cessna_172SP.txt) is an example to copy.
 
@@ -127,10 +129,10 @@ All start with `checkdeck/`.
 | `next_item`, `previous_item` | Move without ticking |
 | `look` | Look at this item, press again to look back |
 | `look_back` | Look back |
-| `next_section`, `previous_section` | Change checklist |
+| `next_section`, `previous_section` | Change section |
 | `next_choice` | Pick the next choice, such as the approach |
-| `reset_section` | Reset this checklist |
-| `reset_all` | Reset all checklists, without asking |
+| `reset_section` | Reset this section |
+| `reset_all` | Reset the whole checklist, without asking |
 | `reload` | Read the checklist file again |
 | `window`, `window_show`, `window_hide` | The window |
 | `window_pop_out` | Move the checklist out of X-Plane, or back in |
@@ -147,10 +149,10 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `current_tick` | int | 0 open, 1 ticked by hand, 2 ticked by itself |
 | `current_met` | int | 1 set in the aircraft, 0 not set, -1 not known |
 | `current_has_view` | int | 1 when it has an eye |
-| `section` | int, write | The current checklist's number |
+| `section` | int, write | The current section's number |
 | `section_name` | text | Its name |
 | `section_items`, `section_done` | int | How many items it has, and how many are ticked |
-| `sections` | int | How many checklists there are |
+| `sections` | int | How many sections there are |
 | `items`, `items_done` | int | The same for the whole flight, without the groups and the choices not picked |
 | `ticks`, `met` | int array | `current_tick` and `current_met` of every item |
 | `choice` | int, write | The choice picked |
@@ -159,11 +161,11 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `window_open` | int, write | 1 while the window shows |
 | `window_popped_out`, `window_own_frame` | int | 1 while it is in its own window; 1 while the page draws the frame |
 | `toggle` | int, write | Write an item's number to tick or untick it |
-| `reset_section` | int, write | Write a checklist's number to reset it |
+| `reset_section` | int, write | Write a section's number to reset it |
 | `name`, `file`, `note` | text | The checklist's name and file, or what is wrong |
 | `revision` | int | Goes up each time a file is read or changed |
 | `edit` | text, write | A change to the checklist, as the window sends them; `src/Edit.h` lists them |
-| `edit_state` | text | What became of the last change, as JSON |
+| `edit_state` | text | What became of the last change, and the checklists there are for the aircraft, as JSON |
 | `keyboard` | int, write | 1 while the keys you press go to the window |
 | `json`, `links` | text | The checklist, and the linked items with their values now, as JSON for pages |
 | `settings/self_tick` | int, write | 0 or 1 |

@@ -31,6 +31,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -119,9 +120,12 @@ struct View {
     Pose read() const {
         return {XPLMGetDataf(x), XPLMGetDataf(y), XPLMGetDataf(z), XPLMGetDataf(psi), XPLMGetDataf(the), XPLMGetDataf(fov)};
     }
+    // The angles only from inside: setting them in an outside view throws the pilot back into the
+    // seat, through the head of the figure that sits there. X-Plane comes back looking ahead anyway.
     void write(const Pose &p) const {
-        XPLMSetDataf(x, float(p.x)); XPLMSetDataf(y, float(p.y)); XPLMSetDataf(z, float(p.z));
-        XPLMSetDataf(psi, float(p.psi) >= 360 ? 0 : float(p.psi)); XPLMSetDataf(the, float(p.the)); XPLMSetDataf(fov, float(p.fov));
+        XPLMSetDataf(x, float(p.x)); XPLMSetDataf(y, float(p.y)); XPLMSetDataf(z, float(p.z)); XPLMSetDataf(fov, float(p.fov));
+        if (!cockpit()) return;
+        XPLMSetDataf(psi, float(p.psi) >= 360 ? 0 : float(p.psi)); XPLMSetDataf(the, float(p.the));
     }
 } view;
 
@@ -197,6 +201,7 @@ void goLook(int item) {
             return;
         }
         look.home = pick.back.known ? pick.back.pose : view.read();
+        inside = {look.home, true};        // also when the pilot leaves for outside before we are back
     }
     pick.back.known = false;
     travel(poseFor(item), Look::Going);
@@ -735,38 +740,58 @@ void watchPage() {
 
 // ---- finding the checklist for this aircraft ----
 
-// In the order they count. The aircraft's folder: my_checkdeck.txt for my.acf (a folder can
-// hold several aircraft), then checkdeck.txt. The plugin's: checklists/my.txt, then any file
-// in there that names my.acf.
+std::string shortPath(const fs::path &p) {
+    const std::string full = p.generic_u8string(), root = fs::u8path(systemPath()).generic_u8string();
+    return full.compare(0, root.size(), root) == 0 ? full.substr(root.size()) : full;
+}
+
+// In the order they count. First the one the pilot picked. The aircraft's folder:
+// my_checkdeck.txt for my.acf (a folder can hold several aircraft), checkdeck.txt, then any
+// other with "checkdeck" in its name that names my.acf. The plugin's: checklists/my.txt, then
+// any file in there that names my.acf.
 struct Place { fs::path file; bool mustName; };
+
+void addOthers(std::vector<Place> &to, const fs::path &folder, const char *with) {
+    std::error_code ec;
+    std::vector<fs::path> rest;
+    for (fs::directory_iterator i(folder, ec), end; !ec && i != end; i.increment(ec))
+        if (i->path().extension() == ".txt" && i->path().filename().u8string().find(with) != std::string::npos &&
+            std::none_of(to.begin(), to.end(), [&](const Place &p) { return p.file == i->path(); })) rest.push_back(i->path());
+    std::sort(rest.begin(), rest.end());
+    for (const auto &f : rest) to.push_back({f, true});
+}
 
 std::vector<Place> places(const fs::path &aircraft, const std::string &acf) {
     const std::string stem = fs::u8path(acf).stem().u8string();
     const fs::path own = pluginFolder() / "checklists";
     std::vector<Place> a = {{aircraft / fs::u8path(stem + "_checkdeck.txt"), false}, {aircraft / "checkdeck.txt", false}};
     std::vector<Place> p = {{own / fs::u8path(stem + ".txt"), false}};
-    std::error_code ec;
-    std::vector<fs::path> rest;
-    for (fs::directory_iterator i(own, ec), end; !ec && i != end; i.increment(ec))
-        if (i->path().extension() == ".txt" && i->path() != p[0].file) rest.push_back(i->path());
-    std::sort(rest.begin(), rest.end());
-    for (const auto &f : rest) p.push_back({f, true});
+    addOthers(a, aircraft, "checkdeck");
+    addOthers(p, own, "");
     auto &first = settings.aircraftFolderFirst ? a : p, &second = settings.aircraftFolderFirst ? p : a;
     first.insert(first.end(), second.begin(), second.end());
+    const auto used = settings.used.find(acf);
+    if (used != settings.used.end())
+        for (auto &i : first) if (shortPath(i.file) == used->second) {
+            i.mustName = false;            // the pilot said it is for this one, so a mistake in it gets told
+            std::rotate(first.begin(), first.begin() + (&i - first.data()), first.begin() + (&i - first.data()) + 1);
+            break;
+        }
     return first;
 }
 
-std::string shortPath(const fs::path &p) {
-    const std::string full = p.generic_u8string(), root = fs::u8path(systemPath()).generic_u8string();
-    return full.compare(0, root.size(), root) == 0 ? full.substr(root.size()) : full;
+struct Aircraft { std::string acf; fs::path folder; };
+Aircraft userAircraft() {
+    char acf[512] = "", path[1024] = "";
+    XPLMGetNthAircraftModel(XPLM_USER_AIRCRAFT, acf, path);
+    return {acf, fs::u8path(path).parent_path()};
 }
 
 struct Undo { std::string text; std::vector<int> was; };   // was: how the items moved in the change to take back
 std::vector<Undo> undo;
 
 void loadForAircraft() {
-    char acf[512] = "", path[1024] = "";
-    XPLMGetNthAircraftModel(XPLM_USER_AIRCRAFT, acf, path);
+    const auto [acf, folder] = userAircraft();
     letGo();
     setLooking(false);
     refs.clear();
@@ -776,9 +801,9 @@ void loadForAircraft() {
     filePath.clear();
     fileText.clear();
     undo.clear();
-    note = *acf ? std::string("No checklist for ") + acf : "No aircraft yet";
+    note = acf.empty() ? "No aircraft yet" : "No checklist for " + acf;
     std::error_code ec;
-    if (*acf) for (const auto &place : places(fs::u8path(path).parent_path(), acf)) {
+    if (!acf.empty()) for (const auto &place : places(folder, acf)) {
         if (!fs::is_regular_file(place.file, ec)) continue;
         Profile p;
         std::string error;
@@ -825,7 +850,8 @@ bool writeFile(const fs::path &to, const std::string &text, std::string &error) 
 }
 
 struct { int id = 0, section = -1, item = -1; std::string error; } answer;
-fs::path backedUp;         // as it was before the first change of the day, in <file>.bak
+std::set<fs::path> backedUp;     // as they were before the first change since X-Plane started, in <file>.bak
+std::string files = "[]";        // the checklists there are for this aircraft, for the page that lists them
 
 bool putInPlace(Edited &e) {
     if (slurp(filePath) != fileText) {
@@ -833,12 +859,12 @@ bool putInPlace(Edited &e) {
         answer.error = "The file was changed outside this window, and has been read again. Please do that once more.";
         return false;
     }
-    if (backedUp != filePath) {
+    if (!backedUp.count(filePath)) {
         std::error_code ec;
         fs::path bak = filePath;
         bak += ".bak";
         fs::copy_file(filePath, bak, fs::copy_options::overwrite_existing, ec);
-        backedUp = filePath;
+        backedUp.insert(filePath);
     }
     if (!writeFile(filePath, e.text, answer.error)) return false;
     if (look.on()) goHome();
@@ -873,26 +899,70 @@ void takeBack() {
     undo.pop_back();
 }
 
-// "aircraft": in its folder. "checkdeck": with the plugin's, where an update of the aircraft leaves it alone.
-void createFile(const std::string &where) {
-    char acf[512] = "", path[1024] = "", title[260] = "";
-    XPLMGetNthAircraftModel(XPLM_USER_AIRCRAFT, acf, path);
-    if (!*acf) { answer.error = "Load an aircraft first."; return; }
-    if (list.loaded()) { answer.error = "This aircraft has a checklist already."; return; }
-    const fs::path folder = fs::u8path(path).parent_path(), stem = fs::u8path(acf).stem();
+void listFiles() {
+    const auto [acf, folder] = userAircraft();
+    std::error_code ec;
+    files = "[";
+    if (!acf.empty()) for (const auto &place : places(folder, acf)) {
+        if (!fs::is_regular_file(place.file, ec)) continue;
+        Profile p;
+        std::string error;
+        const bool good = parseProfile(slurp(place.file), p, error);
+        if (good ? !isFor(p, acf) || (place.mustName && p.aircraft.empty()) : place.mustName) continue;
+        files += std::string(files.size() > 1 ? "," : "") + "{\"name\":" + ::quoted(p.name) + ",\"file\":" + ::quoted(shortPath(place.file)) + ",\"items\":" + std::to_string(p.items.size()) +
+            ",\"error\":" + ::quoted(error) + ",\"used\":" + (place.file == filePath ? "true" : "false") + "}";
+    }
+    files += "]";
+}
+
+void useFile(const std::string &which) {
+    const auto [acf, folder] = userAircraft();
+    for (const auto &place : places(folder, acf)) {
+        if (shortPath(place.file) != which) continue;
+        settings.used[acf] = which;
+        saveSettings();
+        goHome();
+        loadForAircraft();
+        listFiles();
+        return;
+    }
+    answer.error = "That checklist is not there any more.";
+    listFiles();
+}
+
+// A checklist of the pilot's own, beside any there are. "aircraft": in its folder. "checkdeck":
+// with the plugin's, where an update of the aircraft leaves it alone.
+void createFile(const std::string &where, bool copy, std::string name) {
+    const auto [acf, folder] = userAircraft();
+    if (acf.empty()) { answer.error = "Load an aircraft first."; return; }
+    if (copy && !list.loaded()) { answer.error = "There is no checklist to copy."; return; }
+    const std::string stem = fs::u8path(acf).stem().u8string();
+    const bool with = where == "aircraft";
     std::error_code ec;
     int aircraft = 0;
     for (fs::directory_iterator i(folder, ec), end; !ec && i != end; i.increment(ec)) aircraft += i->path().extension() == ".acf";
-    fs::path to = pluginFolder() / "checklists" / fs::u8path(stem.u8string() + ".txt");
-    if (where == "aircraft") to = folder / (aircraft > 1 ? fs::u8path(stem.u8string() + "_checkdeck.txt") : fs::path("checkdeck.txt"));
-    if (fs::exists(to, ec)) { answer.error = shortPath(to) + " is there already, with a mistake in it. CheckDeck will not write over it."; return; }
+    fs::path to = with ? folder / (aircraft > 1 ? fs::u8path(stem + "_checkdeck.txt") : fs::path("checkdeck.txt")) : pluginFolder() / "checklists" / fs::u8path(stem + ".txt");
+    for (int n = 2; fs::exists(to, ec); ++n) to.replace_filename(fs::u8path(stem + (with ? "_checkdeck_" : "_") + std::to_string(n) + ".txt"));
     fs::create_directories(to.parent_path(), ec);
-    if (XPLMDataRef r = XPLMFindDataRef("sim/aircraft/view/acf_ui_name")) XPLMGetDatab(r, title, 0, sizeof title - 1);
-    std::string name = title;
+    if (name.empty()) {
+        char title[260] = "";
+        if (XPLMDataRef r = XPLMFindDataRef("sim/aircraft/view/acf_ui_name")) XPLMGetDatab(r, title, 0, sizeof title - 1);
+        name = *title ? title : stem;
+    }
     for (char &c : name) if ((unsigned char)c < 0x20) c = ' ';
-    if (!writeFile(to, newFile(name.empty() ? stem.u8string() : name, acf), answer.error)) return;
-    loadForAircraft();
-    answer.section = answer.item = 0;
+    std::string text = newFile(name, acf);
+    if (copy) {
+        std::string names;
+        for (const auto &a : list.profile().aircraft) names += a + ", ";
+        if (list.profile().aircraft.empty() || !isFor(list.profile(), acf)) names += acf + ", ";
+        Edited e;
+        if (!edit(fileText, "about\nname: " + name + "\naircraft: " + names.substr(0, names.size() - 2), e, answer.error)) return;
+        text = e.text;
+    }
+    if (!writeFile(to, text, answer.error)) return;
+    backedUp.insert(to);
+    useFile(shortPath(to));
+    answer.section = 0;
 }
 
 // ---- finding the dataref behind a switch ----
@@ -1041,7 +1111,12 @@ void onEdit(const std::string &asked) {
     else if (word == "watch_set") readWatch(true);
     else if (word == "watch_back") readWatch(false);
     else if (word == "watch_end") watch = Watch();
-    else if (word == "create") createFile(rest);
+    else if (word == "files") listFiles();
+    else if (word == "use") useFile(rest);
+    else if (word == "create") {               // where, "empty" or "copy"; its name in the next line
+        const auto line = what.find('\n');
+        createFile(rest.substr(0, rest.find(' ')), rest.find(" copy") != std::string::npos, line == std::string::npos ? "" : what.substr(line + 1));
+    }
     else if (of != revision) answer.error = "The checklist changed in the meantime. Please do that once more.";
     else if (word == "undo") takeBack();
     else change(what);
@@ -1057,7 +1132,7 @@ const std::string &editState() {
     return text = "{\"id\":" + std::to_string(answer.id) + ",\"revision\":" + std::to_string(revision) + ",\"error\":" + ::quoted(answer.error) + ",\"section\":" + std::to_string(answer.section) +
         ",\"item\":" + std::to_string(answer.item) + ",\"undo\":" + std::to_string(undo.size()) +
         ",\"pick\":{\"step\":\"" + picks[pick.state] + "\"" + (pick.found.empty() ? "" : "," + pick.found) + "},\"watch\":{\"step\":\"" + watches[watch.state] +
-        "\",\"again\":" + (watch.knowOn ? "true" : "false") + (watch.found.empty() ? "" : "," + watch.found) + "}}";
+        "\",\"again\":" + (watch.knowOn ? "true" : "false") + (watch.found.empty() ? "" : "," + watch.found) + "},\"files\":" + files + "}";
 }
 
 // ---- typing ----
@@ -1079,6 +1154,7 @@ void setSetting(const Setting &s, int v) {
     v = inRange(v, s.low, s.high);
     if (settings.*s.value == v) return;
     settings.*s.value = v;
+    if (s.value == &Settings::aircraftFolderFirst) settings.used.erase(userAircraft().acf);      // or it would seem to do nothing
     saveSettings();
     if (s.value == &Settings::aircraftFolderFirst) { goHome(); loadForAircraft(); }
 }
@@ -1095,14 +1171,14 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
     {"checkdeck/previous_item", "Go to the previous item, ticking nothing", [] { list.step(-1); follow(false); }, nullptr},
     {"checkdeck/look", "Look at this item, press again to look back", lookToggle, nullptr},
     {"checkdeck/look_back", "Look back to where you were", goHome, nullptr},
-    {"checkdeck/next_section", "Go to the next checklist", [] { list.moveSection(1); follow(false); }, nullptr},
-    {"checkdeck/previous_section", "Go to the previous checklist", [] { list.moveSection(-1); follow(false); }, nullptr},
+    {"checkdeck/next_section", "Go to the next section", [] { list.moveSection(1); follow(false); }, nullptr},
+    {"checkdeck/previous_section", "Go to the previous section", [] { list.moveSection(-1); follow(false); }, nullptr},
     {"checkdeck/next_choice", "Pick the next choice, such as the approach", [] {
         const int n = int(list.profile().choices.size());
         if (n) list.setChoice((list.choice() + 1) % n);
     }, nullptr},
-    {"checkdeck/reset_section", "Reset this checklist", [] { list.resetSection(section()); follow(false); }, nullptr},
-    {"checkdeck/reset_all", "Reset all checklists", [] { goHome(); list.restart(); }, nullptr},
+    {"checkdeck/reset_section", "Reset this section", [] { list.resetSection(section()); follow(false); }, nullptr},
+    {"checkdeck/reset_all", "Reset the whole checklist", [] { goHome(); list.restart(); }, nullptr},
     {"checkdeck/reload", "Read the checklist file again", [] { goHome(); loadForAircraft(); }, nullptr},
     {"checkdeck/window", "Show or hide the checklist window", [] { showPage(!pageShown()); }, nullptr},
     {"checkdeck/window_show", "Show the checklist window", [] { showPage(true); }, nullptr},
@@ -1330,8 +1406,8 @@ PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
     menu = XPLMCreateMenu("CheckDeck", XPLMFindPluginsMenu(), menuItem, nullptr, nullptr);
     const std::pair<const char *, const char *> entries[] = {
         {"Show or hide the checklist", "checkdeck/window"}, {"Look at this item", "checkdeck/look"},
-        {"Done, look at next", "checkdeck/next_and_look"}, {"Reset this checklist", "checkdeck/reset_section"},
-        {"Reset all checklists", "checkdeck/reset_all"}, {"Read the checklist file again", "checkdeck/reload"}};
+        {"Done, look at next", "checkdeck/next_and_look"}, {"Reset this section", "checkdeck/reset_section"},
+        {"Reset the whole checklist", "checkdeck/reset_all"}, {"Read the checklist file again", "checkdeck/reload"}};
     for (const auto &e : entries) XPLMAppendMenuItemWithCommand(menu, e.first, XPLMFindCommand(e.second));
     return 1;
 }

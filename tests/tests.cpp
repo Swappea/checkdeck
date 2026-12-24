@@ -97,6 +97,7 @@ static void editing() {
     CHECK(after("about\nname: M\nchoices: RNAV | VOR") == "[A]a.b.-H-c.[I?RNAV]i.[F/G]f." && e.profile.name == "M");
     CHECK(after("about\nchoices: ILS | VOR | X") != "refused" && e.profile.choices.size() == 3 && after("about\nchoices: ILS | ILS") == "refused");
     CHECK(after("dance") == "refused" && edit("nonsense", "move 0 1", e, err) == false);
+    CHECK(after("about\naircraft: a.acf, b.acf") != "refused" && isFor(e.profile, "B.acf") && !isFor(e.profile, "c.acf") && e.profile.name == "N");
     const std::string win = "checkdeck 1\r\n[A]\r\na\r\nb\r\n";
     CHECK(edit(win, "move 0 1", e, err) && e.text == "checkdeck 1\r\n[A]\r\nb\r\na\r\n");
     CHECK(edit("checkdeck 1\n[A]\na", "about\nname: Z\nchoices: q", e, err) && e.text == "checkdeck 1\nname: Z\nchoices: q\n[A]\na\n");
@@ -270,6 +271,10 @@ int main(int argc, char **argv) {
     o.lookBack = 0; o.left = -1920; o.textSize = 2; o.selfTick = 1;
     o2.read(o.text() + "\nnonsense\ntext_size 9\nself_tick\n");
     CHECK(Settings().selfTick == 0);                     // ticking by itself is asked for, not given
+    Settings mine, again;
+    mine.used["my jet.acf"] = "Aircraft/My Jet/my jet_checkdeck_2.txt";
+    again.read(mine.text() + "use\t\tx\nuse\ty\n");
+    CHECK(again.used == mine.used && again.used.size() == 1);
     CHECK(o2 == o && o2.textSize == 2 && o2.selfTick == 1 && !(o == Settings()));
 
     // The eye: every control of an item must land on the screen, the middle in its middle.

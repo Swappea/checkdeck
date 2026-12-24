@@ -20,7 +20,8 @@ struct Edited {
 //   add_list S      the same, after checklist S, or -1: at the end
 //   remove_list S
 //   move_list S by
-//   about           "name: ..." and "choices: a | b"; a choice in the same place is renamed
+//   about           "name: ...", "aircraft: a.acf, b.acf" and "choices: a | b"; a choice in the
+//                   same place is renamed
 // False, with what is wrong in "error", when that would not leave a checklist that works.
 bool edit(const std::string &file, const std::string &change, Edited &out, std::string &error);
 

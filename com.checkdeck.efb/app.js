@@ -118,8 +118,8 @@
     var about = make("div", "card about"), buttons = make("div"), card = make("div", "card");
     about.appendChild(make("p", "", state.profile ? state.name || "Checklist" : "No checklist"));
     about.appendChild(make("p", "", state.file || state.note));
-    [["edit", "Edit checklists"], ["links", "Show linked items"], ["reload", "Read the file again"]].forEach(function (x) {
-      if (x[0] !== "reload" && !state.profile) { return; }
+    [["edit-files", "Checklists"], ["links", "Show linked items"], ["reload", "Read the file again"]].forEach(function (x) {
+      if (x[0] === "links" && !state.profile) { return; }
       var b = make("button", "", x[1]);
       b.dataset.go = x[0];
       buttons.appendChild(b);
@@ -194,7 +194,7 @@
 
   function draw() {
     var live = state.status === "live", some = live && state.profile, main = $("view");
-    if (!live || (!some && view !== "settings" && view !== "edit-new")) { view = "list"; }
+    if (!live || (!some && view !== "settings" && view !== "edit-new" && view !== "edit-files")) { view = "list"; }
     document.documentElement.dataset.size = live ? state["settings/text_size"] : 1;
     if (some && (!sections.of || sections.of !== state.revision)) { sections = flatten(state.profile); sections.of = state.revision; }
     var here = some ? sections[state.section] : null, editing = editor.is(view);
@@ -208,11 +208,13 @@
     $("pop").title = word;
     $("pop").setAttribute("aria-label", word);
     $("pop").classList.toggle("in", !!out);
-    $("title").disabled = $("prev").disabled = $("following").disabled = !some;
+    var files = view === "edit-new" || view === "edit-files";
+    $("title").disabled = !some || files;
+    $("prev").disabled = $("following").disabled = !some;
     $("reset").disabled = !some || !state.ticks.some(Boolean);
     $("settings").disabled = !live;
-    $("title").firstElementChild.textContent = view === "settings" ? "Settings" : view === "links" ? "Linked items" : view === "index" ? "All checklists" : editing ? editor.title(view) : here ? here.name : "CheckDeck";
-    $("title").lastElementChild.style.display = some && !aside && view !== "edit-new" ? "" : "none";
+    $("title").firstElementChild.textContent = view === "settings" ? "Settings" : view === "links" ? "Linked items" : view === "index" ? "All sections" : editing ? editor.title(view) : here ? here.name : "CheckDeck";
+    $("title").lastElementChild.style.display = some && !aside && !files ? "" : "none";
     $("title").setAttribute("aria-expanded", view === "index" || view === "edit-lists");
     $("reset").hidden = $("settings").hidden = $("edit").hidden = editing;
     $("edit").disabled = !live;
@@ -229,7 +231,7 @@
       $("resetAll").lastElementChild.textContent = ticks(state.ticks.filter(Boolean).length);
     }
 
-    if (editing) { $("menu").hidden = true; }
+    if (editing) { menu(""); }
     var bar = $("choices"), ahead = here && sections[here.index + 1];
     bar.hidden = !(here && view === "list" && (here.choice || (ahead && ahead.choice)));
     if (!bar.hidden && bar.childElementCount !== state.profile.choices.length) {
@@ -286,7 +288,7 @@
     if (first) { even(); } else if (moved) { slide(true); }
     if (moved) { moved.scrollIntoView({ block: "center", behavior: first ? "auto" : "smooth" }); }
     var full = ticked(here) === here.count, last = !sections.some(function (s) { return s.index > here.index && !s.group && inPlay(s); });
-    $("next").textContent = full ? "Next checklist" : "Done, look at next";
+    $("next").textContent = full ? "Next section" : "Done, look at next";
     $("next").disabled = full && (!!here.group || last);
     $("look").lastElementChild.textContent = state.look_at >= 0 ? "Look back" : "Look";
     $("look").setAttribute("aria-pressed", state.look_at >= 0);
@@ -303,28 +305,32 @@
     if (v === "links") { deck.watch("links", true); }
     draw();
   }
-  function menu(open) { $("menu").hidden = !open; $("reset").setAttribute("aria-expanded", open); }
+  function menu(which) {
+    [["menu", "reset"], ["editMenu", "edit"]].forEach(function (m) { $(m[0]).hidden = m[0] !== which; $(m[1]).setAttribute("aria-expanded", m[0] === which); });
+  }
 
   $("title").onclick = function () {
     if (view === "edit-lists") { editor.leave(); }
     else if (editor.is(view)) { show("edit-lists"); }
     else { show(view === "list" ? "index" : "list"); }
   };
-  // From a checklist to that one in the editor; from the list of all of them to all of them there.
-  function openEditor() {
-    if (!state.profile) { show("edit-new"); return; }
+  function openEditor(e) {
+    var b = e.target.closest("[data-open]");
+    if (!b) { return; }
+    menu("");
     editor.begin();
-    show(view === "index" ? "edit-lists" : "edit");
+    if (b.dataset.open === "section") { editor.addSection(); } else { show(b.dataset.open); }
   }
-  $("edit").onclick = $("choose").onclick = openEditor;
+  $("editMenu").onclick = $("choose").onclick = openEditor;
+  $("edit").onclick = function () { if (state.profile) { menu($("editMenu").hidden ? "editMenu" : ""); } else { show("edit-files"); } };
   $("settings").onclick = function () { show(view === "settings" || view === "links" ? "list" : "settings"); };
   $("prev").onclick = function () { show("list"); deck.fire("previous_section"); };
   $("following").onclick = function () { show("list"); deck.fire("next_section"); };
-  $("reset").onclick = function () { menu($("menu").hidden); };
-  $("resetOne").onclick = function () { menu(false); deck.fire("reset_section"); };
-  $("resetAll").onclick = function () { menu(false); show("list"); deck.fire("reset_all"); };
-  document.addEventListener("pointerdown", function (e) { if (!e.target.closest("#menu, #reset")) { menu(false); } });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { menu(false); } });
+  $("reset").onclick = function () { menu($("menu").hidden ? "menu" : ""); };
+  $("resetOne").onclick = function () { menu(""); deck.fire("reset_section"); };
+  $("resetAll").onclick = function () { menu(""); show("list"); deck.fire("reset_all"); };
+  document.addEventListener("pointerdown", function (e) { if (!e.target.closest(".menu, #reset, #edit")) { menu(""); } });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { menu(""); } });
   $("back").onclick = function () { deck.fire("back"); };
   $("look").onclick = function () { deck.fire("look"); };
   $("next").onclick = function () { deck.fire("next_and_look"); };
@@ -337,7 +343,6 @@
     if (d.setting) { deck.set("settings/" + d.setting, d.value === undefined ? +!state["settings/" + d.setting] : +d.value); return; }
     if (d.go) {
       if (d.go === "reload") { deck.fire("reload"); }
-      else if (d.go === "edit") { openEditor(); }
       else { show(d.go); }
       return;
     }
@@ -355,7 +360,7 @@
     var held = false;
     var drop = function () { if (held) { held = false; ours("drop"); } };
     $("top").addEventListener("pointerdown", function (e) {
-      if (e.button === 0 && !e.target.closest("button, #menu") && document.documentElement.dataset.frame === "own") { held = true; ours("drag"); }
+      if (e.button === 0 && !e.target.closest("button, .menu") && document.documentElement.dataset.frame === "own") { held = true; ours("drag"); }
     });
     window.addEventListener("pointerup", drop);
     window.addEventListener("pointermove", function (e) { if (!e.buttons) { drop(); } });

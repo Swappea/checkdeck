@@ -23,12 +23,19 @@ const Setting kSettings[15] = {
 std::string Settings::text() const {
     std::string out;
     for (const auto &s : kSettings) out += std::string(s.name) + " " + std::to_string(this->*s.value) + "\n";
+    for (const auto &u : used) out += "use\t" + u.first + "\t" + u.second + "\n";
     return out;
 }
 
 void Settings::read(const std::string &text) {
     std::istringstream in(text);
     for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto tab = line.find('\t', 4);
+        if (line.compare(0, 4, "use\t") == 0 && tab != std::string::npos && tab > 4 && tab + 1 < line.size()) {
+            used[line.substr(4, tab - 4)] = line.substr(tab + 1);
+            continue;
+        }
         std::istringstream words(line);
         std::string name;
         int v = 0;

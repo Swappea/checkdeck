@@ -156,6 +156,7 @@ bool setAbout(Doc &d, const std::vector<std::string> &text, std::string &error) 
     for (const auto &l : d.top) if (isKey(trim(l.text), "choices")) old = splitChoices(valueOf(l.text));
     for (const auto &t : text) {
         if (isKey(t, "name")) setTop(d.top, "name", valueOf(t));
+        if (isKey(t, "aircraft")) setTop(d.top, "aircraft", valueOf(t));
         if (!isKey(t, "choices")) continue;
         now = splitChoices(valueOf(t));
         std::string all;
@@ -170,7 +171,7 @@ bool setAbout(Doc &d, const std::vector<std::string> &text, std::string &error) 
             const size_t k = size_t(std::find(old.begin(), old.end(), v) - old.begin());
             if (now.size() == old.size() && k < now.size()) h.text = "only for: " + now[k];
             else if (std::find(now.begin(), now.end(), v) == now.end()) {
-                error = "Some checklists are only for \"" + v + "\". Change those first.";
+                error = "Some sections are only for \"" + v + "\". Change those first.";
                 return false;
             }
         }
@@ -201,7 +202,7 @@ bool edit(const std::string &file, const std::string &change, Edited &out, std::
     const bool onItem = verb == "item" || verb == "heading" || verb == "remove" || verb == "move";
     const bool onList = verb == "list" || verb == "remove_list" || verb == "move_list" || verb == "add";
     if (onItem && !find(d, a, s, p)) { error = "That item is not there any more."; return false; }
-    if (onList && (a < 0 || a >= int(d.lists.size()))) { error = "That checklist is not there any more."; return false; }
+    if (onList && (a < 0 || a >= int(d.lists.size()))) { error = "That section is not there any more."; return false; }
     if (verb == "item" || verb == "add" || verb == "list" || verb == "add_list") {
         error = goodName(text[0]);
         if (!error.empty()) return false;
