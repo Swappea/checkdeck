@@ -1,0 +1,1453 @@
+checkdeck 1
+# For the Phenom 300 by Aerobask. In our own words, and not from or checked by Aerobask or Embraer.
+# For the simulator only.
+name: Phenom 300
+aircraft: phenom300.acf
+seat: -0.34 0.795 -4.652
+# The Phenom hides its yokes at 0, whatever the name says
+while looking: sim/graphics/view/hide_yoke = 0
+choices: ILS | RNAV (GPS) | Localizer | VOR | Visual
+
+[Plan, load, fuel]
+Tablet | Bring out | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+  when: aerobask/tablet/deployed = 1
+People and bags | Set
+Fuel, both tanks | Load, then balance | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+Takeoff and landing weight | Within limits
+Route, SID, STAR, charts | Ready | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+Doors | Closed | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+  when: sim/flightmodel2/misc/door_open_ratio[0] = 0
+  when: sim/flightmodel2/misc/custom_slider_ratio[1] = 0
+  when: sim/flightmodel2/misc/custom_slider_ratio[2] = 0
+  when: sim/flightmodel2/misc/custom_slider_ratio[4] = 0
+Engine covers and chocks | Engine covers off | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+  when: aerobask/show_static_elements = 0
+
+[Safety check, power off]
+Oxygen handle | Pushed in | Left console, oxygen
+  at: -0.572 0.192 -4.883
+  face: 0 1 0.1
+  when: aerobask/oxygen/sw_cut_out = 0
+Oxygen supply | PAX AUTO | Left console, oxygen
+  at: -0.65 0.159 -4.88
+  face: 0 1 0.1
+  when: aerobask/oxygen/knob_oxy_mode = 1
+Batteries 1 and 2 | OFF | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.057
+  at: -0.577 0.152 -5.057
+  face: 0 1 0.1
+  when: aerobask/electrical/sw_batt1 = 0
+  when: aerobask/electrical/sw_batt2 = 0
+Generators 1 and 2 | AUTO | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.134
+  at: -0.577 0.151 -5.134
+  face: 0 1 0.1
+  when: aerobask/electrical/sw_gen1 = 1
+  when: aerobask/electrical/sw_gen2 = 1
+Bus tie | AUTO | Left console, ELECTRICAL
+  at: -0.614 0.153 -5.092
+  face: 0 1 0.1
+  when: aerobask/electrical/knob_bus_tie = 1
+Bleeds 1 and 2, cross-bleed | AUTO | Left console, PNEUMATIC
+  at: -0.639 0.156 -5.2
+  at: -0.575 0.15 -5.2
+  at: -0.608 0.151 -5.194
+  face: 0 1 0.1
+  when: aerobask/bleed/sw_bleed1 = 1
+  when: aerobask/bleed/sw_bleed2 = 1
+  when: aerobask/bleed/sw_xbleed = 1
+Test knob | OFF | Left console, TEST
+  at: -0.59 0.15 -5.254
+  at: -0.625 0.145 -5.253
+  face: 0 1 0.1
+  when: aerobask/test/knob_test = 3
+Circuit breakers | All in | Left console, side
+  at: -0.51 0.045 -5.2
+  face: 1 0.5 0
+  ring: 0.08
+Fuel pumps 1 and 2 | AUTO | Under PFD, FUEL
+  at: -0.542 0.344 -5.335
+  at: -0.464 0.344 -5.336
+  face: 0 0.69 0.72
+  when: aerobask/fuel/sw_pump1 = 1
+  when: aerobask/fuel/sw_pump2 = 1
+Crossfeed | OFF | Under PFD, FUEL
+  at: -0.497 0.344 -5.335
+  face: 0 0.69 0.72
+  when: aerobask/fuel/knob_xfeed = 1
+Hydraulic pumps 1 and 2 | OPEN | Under PFD, HYD PUMP
+  at: -0.542 0.315 -5.307
+  at: -0.505 0.314 -5.307
+  face: 0 0.69 0.72
+  when: aerobask/hyd/sw_pump1 = 1
+  when: aerobask/hyd/sw_pump2 = 1
+ELT | ARMED | Under PFD, ELT
+  at: -0.475 0.314 -5.307
+  face: 0 0.69 0.72
+  when: aerobask/elt/sw_elt = 1
+Pusher cutout | Out (not lit) | Under PFD, PUSHER
+  at: -0.407 0.338 -5.341
+  face: 0 0.69 0.72
+  when: aerobask/pusher/pb_cutout = 0
+Windshield heat 1 and 2 | OFF | Right of yoke, HEATING
+  at: -0.277 0.345 -5.339
+  at: -0.244 0.346 -5.339
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/sw_wshld1 = 0
+  when: aerobask/iceprot/sw_wshld2 = 0
+Probes | AUTO | Right of yoke, HEATING
+  at: -0.208 0.343 -5.333
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/knob_ads_probes = 1
+Ice protection | All OFF | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  at: -0.169 0.315 -5.31
+  at: -0.132 0.315 -5.311
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/sw_eng1 = 0
+  when: aerobask/iceprot/sw_eng2 = 0
+  when: aerobask/iceprot/sw_wingstab = 1
+Gear lever | DOWN | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+  when: sim/cockpit2/controls/gear_handle_down = 1
+Pressurization mode | AUTO | Centre, PRESSURIZATION
+  at: 0.138 0.344 -5.335
+  face: 0 0.69 0.72
+  when: aerobask/press/sw_mode = 1
+  when: aerobask/press/pb_dump = 0
+ECS | BOTH | Centre, PRESSURIZATION
+  at: 0.174 0.345 -5.335
+  face: 0 0.69 0.72
+  when: aerobask/press/knob_ecs = 2
+Air conditioning | As you like | Centre, AIR CONDITIONING
+  at: 0.211 0.343 -5.337
+  at: 0.244 0.343 -5.336
+  at: 0.272 0.342 -5.337
+  at: 0.212 0.313 -5.307
+  at: 0.245 0.313 -5.306
+  face: 0 0.69 0.72
+Fire shutoffs and bottle | Out, bottle OFF | Engine panel
+  at: -0.058 0.25 -5.278
+  at: 0.006 0.25 -5.278
+  at: -0.022 0.248 -5.271
+  face: 0 0.45 0.89
+Start knobs 1 and 2 | STOP | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+  when: aerobask/engines/knob_start_stop_1 = 0
+  when: aerobask/engines/knob_start_stop_2 = 0
+Flaps | 0 | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio = 0
+Speed brake | CLOSE | Pedestal
+  at: 0.036 0.163 -4.999
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/speedbrake_ratio = 0
+Parking brake | SET | Pedestal
+  at: 0.053 0.213 -4.941
+  face: 0 1 0.1
+  ring: 0.03
+  when: sim/cockpit2/controls/wheel_brake_ratio >= 0.99
+
+[Power up]
+Batteries 1 and 2 | ON | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.057
+  at: -0.577 0.152 -5.057
+  face: 0 1 0.1
+  when: aerobask/electrical/sw_batt1 = 1
+  when: aerobask/electrical/sw_batt2 = 1
+Battery voltage | Above 27 V | Your PFD
+  at: -0.448 0.474 -5.404
+  face: 0 0.35 0.94
+  ring: 0.03
+  when: sim/cockpit2/electrical/battery_voltage_indicated_volts[0] > 27
+  when: sim/cockpit2/electrical/battery_voltage_indicated_volts[1] > 27
+Ground power unit | Connect | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+  when: aerobask/electrical/gpu_avail = 1
+GPU button | Press | Left console, ELECTRICAL
+  at: -0.613 0.144 -5.132
+  face: 0 1 0.1
+  when: aerobask/electrical/gpu_inuse = 1
+Middle screen start page | Press ENT | Middle screen
+  at: 0 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Transponder | STBY | Your PFD
+  at: -0.31 0.387 -5.372
+  at: -0.289 0.387 -5.372
+  face: 0 0.35 0.94
+  when: sim/cockpit2/radios/actuators/transponder_mode = 1
+Nav lights | ON | Overhead, LIGHTS
+  at: -0.055 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_nav = 1
+Panel lights | As you like | Overhead, LIGHTS
+  at: 0 0.928 -5.129
+  at: 0.058 0.928 -5.129
+  face: 0 0 1
+
+[Cockpit setup]
+Weather and clearance | Received
+Flight plan | Enter | Right edge of a screen
+  at: -0.201 0.425 -5.387
+  at: -0.185 0.425 -5.387
+  face: 0 0.35 0.94
+Takeoff speeds | Compute, send to PFD | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+Altimeters | Set, all agree | Your PFD
+  at: -0.192 0.497 -5.413
+  face: 0 0.35 0.94
+Radios and nav aids | Set
+Squawk | Set code | Your PFD
+  at: -0.31 0.387 -5.372
+  at: -0.289 0.387 -5.372
+  face: 0 0.35 0.94
+Heading | Runway heading | Glareshield, autopilot
+  at: -0.009 0.686 -5.391
+  at: -0.009 0.658 -5.384
+  face: 0 0.25 0.97
+Altitude | First cleared altitude | Glareshield, autopilot
+  at: 0.051 0.658 -5.383
+  face: 0 0.25 0.97
+Landing field elevation (LFE) | Matches destination | Your PFD
+  at: -0.448 0.46 -5.399
+  face: 0 0.35 0.94
+  ring: 0.03
+
+[Before start]
+Test: FIRE, SMK DET, ANN | Each one passes | Left console, TEST
+  at: -0.59 0.15 -5.254
+  at: -0.625 0.145 -5.253
+  face: 0 1 0.1
+Signs | BELTS/ON | Under PFD, SIGNS / OUTLET
+  at: -0.423 0.314 -5.307
+  face: 0 0.69 0.72
+  when: aerobask/lights/sw_signs = 1
+Emergency lights | ARM | Overhead, LIGHTS
+  at: 0.084 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_emer_lt = 1
+Fuel quantity and balance | Checked | Your PFD
+  at: -0.448 0.487 -5.409
+  face: 0 0.35 0.94
+  ring: 0.03
+Oxygen pressure | Above 1,700 psi | Your PFD
+  at: -0.448 0.46 -5.399
+  face: 0 0.35 0.94
+  ring: 0.03
+  when: sim/cockpit2/oxygen/indicators/o2_bottle_pressure_psi > 1700
+Ignition 1 and 2 | AUTO | Engine panel
+  at: -0.052 0.163 -5.234
+  at: 0.008 0.163 -5.235
+  face: 0 0.45 0.89
+  when: aerobask/engines/sw_ignition_1 = 1
+  when: aerobask/engines/sw_ignition_2 = 1
+Thrust levers | IDLE | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+  when: sim/cockpit2/engine/actuators/throttle_ratio[0] <= 0.02
+  when: sim/cockpit2/engine/actuators/throttle_ratio[1] <= 0.02
+Parking brake | SET | Pedestal
+  at: 0.053 0.213 -4.941
+  face: 0 1 0.1
+  ring: 0.03
+  when: sim/cockpit2/controls/wheel_brake_ratio >= 0.99
+Doors | Closed | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+  when: sim/flightmodel2/misc/door_open_ratio[0] = 0
+  when: sim/flightmodel2/misc/custom_slider_ratio[1] = 0
+  when: sim/flightmodel2/misc/custom_slider_ratio[2] = 0
+  when: sim/flightmodel2/misc/custom_slider_ratio[4] = 0
+
+[Engine start]
+Battery voltage | Above 24 V | Your PFD
+  at: -0.448 0.474 -5.404
+  face: 0 0.35 0.94
+  ring: 0.03
+  when: sim/cockpit2/electrical/battery_voltage_indicated_volts[0] > 24
+  when: sim/cockpit2/electrical/battery_voltage_indicated_volts[1] > 24
+Engine 2 (right) | START, then RUN | Engine panel
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+  when: aerobask/engines/knob_start_stop_2 = 1
+  when: sim/cockpit2/engine/indicators/N2_percent[1] > 50
+Engine 2 | Stable at idle | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Engine 1 (left) | START, then RUN | Engine panel
+  at: -0.058 0.206 -5.252
+  face: 0 0.45 0.89
+  when: aerobask/engines/knob_start_stop_1 = 1
+  when: sim/cockpit2/engine/indicators/N2_percent[0] > 50
+Both generators | Online | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.134
+  at: -0.577 0.151 -5.134
+  face: 0 1 0.1
+  when: sim/cockpit2/electrical/generator_on[0] = 1
+  when: sim/cockpit2/electrical/generator_on[1] = 1
+
+[After start]
+Ground power | Disconnect | Left console, ELECTRICAL
+  at: -0.613 0.144 -5.132
+  face: 0 1 0.1
+  when: aerobask/electrical/gpu_inuse = 0
+  when: aerobask/electrical/gpu_avail = 0
+ELEC EMER | Push in, read, push out | Left console, ELECTRICAL
+  at: -0.613 0.144 -5.054
+  face: 0 1 0.1
+Stall protection test | Pusher pushes | Left console, TEST
+  at: -0.59 0.15 -5.254
+  at: -0.625 0.145 -5.253
+  face: 0 1 0.1
+Takeoff speeds | On the PFD | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+Flight controls | Full and free
+Trims | Roll and yaw 0, pitch in green | Your PFD
+  at: -0.448 0.413 -5.382
+  face: 0 0.35 0.94
+  ring: 0.03
+Flaps | 1 (or 2) | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.2
+  when: sim/cockpit2/controls/flap_handle_request_ratio <= 0.55
+Ice protection | As needed | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  at: -0.169 0.315 -5.31
+  at: -0.132 0.315 -5.311
+  face: 0 0.69 0.72
+Chocks | Removed | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+  when: sim/flightmodel2/gear/is_chocked[0] = 0
+
+[Taxi]
+Taxi light | TAXI | Overhead, LIGHTS
+  at: -0.081 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_ldg_taxi = 1
+Parking brake | Release | Pedestal
+  at: 0.053 0.213 -4.941
+  face: 0 1 0.1
+  ring: 0.03
+  when: sim/cockpit2/controls/wheel_brake_ratio = 0
+Brakes | Test as you roll
+Flight plan and departure | Briefed | Middle screen
+  at: 0 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+
+[Before takeoff]
+T/O CONFIG | "Takeoff OK" | Pedestal
+  at: 0.067 0.155 -4.997
+  face: 0 1 0.1
+Messages | No red or amber | Middle screen
+  at: 0 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Signs | PED-BELTS/OFF | Under PFD, SIGNS / OUTLET
+  at: -0.423 0.314 -5.307
+  face: 0 0.69 0.72
+  when: aerobask/lights/sw_signs = 2
+Yaw damper | OFF | Glareshield, autopilot
+  at: 0.029 0.686 -5.391
+  face: 0 0.25 0.97
+  when: sim/cockpit2/switches/yaw_damper_on = 0
+ATR | Green | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+-- Entering the runway
+Strobes and landing lights | ON | Overhead, LIGHTS
+  at: -0.081 0.929 -5.131
+  at: -0.055 0.929 -5.131
+  at: -0.027 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_strobe = 1
+  when: aerobask/lights/sw_ldg_taxi = 2
+Transponder | ALT or TA/RA | Your PFD
+  at: -0.31 0.387 -5.372
+  at: -0.289 0.387 -5.372
+  face: 0 0.35 0.94
+  when: sim/cockpit2/radios/actuators/transponder_mode >= 3
+  when: sim/cockpit2/radios/actuators/transponder_mode != 4
+  when: sim/cockpit2/radios/actuators/transponder_mode != 5
+Heading bug | Runway heading | Glareshield, autopilot
+  at: -0.009 0.686 -5.391
+  at: -0.009 0.658 -5.384
+  face: 0 0.25 0.97
+
+[Takeoff]
+TO/GA button | Press | Pedestal
+  at: -0.071 0.192 -4.948
+  face: 0 1 0.1
+Thrust levers | TO/GA | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+V1 / VR | Rotate at VR | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+  when: sim/flightmodel/failures/onground_any = 0
+Gear | UP | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+  when: sim/cockpit2/controls/gear_handle_down = 0
+Speed | V2 + 10 or more | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Flaps | 0 | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio = 0
+Thrust levers | CON/CLB | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Yaw damper | ON | Glareshield, autopilot
+  at: 0.029 0.686 -5.391
+  face: 0 0.25 0.97
+  when: sim/cockpit2/switches/yaw_damper_on = 1
+Autopilot | ON | Glareshield, autopilot
+  at: 0.013 0.686 -5.391
+  face: 0 0.25 0.97
+  when: sim/cockpit2/autopilot/servos_on = 1
+
+[Climb]
+Lateral mode | NAV or HDG | Glareshield, autopilot
+  at: -0.028 0.686 -5.391
+  face: 0 0.25 0.97
+FLC | 180 kt to 5,000 ft | Glareshield, autopilot
+  at: 0.113 0.686 -5.391
+  at: 0.113 0.658 -5.384
+  face: 0 0.25 0.97
+Speed | 225 kt, then Mach 0.60 | Glareshield, autopilot
+  at: 0.113 0.686 -5.391
+  at: 0.113 0.658 -5.384
+  face: 0 0.25 0.97
+Pressurization | Cabin climbing slowly | Your PFD
+  at: -0.448 0.46 -5.399
+  face: 0 0.35 0.94
+  ring: 0.03
+Icing | Check | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  at: -0.169 0.315 -5.31
+  at: -0.132 0.315 -5.311
+  face: 0 0.69 0.72
+-- At 10,000 ft
+Landing lights | OFF | Overhead, LIGHTS
+  at: -0.081 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_ldg_taxi = 0
+  when: sim/cockpit2/gauges/indicators/altitude_ft_pilot >= 9500
+Signs | As you like | Under PFD, SIGNS / OUTLET
+  at: -0.423 0.314 -5.307
+  face: 0 0.69 0.72
+-- At transition altitude
+Altimeters | STD, all agree | Your PFD
+  at: -0.192 0.497 -5.413
+  face: 0 0.35 0.94
+  when: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot = 29.92
+  when: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot = 29.92
+  when: sim/cockpit2/gauges/actuators/barometer_setting_in_hg_stby = 29.92
+
+[Cruise]
+Thrust levers | MAX CRZ or less | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+CSC (speed hold) | As you like | Glareshield, autopilot
+  at: 0.021 0.667 -5.388
+  face: 0 0.25 0.97
+Fuel left and balance | Checked | Your PFD
+  at: -0.448 0.487 -5.409
+  face: 0 0.35 0.94
+  ring: 0.03
+Cabin altitude | Below 10,000 ft | Your PFD
+  at: -0.448 0.46 -5.399
+  face: 0 0.35 0.94
+  ring: 0.03
+  when: sim/cockpit2/pressurization/indicators/cabin_altitude_ft < 10000
+Arrival weather | Received
+
+[Descent]
+Arrival and approach | Loaded, briefed | Right edge of a screen
+  at: -0.201 0.425 -5.387
+  at: -0.185 0.425 -5.387
+  face: 0 0.35 0.94
+Landing speeds | Compute LDG, send | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+Minimums | BARO, from the chart | Your PFD
+  at: -0.269 0.387 -5.372
+  face: 0 0.35 0.94
+Landing field elevation (LFE) | Matches destination | Your PFD
+  at: -0.448 0.46 -5.399
+  face: 0 0.35 0.94
+  ring: 0.03
+Windshield heat 1 and 2 | ON | Right of yoke, HEATING
+  at: -0.277 0.345 -5.339
+  at: -0.244 0.346 -5.339
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/sw_wshld1 = 1
+  when: aerobask/iceprot/sw_wshld2 = 1
+Lower altitude | Set, then VNV or VS | Glareshield, autopilot
+  at: 0.07 0.686 -5.391
+  face: 0 0.25 0.97
+Speed brake | If you need it | Pedestal
+  at: 0.036 0.163 -4.999
+  face: 0 1 0.1
+Icing | Check | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  at: -0.169 0.315 -5.31
+  at: -0.132 0.315 -5.311
+  face: 0 0.69 0.72
+-- At transition level
+Altimeters | Local pressure, all agree | Your PFD
+  at: -0.192 0.497 -5.413
+  face: 0 0.35 0.94
+-- At 10,000 ft
+Speed | 250 kt or less | Glareshield, autopilot
+  at: 0.113 0.686 -5.391
+  at: 0.113 0.658 -5.384
+  face: 0 0.25 0.97
+  when: sim/cockpit2/gauges/indicators/airspeed_kts_pilot <= 252
+  when: sim/cockpit2/gauges/indicators/altitude_ft_pilot <= 10800
+Landing lights | ON | Overhead, LIGHTS
+  at: -0.081 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_ldg_taxi = 2
+Signs | PED-BELTS/OFF | Under PFD, SIGNS / OUTLET
+  at: -0.423 0.314 -5.307
+  face: 0 0.69 0.72
+  when: aerobask/lights/sw_signs = 2
+Crossfeed | OFF | Under PFD, FUEL
+  at: -0.497 0.344 -5.335
+  face: 0 0.69 0.72
+  when: aerobask/fuel/knob_xfeed = 1
+
+[Approach]
+Approach and airport | Loaded | Right edge of a screen
+  at: -0.201 0.425 -5.387
+  at: -0.185 0.425 -5.387
+  face: 0 0.35 0.94
+Minimums and altimeters | Set, agree | Your PFD
+  at: -0.269 0.387 -5.372
+  face: 0 0.35 0.94
+Crossfeed | OFF | Under PFD, FUEL
+  at: -0.497 0.344 -5.335
+  face: 0 0.69 0.72
+  when: aerobask/fuel/knob_xfeed = 1
+Lights, passengers | Ready | Overhead, LIGHTS
+  at: -0.081 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_ldg_taxi = 2
+  when: aerobask/lights/sw_signs = 2
+
+[ILS approach]
+only for: ILS
+NAV1 | ILS frequency active | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Compass source | Green LOC1 | Your PFD
+  at: -0.351 0.387 -5.372
+  face: 0 0.35 0.94
+  when: sim/cockpit2/radios/actuators/HSI_source_select_pilot = 0
+Course | Final approach course | Glareshield, autopilot
+  at: -0.05 0.658 -5.384
+  face: 0 0.25 0.97
+Heading | Intercept, 30° or less | Glareshield, autopilot
+  at: -0.009 0.686 -5.391
+  at: -0.009 0.658 -5.384
+  face: 0 0.25 0.97
+APR | Press when cleared | Glareshield, autopilot
+  at: -0.028 0.667 -5.388
+  face: 0 0.25 0.97
+  when: sim/cockpit2/autopilot/glideslope_status >= 1
+LOC green | Aircraft turns in | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+  when: sim/cockpit2/autopilot/nav_status = 2
+Glideslope one dot above | Gear DOWN, flaps 2 | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+  when: sim/flightmodel2/gear/deploy_ratio[0] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[1] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[2] = 1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.45
+GS green | Flaps 3, then Full | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.99
+Altitude selector | Go-around altitude | Glareshield, autopilot
+  at: 0.051 0.658 -5.383
+  face: 0 0.25 0.97
+At minimums | Runway in sight: land | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+
+[RNAV (GPS) approach]
+only for: RNAV (GPS)
+Approach | Activated | Right edge of a screen
+  at: -0.201 0.425 -5.387
+  at: -0.185 0.425 -5.387
+  face: 0 0.35 0.94
+Compass source | Magenta GPS | Your PFD
+  at: -0.351 0.387 -5.372
+  face: 0 0.35 0.94
+  when: sim/cockpit2/radios/actuators/HSI_source_select_pilot = 2
+NAV | On | Glareshield, autopilot
+  at: -0.028 0.686 -5.391
+  face: 0 0.25 0.97
+Type shown on the compass | LPV, LNAV/VNAV or LNAV | Your PFD
+  at: -0.352 0.441 -5.392
+  face: 0 0.35 0.94
+  ring: 0.05
+APR | Press when cleared | Glareshield, autopilot
+  at: -0.028 0.667 -5.388
+  face: 0 0.25 0.97
+2 nm before the final fix | Gear DOWN, flaps 2 | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+  when: sim/flightmodel2/gear/deploy_ratio[0] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[1] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[2] = 1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.45
+GP green | Flaps 3, then Full | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.99
+No GP (plain LNAV) | VS down after the fix | Glareshield, autopilot
+  at: 0.09 0.661 -5.385
+  face: 0 0.25 0.97
+Altitude selector | Go-around altitude | Glareshield, autopilot
+  at: 0.051 0.658 -5.383
+  face: 0 0.25 0.97
+At minimums | Runway in sight: land | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+
+[Localizer approach]
+only for: Localizer
+NAV1 | Localizer frequency active | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Compass source | Green LOC1 | Your PFD
+  at: -0.351 0.387 -5.372
+  face: 0 0.35 0.94
+  when: sim/cockpit2/radios/actuators/HSI_source_select_pilot = 0
+Course | Final approach course | Glareshield, autopilot
+  at: -0.05 0.658 -5.384
+  face: 0 0.25 0.97
+Heading | Intercept, 30° or less | Glareshield, autopilot
+  at: -0.009 0.686 -5.391
+  at: -0.009 0.658 -5.384
+  face: 0 0.25 0.97
+NAV | Press when cleared | Glareshield, autopilot
+  at: -0.028 0.686 -5.391
+  face: 0 0.25 0.97
+  when: sim/cockpit2/autopilot/nav_status >= 1
+2 nm before the final fix | Gear DOWN, flaps 2 | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+  when: sim/flightmodel2/gear/deploy_ratio[0] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[1] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[2] = 1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.45
+At the final fix | VS down, start timer | Glareshield, autopilot
+  at: 0.09 0.661 -5.385
+  face: 0 0.25 0.97
+Each step altitude | Do not go below early | Glareshield, autopilot
+  at: 0.051 0.658 -5.383
+  face: 0 0.25 0.97
+Flaps | 3, then Full | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.99
+Level at MDA | Look for the runway | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+
+[VOR approach]
+only for: VOR
+NAV1 | VOR frequency active | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Compass source | Green VOR1 | Your PFD
+  at: -0.351 0.387 -5.372
+  face: 0 0.35 0.94
+  when: sim/cockpit2/radios/actuators/HSI_source_select_pilot = 0
+Course | Final approach course | Glareshield, autopilot
+  at: -0.05 0.658 -5.384
+  face: 0 0.25 0.97
+Heading | Intercept, 30° or less | Glareshield, autopilot
+  at: -0.009 0.686 -5.391
+  at: -0.009 0.658 -5.384
+  face: 0 0.25 0.97
+NAV | Press | Glareshield, autopilot
+  at: -0.028 0.686 -5.391
+  face: 0 0.25 0.97
+  when: sim/cockpit2/autopilot/nav_status >= 1
+GPS map | Use as a cross-check | Middle screen
+  at: 0 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+2 nm before the final fix | Gear DOWN, flaps 2 | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+  when: sim/flightmodel2/gear/deploy_ratio[0] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[1] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[2] = 1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.45
+At the final fix | VS down, start timer | Glareshield, autopilot
+  at: 0.09 0.661 -5.385
+  face: 0 0.25 0.97
+Flaps | 3, then Full | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.99
+Level at MDA | Look for the runway | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+
+[Visual approach]
+only for: Visual
+Backup guidance | Load the ILS or RNAV | Right edge of a screen
+  at: -0.201 0.425 -5.387
+  at: -0.185 0.425 -5.387
+  face: 0 0.35 0.94
+Pattern altitude | 1,500 ft above the field | Glareshield, autopilot
+  at: 0.051 0.658 -5.383
+  face: 0 0.25 0.97
+Downwind | 175 kt, flaps 1 | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.2
+Beside the runway threshold | Gear DOWN, flaps 2 | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+  when: sim/flightmodel2/gear/deploy_ratio[0] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[1] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[2] = 1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.45
+Base turn | Start down, flaps 3 | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.7
+Autopilot, yaw damper | OFF | Glareshield, autopilot
+  at: 0.013 0.686 -5.391
+  at: 0.029 0.686 -5.391
+  face: 0 0.25 0.97
+  when: sim/cockpit2/autopilot/servos_on = 0
+  when: sim/cockpit2/switches/yaw_damper_on = 0
+Final | Flaps Full, VREF | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.99
+PAPI | 2 white, 2 red
+300 ft above the ground | Stable, or go around | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+
+[Before landing]
+Gear | DOWN, 3 green | Your PFD
+  at: -0.448 0.441 -5.392
+  face: 0 0.35 0.94
+  ring: 0.03
+  when: sim/flightmodel2/gear/deploy_ratio[0] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[1] = 1
+  when: sim/flightmodel2/gear/deploy_ratio[2] = 1
+Flaps | FULL | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio >= 0.99
+Speed brake | CLOSE | Pedestal
+  at: 0.036 0.163 -4.999
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/speedbrake_ratio = 0
+Speed | VREF | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Go-around altitude | Set | Glareshield, autopilot
+  at: 0.051 0.658 -5.383
+  face: 0 0.25 0.97
+Autopilot | OFF by minimums | Glareshield, autopilot
+  at: 0.013 0.686 -5.391
+  face: 0 0.25 0.97
+  when: sim/cockpit2/autopilot/servos_on = 0
+Yaw damper | OFF | Glareshield, autopilot
+  at: 0.029 0.686 -5.391
+  face: 0 0.25 0.97
+  when: sim/cockpit2/switches/yaw_damper_on = 0
+-- Landing
+Thrust at 50 ft | IDLE | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+  when: sim/cockpit2/engine/actuators/throttle_ratio[0] <= 0.02
+  when: sim/cockpit2/engine/actuators/throttle_ratio[1] <= 0.02
+  when: sim/cockpit2/gauges/indicators/radio_altimeter_height_ft_pilot <= 60
+Brakes | After touchdown
+
+[After landing]
+Flaps | 0 | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/flap_handle_request_ratio = 0
+Speed brake | CLOSE | Pedestal
+  at: 0.036 0.163 -4.999
+  face: 0 1 0.1
+  when: sim/cockpit2/controls/speedbrake_ratio = 0
+Strobes and landing lights | OFF, taxi light on | Overhead, LIGHTS
+  at: -0.081 0.929 -5.131
+  at: -0.055 0.929 -5.131
+  at: -0.027 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_strobe = 0
+  when: aerobask/lights/sw_ldg_taxi = 1
+Transponder | GND or STBY | Your PFD
+  at: -0.31 0.387 -5.372
+  at: -0.289 0.387 -5.372
+  face: 0 0.35 0.94
+  when: sim/cockpit2/radios/actuators/transponder_mode != 2
+  when: sim/cockpit2/radios/actuators/transponder_mode != 3
+  when: sim/cockpit2/radios/actuators/transponder_mode != 4
+  when: sim/cockpit2/radios/actuators/transponder_mode <= 5
+Ice protection, windshield heat | OFF | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  at: -0.169 0.315 -5.31
+  at: -0.132 0.315 -5.311
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/sw_eng1 = 0
+  when: aerobask/iceprot/sw_eng2 = 0
+  when: aerobask/iceprot/sw_wingstab = 1
+  when: aerobask/iceprot/sw_wshld1 = 0
+  when: aerobask/iceprot/sw_wshld2 = 0
+Cabin pressure difference | 0.2 psi or less | Your PFD
+  at: -0.448 0.46 -5.399
+  face: 0 0.35 0.94
+  ring: 0.03
+  when: sim/cockpit2/pressurization/indicators/pressure_diffential_psi <= 0.2
+
+[Shutdown]
+Thrust levers | IDLE for 2 minutes | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Parking brake | SET | Pedestal
+  at: 0.053 0.213 -4.941
+  face: 0 1 0.1
+  ring: 0.03
+  when: sim/cockpit2/controls/wheel_brake_ratio >= 0.99
+Windshield heat, probes | OFF, AUTO | Right of yoke, HEATING
+  at: -0.277 0.345 -5.339
+  at: -0.244 0.346 -5.339
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/sw_wshld1 = 0
+  when: aerobask/iceprot/sw_wshld2 = 0
+  when: aerobask/iceprot/knob_ads_probes = 1
+Ice protection, inspection light | OFF | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  at: -0.169 0.315 -5.31
+  at: -0.132 0.315 -5.311
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/sw_eng1 = 0
+  when: aerobask/iceprot/sw_eng2 = 0
+  when: aerobask/iceprot/sw_wingstab = 1
+  when: aerobask/iceprot/sw_insp_light = 0
+Ground power | Connect if staying | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+Start knobs 1 and 2 | STOP | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+  when: aerobask/engines/knob_start_stop_1 = 0
+  when: aerobask/engines/knob_start_stop_2 = 0
+N1 gauges | Both show OFF | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+  when: sim/flightmodel/engine/ENGN_running[0] = 0
+  when: sim/flightmodel/engine/ENGN_running[1] = 0
+Signs | OFF/ON | Under PFD, SIGNS / OUTLET
+  at: -0.423 0.314 -5.307
+  face: 0 0.69 0.72
+  when: aerobask/lights/sw_signs = 0
+
+[Leaving the aircraft]
+Chocks | In place | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+  when: sim/flightmodel2/gear/is_chocked[0] = 1
+Oxygen handle | Pulled out | Left console, oxygen
+  at: -0.572 0.192 -4.883
+  face: 0 1 0.1
+  when: aerobask/oxygen/sw_cut_out = 1
+Emergency lights | OFF | Overhead, LIGHTS
+  at: 0.084 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_emer_lt = 0
+All lights | OFF | Overhead, LIGHTS
+  at: -0.081 0.929 -5.131
+  at: -0.055 0.929 -5.131
+  at: -0.027 0.929 -5.131
+  face: 0 0 1
+  when: aerobask/lights/sw_nav = 0
+  when: aerobask/lights/sw_strobe = 0
+  when: aerobask/lights/sw_ldg_taxi = 0
+Ground power | Off, panel closed | Left console, ELECTRICAL
+  at: -0.613 0.144 -5.132
+  face: 0 1 0.1
+  when: aerobask/electrical/gpu_inuse = 0
+  when: aerobask/electrical/gpu_avail = 0
+Batteries 1 and 2 | OFF | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.057
+  at: -0.577 0.152 -5.057
+  face: 0 1 0.1
+  when: aerobask/electrical/sw_batt1 = 0
+  when: aerobask/electrical/sw_batt2 = 0
+
+[Icing]
+group: When needed
+Icing weather | 10 °C or colder and wet air
+Before engine start | Probes ON | Right of yoke, HEATING
+  at: -0.208 0.343 -5.333
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/knob_ads_probes = 2
+Test, engines running | Each on, then off | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  at: -0.169 0.315 -5.31
+  at: -0.132 0.315 -5.311
+  face: 0 0.69 0.72
+Ice detector test | ICE CONDITION shown | Left console, TEST
+  at: -0.59 0.15 -5.254
+  at: -0.625 0.145 -5.253
+  face: 0 1 0.1
++5 to +10 °C and wet | Engines ON only | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/sw_eng1 = 1
+  when: aerobask/iceprot/sw_eng2 = 1
+Below +5 °C and wet, or any ice | Engines, WINGSTAB, windshield ON | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  at: -0.169 0.315 -5.31
+  at: -0.132 0.315 -5.311
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/sw_eng1 = 1
+  when: aerobask/iceprot/sw_eng2 = 1
+  when: aerobask/iceprot/sw_wingstab = 2
+  when: aerobask/iceprot/sw_wshld1 = 1
+  when: aerobask/iceprot/sw_wshld2 = 1
+A-I WINGSTB INHB message | Do not take off | Middle screen
+  at: 0 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Speeds with WINGSTAB on | Use the ice speeds | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+Out of icing, no ice left | All OFF | Right of yoke, ICE PROTECTION
+  at: -0.169 0.345 -5.339
+  at: -0.132 0.346 -5.339
+  at: -0.169 0.315 -5.31
+  at: -0.132 0.315 -5.311
+  face: 0 0.69 0.72
+  when: aerobask/iceprot/sw_eng1 = 0
+  when: aerobask/iceprot/sw_eng2 = 0
+  when: aerobask/iceprot/sw_wingstab = 1
+Then WINGSTAB | Hold at ICE SPEED RESET | Right of yoke, ICE PROTECTION
+  at: -0.169 0.315 -5.31
+  face: 0 0.69 0.72
+
+[Engine fire or severe damage]
+group: Emergencies and faults
+Thrust lever, that engine | IDLE | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Start knob, that engine | STOP | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+Fire SHUTOFF, that engine | Lift guard, push in | Engine panel
+  at: -0.058 0.25 -5.278
+  at: 0.006 0.25 -5.278
+  face: 0 0.45 0.89
+Still burning after 30 seconds | BOTTLE to DISCH | Engine panel
+  at: -0.022 0.248 -5.271
+  face: 0 0.45 0.89
+Altitude | 36,000 ft or lower
+ECS | The good engine's side | Centre, PRESSURIZATION
+  at: 0.174 0.345 -5.335
+  face: 0 0.69 0.72
+Heavy vibration | Slow down, 140 kt minimum
+Then | One-engine approach
+
+[Engine fails before V1: stop]
+group: Emergencies and faults
+Thrust levers | IDLE | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Brakes | Maximum
+Steering | Keep straight
+Stopped | Fire or shutdown steps, if needed | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+
+[Engine fails after V1: go]
+group: Emergencies and faults
+Rotate at VR | Continue | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Gear | UP | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+Both thrust levers | MAX | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Speed | V2 | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+At acceleration altitude | Flaps up, speed to VFS | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+Thrust | CON/CLB | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Then | Engine failure in flight
+
+[Engine failure in flight]
+group: Emergencies and faults
+Dead engine lever | IDLE | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Did not relight: start knob | STOP | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+Good engine | CON/CLB | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Fuel leak suspected | Crossfeed OFF | Under PFD, FUEL
+  at: -0.497 0.344 -5.335
+  face: 0 0.69 0.72
+No leak | Try an in-flight start
+Speed | 140 kt or more
+Then | One-engine approach
+
+[Both engines out]
+group: Emergencies and faults
+Thrust levers | IDLE | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Oxygen mask | On | Left console, oxygen
+  at: -0.612 0.175 -4.965
+  face: 0 1 0.1
+  ring: 0.05
+Altitude and speed | Below 30,000 ft, 250 kt or less
+Crossfeed | LO2 | Under PFD, FUEL
+  at: -0.497 0.344 -5.335
+  face: 0 0.69 0.72
+N2 above 9% and over 200 kt | Knob STOP, then RUN | Engine panel
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+N2 9% or less | Knob STOP, START, then RUN | Engine panel
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+No engine back | Prepare a forced landing
+One engine back | One-engine approach
+
+[In-flight engine start]
+group: Emergencies and faults
+Thrust lever, dead engine | IDLE | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Start knob | STOP | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+Fuel pump, that side | ON | Under PFD, FUEL
+  at: -0.542 0.344 -5.335
+  at: -0.464 0.344 -5.336
+  face: 0 0.69 0.72
+With starter | START, then RUN | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+Windmill | RUN | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+Started | Pump back to AUTO | Under PFD, FUEL
+  at: -0.542 0.344 -5.335
+  at: -0.464 0.344 -5.336
+  face: 0 0.69 0.72
+Not starting | Knob STOP | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+
+[One-engine approach and landing]
+group: Emergencies and faults
+Speeds, LFE, altimeters, approach | Set | Tablet
+  at: -0.618 0.652 -5.06
+  face: 0.46 0.24 0.85
+  ring: 0.1
+Gear | DOWN | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+Flaps | 3 | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+Speed | VREF Full + 12 or more | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Go-around | TO/GA, +8°, flaps 1 | Pedestal
+  at: -0.071 0.192 -4.948
+  face: 0 1 0.1
+Climbing | Gear UP, VAC | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+At VFS | Flaps up, climb at VFS | Pedestal
+  at: 0.056 0.18 -5.156
+  face: 0 1 0.1
+
+[Cabin altitude high, emergency descent]
+group: Emergencies and faults
+Oxygen mask | On, 100% | Left console, oxygen
+  at: -0.612 0.175 -4.965
+  face: 0 1 0.1
+  ring: 0.05
+Signs | PED-BELTS/OFF | Under PFD, SIGNS / OUTLET
+  at: -0.423 0.314 -5.307
+  face: 0 0.69 0.72
+Descend | 10,000 ft, or safe altitude if higher | Glareshield, autopilot
+  at: 0.051 0.658 -5.383
+  face: 0 0.25 0.97
+Thrust levers | IDLE | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Speed brake | OPEN | Pedestal
+  at: 0.036 0.163 -4.999
+  face: 0 1 0.1
+Speed | 250 kt / Mach 0.78 at most | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+Gear | DOWN | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+Transponder, ATC | 7700, Mayday | Your PFD
+  at: -0.31 0.387 -5.372
+  at: -0.289 0.387 -5.372
+  face: 0 0.35 0.94
+At 10,000 ft | DUMP, push in | Centre, PRESSURIZATION
+  at: 0.174 0.306 -5.312
+  face: 0 0.69 0.72
+ECS | OFF VENT | Centre, PRESSURIZATION
+  at: 0.174 0.345 -5.335
+  face: 0 0.69 0.72
+Speed brake | CLOSE | Pedestal
+  at: 0.036 0.163 -4.999
+  face: 0 1 0.1
+Gear | UP if landing is far away | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+
+[Gear does not come down]
+group: Emergencies and faults
+Gear lever | DOWN | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+Free-fall handle | Pull
+Speed | 140 kt or more
+Rudder | Slip left and right | Your PFD
+  at: -0.448 0.441 -5.392
+  face: 0 0.35 0.94
+  ring: 0.03
+Still not 3 green | Gear-up landing
+
+[Gear-up or partial gear landing]
+group: Emergencies and faults
+Before the approach | DUMP, push in | Centre, PRESSURIZATION
+  at: 0.174 0.306 -5.312
+  face: 0 0.69 0.72
+Touchdown | 300 ft a minute or less
+Down: thrust | IDLE | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Start knobs | STOP | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+Fire | Shutoffs and bottle if needed | Engine panel
+  at: -0.058 0.25 -5.278
+  at: 0.006 0.25 -5.278
+  at: -0.022 0.248 -5.271
+  face: 0 0.45 0.89
+Batteries | OFF, then evacuate | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.057
+  at: -0.577 0.152 -5.057
+  face: 0 1 0.1
+Go-around | Leave the gear as it is | Centre, landing gear
+  at: -0.073 0.33 -5.284
+  face: 0 0.69 0.72
+
+[Generator off]
+group: Emergencies and faults
+Generator switch | OFF, then AUTO | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.134
+  at: -0.577 0.151 -5.134
+  face: 0 1 0.1
+Still there | Switch OFF, that engine to idle | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.134
+  at: -0.577 0.151 -5.134
+  face: 0 1 0.1
+Vibration or noise too | Shut that engine down | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+
+[Battery discharge or overheat]
+group: Emergencies and faults
+Battery voltages | Check | Your PFD
+  at: -0.448 0.474 -5.404
+  face: 0 0.35 0.94
+  ring: 0.03
+One is yellow | That generator OFF, that lever idle | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.134
+  at: -0.577 0.151 -5.134
+  face: 0 1 0.1
+Still there | ELEC EMER, push in | Left console, ELECTRICAL
+  at: -0.613 0.144 -5.054
+  face: 0 1 0.1
+
+[Battery off bus, generator start fault]
+group: Emergencies and faults
+BATT OFF BUS | That battery OFF, then ON | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.057
+  at: -0.577 0.152 -5.057
+  face: 0 1 0.1
+GEN START FAULT | Battery 2 OFF | Left console, ELECTRICAL
+  at: -0.654 0.158 -5.057
+  at: -0.577 0.152 -5.057
+  face: 0 1 0.1
+Then | ELEC EMER, push in | Left console, ELECTRICAL
+  at: -0.613 0.144 -5.054
+  face: 0 1 0.1
+
+[Pressurization automatic fails]
+group: Emergencies and faults
+Mode | MAN, then AUTO | Centre, PRESSURIZATION
+  at: 0.138 0.344 -5.335
+  face: 0 0.69 0.72
+Still there | MAN, 25,000 ft or lower | Centre, PRESSURIZATION
+  at: 0.138 0.344 -5.335
+  face: 0 0.69 0.72
+CABIN ALT switch | Hold the cabin where you want it | Centre, PRESSURIZATION
+  at: 0.138 0.312 -5.306
+  face: 0 0.69 0.72
+Before landing | Hold CABIN ALT UP 15 seconds | Centre, PRESSURIZATION
+  at: 0.138 0.312 -5.306
+  face: 0 0.69 0.72
+Manual fails too | Mask on, ECS OFF VENT, 10,000 ft | Centre, PRESSURIZATION
+  at: 0.174 0.345 -5.335
+  face: 0 0.69 0.72
+
+[Bleed failure]
+group: Emergencies and faults
+That bleed | OFF, wait 1 minute, AUTO | Left console, PNEUMATIC
+  at: -0.639 0.156 -5.2
+  at: -0.575 0.15 -5.2
+  face: 0 1 0.1
+Still there | OFF, 36,000 ft or lower | Left console, PNEUMATIC
+  at: -0.639 0.156 -5.2
+  at: -0.575 0.15 -5.2
+  face: 0 1 0.1
+Below 30,000 ft | Stay out of icing
+
+[Engine: hot, low oil pressure or bad start]
+group: Emergencies and faults
+ITT too high | Reduce that lever | Pedestal
+  at: -0.055 0.193 -4.948
+  at: -0.012 0.193 -4.948
+  face: 0 1 0.1
+Still high, or oil pressure really low | Lever idle, knob STOP | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+Bad start | Knob STOP | Engine panel
+  at: -0.058 0.206 -5.252
+  at: 0.007 0.206 -5.253
+  face: 0 0.45 0.89
+After a shutdown | 140 kt or more, balance fuel | Under PFD, FUEL
+  at: -0.497 0.344 -5.335
+  face: 0 0.69 0.72
+
+[One engine in icing]
+group: Emergencies and faults
+Cross-bleed | AUTO | Left console, PNEUMATIC
+  at: -0.608 0.151 -5.194
+  face: 0 1 0.1
+Altitude | 15,000 ft or lower
+Speed, clean | 165 kt, or 150 kt with wing ice protection active
+Good engine | N1 above the WAI mark | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+
+[Screen goes blank]
+group: Emergencies and faults
+DISPLAY BACKUP | Out, then in | Left of your PFD
+  at: -0.522 0.384 -5.372
+  face: 0 0.35 0.94
+Still blank | Press it and leave it | Left of your PFD
+  at: -0.522 0.384 -5.372
+  face: 0 0.35 0.94
+Standby screen | Fly with it meanwhile | Glareshield, standby screen
+  at: -0.128 0.677 -5.39
+  face: 0 0.25 0.97
+  ring: 0.045
+
+[Autopilot, trim or yaw damper]
+group: Emergencies and faults
+Red button on the yoke | Press | Glareshield, autopilot
+  at: 0.013 0.686 -5.391
+  face: 0 0.25 0.97
+Pitch trim | Trim by hand | Engine panel, TRIM
+  at: 0.061 0.167 -5.24
+  at: 0.069 0.199 -5.251
+  face: 0 0.45 0.89
+Yaw damper failed | 180 kt or less in icing | Glareshield, autopilot
+  at: 0.029 0.686 -5.391
+  face: 0 0.25 0.97
+Ventral rudder failed too | 25,000 ft or lower
+
+[Cracked windshield]
+group: Emergencies and faults
+Heat, that side | OFF | Right of yoke, HEATING
+  at: -0.277 0.345 -5.339
+  at: -0.244 0.346 -5.339
+  face: 0 0.69 0.72
+Speed | 220 kt or less
+Altitude | 10,000 ft, or safe altitude if higher | Glareshield, autopilot
+  at: 0.051 0.658 -5.383
+  face: 0 0.25 0.97
+Mode | MAN, cabin up to 10,000 ft | Centre, PRESSURIZATION
+  at: 0.138 0.344 -5.335
+  face: 0 0.69 0.72
+At 10,000 ft | ECS OFF VENT | Centre, PRESSURIZATION
+  at: 0.174 0.345 -5.335
+  face: 0 0.69 0.72
+
+[Door message or structural damage]
+group: Emergencies and faults
+Passenger or emergency door | 10,000 ft, land as soon as possible | Under PFD, SIGNS / OUTLET
+  at: -0.423 0.314 -5.307
+  face: 0 0.69 0.72
+Baggage door | 160 kt, land soon
+Structural damage | 170 kt or less | Left screen
+  at: -0.34 0.47 -5.403
+  face: 0 0.35 0.94
+  ring: 0.13
+DUMP | Push in | Centre, PRESSURIZATION
+  at: 0.174 0.306 -5.312
+  face: 0 0.69 0.72
+ECS | OFF VENT | Centre, PRESSURIZATION
+  at: 0.174 0.345 -5.335
+  face: 0 0.69 0.72
+
+[Other messages]
+group: Emergencies and faults
+NO TAKEOFF CONFIG | Flaps, trim, speed brake, parking brake | Pedestal
+  at: 0.067 0.155 -4.997
+  face: 0 1 0.1
+PUSHER OFF | Push the cutout back out | Under PFD, PUSHER
+  at: -0.407 0.338 -5.341
+  face: 0 0.69 0.72
+SWPS UNTESTED | Do the stall test on the ground | Left console, TEST
+  at: -0.59 0.15 -5.254
+  at: -0.625 0.145 -5.253
+  face: 0 1 0.1
+OXYGEN LOW PRESSURE | Handle in, or stay below 14,000 ft | Left console, oxygen
+  at: -0.572 0.192 -4.883
+  face: 0 1 0.1
+EMER LT NOT ARMED | Switch to ARM | Overhead, LIGHTS
+  at: 0.084 0.929 -5.131
+  face: 0 0 1
+Fuel below −37 °C | Descend to warmer air | Your PFD
+  at: -0.448 0.487 -5.409
+  face: 0 0.35 0.94
+  ring: 0.03
+Fuel above 80 °C | Land soon | Your PFD
+  at: -0.448 0.487 -5.409
+  face: 0 0.35 0.94
+  ring: 0.03

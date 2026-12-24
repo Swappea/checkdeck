@@ -7,6 +7,7 @@
   var EYE = document.querySelector("#look svg").outerHTML;
   var TICK = "<i>" + svg('<path d="M5 12.5l5 5L19.5 7"/>') + "</i>";
   var RING = svg('<circle class="rail" cx="12" cy="12" r="9.5"/><circle class="arc" cx="12" cy="12" r="9.5" pathLength="100"/><path class="tick" d="M8 12.3l2.8 2.8L16 9.5"/>');
+  var WARN = svg('<path d="M12 4.6L20.6 19.4H3.4z"/><path d="M12 10.4v4M12 16.9v.1"/>');
   // [name, what it does, the choices; none means on or off]
   var SETTINGS = [
     ["self_tick", "Tick items when the aircraft shows them done"],
@@ -48,6 +49,30 @@
   }
   function inPlay(s) { return s.count && (!s.choice || s.choice === state.profile.choices[state.choice]); }
 
+  // Items that should check themselves and cannot, and lines of the file that were left out.
+  function silent(s) {
+    return state.met.slice(s.first, s.first + s.count).filter(function (m) { return m === -2; }).length;
+  }
+  function troubled(s) { return silent(s) + s.items.filter(function (it, k) { return it.problem && state.met[s.first + k] !== -2; }).length; }
+  function notice(main, before) {
+    var b = make("button", "notice");
+    paint(b, WARN);
+    b.appendChild(make("span"));
+    b.dataset.go = "trouble";
+    b.id = "notice";
+    b.hidden = true;
+    main.insertBefore(b, before || null);
+  }
+  function drawNotice(some) {
+    var b = $("notice"), n = some.reduce(function (sum, s) { return sum + troubled(s); }, 0), left = state.profile.problems.length;
+    if (!b) { return; }
+    var text = n ? (n === 1 ? "1 item needs a look" : n + " items need a look") : left ? (left === 1 ? "1 line of the file was left out" : left + " lines of the file were left out") : "";
+    if (b.lastChild.textContent === text) { return; }
+    b.lastChild.textContent = text;
+    b.hidden = !text;
+    slide(false);
+  }
+
   // One height for every row, in every checklist. The few long ones get smaller type to fit;
   // if that is still not enough (large text in a narrow window) all rows grow together.
   function even() {
@@ -81,6 +106,7 @@
     var cursor = make("div");
     cursor.id = "cursor";
     main.appendChild(cursor);
+    notice(main);
     s.items.forEach(function (it, k) {
       if (it.heading) { main.appendChild(make("h2", "heading", it.heading)); }
       var row = make("div", "row"), box = make("button", "box"), words = make("div", it.action ? "words" : "words alone"), left = make("div");
@@ -112,6 +138,7 @@
 
   function buildIndex(main) {
     var group = "";
+    notice(main);
     sections.filter(inPlay).forEach(function (s) {
       if (s.group !== group) { group = s.group; main.appendChild(make("h2", "heading", group)); }
       var b = make("button", "entry");
@@ -231,6 +258,36 @@
       main.appendChild(box);
     });
   }
+  // What does not work in this checklist, and that the rest does.
+  function buildTrouble(main) {
+    var card = make("section", "card about");
+    card.appendChild(make("p", "", "The rest of the checklist works"));
+    card.appendChild(make("p", "", "Tick what is listed here by hand. An update of the aircraft may have renamed something, or a line in the checklist file cannot be read." + (secret ? " To mend one, press the pencil, then the item, and link it again." : "")));
+    main.appendChild(card);
+    state.profile.problems.forEach(function (t, k) {
+      if (!k) { main.appendChild(make("h2", "heading", "Checklist file")); }
+      var box = make("div", "link");
+      box.appendChild(make("b", "", t.charAt(0).toUpperCase() + t.slice(1)));
+      main.appendChild(box);
+    });
+    sections.forEach(function (s) {
+      var headed = false;
+      s.items.forEach(function (it, k) {
+        if (state.met[s.first + k] !== -2 && !it.problem) { return; }
+        if (!headed) { headed = true; main.appendChild(make("h2", "heading", s.name)); }
+        var box = make("div", "link");
+        box.appendChild(make("b", "", it.text));
+        box.appendChild(make("small", "", "Line " + it.line));
+        if (it.problem) { box.appendChild(make("span", "why", "Left out, " + it.problem)); }
+        else {
+          box.appendChild(make("span", "why", "This aircraft does not have what it looks at:"));
+          (it.lines || []).forEach(function (l) { if (/^when\s*:/i.test(l)) { box.appendChild(make("span", "why want", l.slice(l.indexOf(":") + 1).trim())); } });
+        }
+        main.appendChild(box);
+      });
+    });
+  }
+
   function drawLinks() {
     (state.links || []).forEach(function (l) {
       l.when.forEach(function (w, k) {
@@ -266,7 +323,7 @@
     editor.heard();
     if (editing !== editor.is(view)) { return; }           // it turned the page, and drew that
 
-    var list = view === "list", aside = view === "settings" || view === "links", phone = view === "phone";
+    var list = view === "list", aside = view === "settings" || view === "links" || view === "trouble", phone = view === "phone";
     document.documentElement.dataset.frame = ours && live && state.window_own_frame ? "own" : "theirs";
     var out = state.window_popped_out, word = out ? "Move back into X-Plane" : "Move to its own window";
     $("pop").hidden = !(ours && live && (out || state.window_own_frame));   // X-Plane's frame has a button for it
@@ -278,7 +335,7 @@
     $("prev").disabled = $("following").disabled = !some;
     $("reset").disabled = !some || !state.ticks.some(Boolean);
     $("settings").disabled = !live;
-    $("title").firstElementChild.textContent = view === "settings" ? "Settings" : phone ? "Phone or browser" : view === "links" ? "Linked items" : view === "index" ? "All sections" : editing ? editor.title(view) : here ? here.name : "CheckDeck";
+    $("title").firstElementChild.textContent = view === "settings" ? "Settings" : phone ? "Phone or browser" : view === "links" ? "Linked items" : view === "trouble" ? "Needs a look" : view === "index" ? "All sections" : editing ? editor.title(view) : here ? here.name : "CheckDeck";
     $("title").lastElementChild.style.display = some && !aside && !phone && !files ? "" : "none";
     $("title").setAttribute("aria-expanded", view === "index" || view === "edit-lists");
     $("reset").hidden = $("settings").hidden = editing;
@@ -309,7 +366,7 @@
     }
     Array.prototype.forEach.call(bar.children, function (b, k) { b.setAttribute("aria-pressed", k === state.choice); });
 
-    var key = [state.status, view, state.revision, state["settings/text_size"], view === "list" ? state.section : state.choice, view === "links" && !!state.links, state.note, state.wrong, editing && editor.key()].join();
+    var key = [state.status, view, state.revision, state["settings/text_size"], view === "list" ? state.section : state.choice, view === "links" && !!state.links, view === "trouble" && state.met.map(function (m) { return m === -2 ? 1 : ""; }).join(""), state.note, state.wrong, editing && editor.key()].join();
     if (built !== key) {
       built = key;
       if (!editing) { main.textContent = ""; main.scrollTop = 0; }
@@ -326,6 +383,7 @@
         else { say(main, state.note || "No checklist", remote ? "Make or pick one in CheckDeck's window in X-Plane." : "Make one here, or put a checkdeck.txt in the aircraft's folder and choose Settings, Read the file again.", secret && editButton("Make a checklist", "edit-new")); }
       } else if (view === "index") { buildIndex(main); }
       else if (view === "links") { if (state.links) { buildLinks(main); } }
+      else if (view === "trouble") { buildTrouble(main); }
       else { buildList(main, here); }
       if (!editing) { page = view; }
     }
@@ -340,7 +398,9 @@
       b.classList.toggle("full", n === s.count);
       b.classList.toggle("here", s === here);
     });
+    if (some && view === "index") { drawNotice(sections.filter(inPlay)); }
     if (!here || !list) { return; }
+    drawNotice([here]);
 
     var bits = $("track").children, first = seen < 0, moved = 0;
     main.querySelectorAll(".row").forEach(function (row) {
@@ -349,7 +409,13 @@
       row.classList.toggle("done", !!t);
       row.classList.toggle("now", now);
       row.classList.toggle("odd", odd);
-      row.querySelector(".panel").textContent = odd ? "Not set in the aircraft yet" : it.panel;
+      var warn = state.met[i] === -2 || !!it.problem, panel = row.querySelector(".panel");
+      if (warn !== row.classList.contains("warn")) {
+        row.classList.toggle("warn", warn);
+        if (warn) { paint(row.firstElementChild, WARN); } else { row.firstElementChild.lastElementChild.remove(); }
+      }
+      row.title = !warn ? "" : state.met[i] === -2 ? "Cannot check itself: tick it by hand" : "A line of this item was left out";
+      panel.textContent = odd ? "Not set in the aircraft yet" : it.panel;
       row.firstElementChild.setAttribute("aria-pressed", !!t);
       var eye = row.querySelector(".eye");
       if (eye) { eye.setAttribute("aria-pressed", state.look_at === i); }
@@ -394,7 +460,7 @@
   }
   $("editMenu").onclick = $("choose").onclick = openEditor;
   $("edit").onclick = function () { if (state.profile) { menu($("editMenu").hidden ? "editMenu" : ""); } else { show("edit-files"); } };
-  $("settings").onclick = function () { show(view === "settings" || view === "links" ? "list" : "settings"); };
+  $("settings").onclick = function () { show(view === "settings" || view === "links" || view === "trouble" ? "list" : "settings"); };
   $("phone").onclick = function () { show(view === "phone" ? "list" : "phone"); };
   $("prev").onclick = function () { show("list"); deck.fire("section/previous"); };
   $("following").onclick = function () { show("list"); deck.fire("section/next"); };

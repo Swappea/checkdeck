@@ -35,7 +35,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (readPressed(all, pressed)) must(!pressed.name.empty());
 
     Imported made;
-    if (importXchecklist(all, "name", "my.acf", made, error)) must(parseProfile(made.text, p, error));
+    if (importXchecklist(all, "name", "my.acf", made, error)) must(parseProfile(made.text, p, error) && !p.problemCount);
 
     error.clear();
     if (!parseProfile(file, p, error)) { must(!error.empty()); return 0; }

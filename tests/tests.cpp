@@ -168,9 +168,13 @@ static void hostile() {
     Condition c;
     CHECK(!parseCondition("a/b = nan", c) && !parseCondition("a/b = inf", c) && !parseCondition("a/b = 1e999", c) && !parseCondition("a/b[-1] = 1", c));
     CHECK(!parseCondition("a/b[99999999999] = 1", c) && parseCondition("a/b[7] >= -.5e1", c) && c.b.number == -5);
-    CHECK(!parseProfile(file("", "  at: nan 0 0"), p, err) && !parseProfile(file("", "  ring: inf"), p, err) && !parseProfile(file("", "  zoom: 1e999"), p, err));
-    CHECK(!parseProfile(file("while looking: sim/operation/failures/rel_engfai0 = 6"), p, err) && err.find("sim/graphics/") != std::string::npos);
-    CHECK(!parseProfile(file("while looking: sim/graphicsx = 1"), p, err) && parseProfile(file("while looking: sim/graphics/view/hide_yoke = 1"), p, err));
+    for (const char *bad : {"  at: nan 0 0", "  ring: inf", "  zoom: 1e999"}) {
+        CHECK(parseProfile(file("", bad), p, err) && p.problemCount == 1);
+        for (const auto &i : p.items) CHECK(i.ring == 0 && i.fov == 0 && i.at.size() < 2);
+    }
+    CHECK(parseProfile(file("while looking: sim/operation/failures/rel_engfai0 = 6"), p, err) && p.looking.empty() && p.problems[0].text.find("sim/graphics/") != std::string::npos);
+    CHECK(parseProfile(file("while looking: sim/graphicsx = 1"), p, err) && p.looking.empty() && parseProfile(file("while looking: sim/graphics/view/hide_yoke = 1"), p, err) && p.looking.size() == 1 && !p.problemCount);
+    CHECK(parseProfile(file("") + [] { std::string s; for (int i = 0; i < 5000; ++i) s += "  nonsense\n"; return s; }(), p, err) && p.problems.size() == 100 && p.problemCount == 5000);
     CHECK(!parseProfile(file("") + std::string(3 << 20, '#'), p, err) && err.find("too large") != std::string::npos);
 
     Edited e;
@@ -357,16 +361,69 @@ int main(int argc, char **argv) {
     CHECK(refuses("", "empty"));
     CHECK(refuses("sw_checklist:Before start", "line 1: a checklist file starts with"));
     CHECK(refuses("checkdeck 1\n", "no items"));
-    CHECK(refuses("checkdeck 1\n[A]\n  when: a/b = 1", "line 3"));
-    CHECK(refuses("checkdeck 1\nBatt | ON", "line 2"));
-    CHECK(refuses("checkdeck 1\n[A]\nonly for: ILS\nx", "not one of the choices"));
-    CHECK(refuses("checkdeck 1\n[A]\na | b | c | d", "three parts"));
-    CHECK(refuses("checkdeck 1\n[A]\n| b", "needs a name"));
-    CHECK(refuses(file("", "  when: nonsense"), "line 5: cannot read"));
-    CHECK(refuses(file("", "  at: 1 2"), "three numbers"));
-    CHECK(refuses(file("", "  at: 1 2 3 4"), "three numbers"));
-    CHECK(refuses(file("", "  ring: big"), "ring needs"));
-    CHECK(refuses(file("", "  wehn: a/b = 1"), "expected when"));
+    CHECK(refuses("checkdeck one\n[A]\na", "starts with") && refuses("checkdeck 1 x\n[A]\na", "starts with") && refuses("checkdeck 0\n[A]\na", "starts with"));
+    // One bad line costs that line, and says so: the rest of the checklist is there.
+    auto leavesOut = [&](const std::string &f, int line, const char *why, int item, size_t items) {
+        return parseProfile(f, p, err) && p.items.size() == items && p.problemCount == 1 && p.problems[0].line == line && p.problems[0].item == item &&
+            p.problems[0].text.find(why) != std::string::npos && (item < 0 || p.items[size_t(item)].problem.find(why) != std::string::npos);
+    };
+    CHECK(leavesOut("checkdeck 1\n[A]\n  when: a/b = 1\na", 3, "belongs to an item", -1, 1) && p.items[0].when.empty());
+    CHECK(leavesOut("checkdeck 1\nBatt | ON\n[A]\na", 2, "expected name", -1, 1));
+    CHECK(leavesOut("checkdeck 1\nseat: 1 2\n[A]\na", 2, "three numbers", -1, 1) && !p.hasSeat);
+    CHECK(leavesOut("checkdeck 1\n[A]\nonly for: ILS\nx", 3, "not one of the choices", -1, 1) && p.sections[0].choice.empty());
+    CHECK(leavesOut("checkdeck 1\n[A]\na\n[B\nb", 4, "goes in [ ]", -1, 2) && p.sections.size() == 2 && p.sections[1].name == "B" && p.sections[1].count == 1);
+    CHECK(leavesOut("checkdeck 1\n[]\na", 2, "goes in [ ]", -1, 1) && p.sections[0].name == "?");
+    CHECK(leavesOut("checkdeck 1\n[A]\na | b | c | d\ne", 3, "three parts", 0, 2) && p.items[0].panel == "c");
+    CHECK(leavesOut("checkdeck 1\n[A]\na\n| b\n  at: 1 2 3", 4, "needs a name", 1, 2) && p.items[0].at.empty() && p.items[1].action == "b");
+    CHECK(leavesOut("checkdeck 1\n[A]\na\n  when: nonsense\n  when: c/d = 1\nb", 4, "cannot read", 0, 2) && p.items[0].unsure && !p.items[1].unsure);
+    CHECK(leavesOut("checkdeck 1\n[A]\na\n  at: 1 2 3 4\n  at: 1 2 3", 4, "three numbers", 0, 1) && p.items[0].at.size() == 1 && !p.items[0].unsure);
+    CHECK(leavesOut("checkdeck 1\n[A]\na\n  ring: big", 4, "ring needs", 0, 1) && leavesOut("checkdeck 1\n[A]\na\n  face: 0 0 0", 4, "face needs", 0, 1) && !p.items[0].hasFace);
+    CHECK(leavesOut("checkdeck 1\n[A]\na\n  wehn: a/b = 1", 4, "expected when", 0, 1) && p.items[0].unsure);
+    CHECK(leavesOut("checkdeck 2\n[A]\na", 1, "newer CheckDeck", -1, 1));
+    CHECK(parseProfile("checkdeck 2\n[A]\na\n  note: new\n  when: a/b = 1\nb\n  when: a/b = 1", p, err) && p.problemCount == 2);
+    CHECK(toJson(p).find("\"lines\":[\"note: new\",\"when: a/b = 1\"],\"problem\":\"line 4: expected when") != std::string::npos && toJson(p).find("],\"problems\":[\"line 1: this checklist is made for a newer CheckDeck") != std::string::npos);
+    {   // What could not be read may have been a condition: such an item leaves the ticking to the pilot
+        Checklist l;
+        l.load(p);
+        const Reader yes = [](const Side &, double &v) { v = 1; return true; };
+        for (int i = 0; i < 9; ++i) l.update(yes, 0.5);
+        CHECK(l.met()[0] == -2 && !l.ticks()[0] && l.met()[1] == 1 && l.ticks()[1] == Checklist::ByItself);
+        l.toggle(0);
+        l.update(yes, 0.5);
+        CHECK(l.ticks()[0] == Checklist::ByHand);
+    }
+    {   // The editor leaves an old mistake where it is, and makes no new one
+        Edited e;
+        const std::string f = "checkdeck 1\n[A]\na\n  wehn: a/b = 1\nb\n";
+        CHECK(edit(f, "item 1\nB", e, err) && e.text == "checkdeck 1\n[A]\na\n  wehn: a/b = 1\nB\n");
+        CHECK(edit(f, "item 0\nA\nwehn: a/b = 1", e, err) && edit(f, "item 0\nA", e, err) && !e.profile.problemCount);
+        CHECK(!edit(f, "item 1\nb\nwehn: a/b = 1", e, err) && err.find("line 6: expected when") == 0);
+        CHECK(!edit(f, "item 1\nb\nwhen: nonsense", e, err) && err.find("line 6: cannot read") == 0);
+        CHECK(edit("checkdeck 1\n[A]\n| x\nb\n", "item 1\nB", e, err) && e.text == "checkdeck 1\n[A]\n| x\nB\n");
+    }
+    {   // An update of the aircraft took a dataref away: that item says so, the others go on
+        CHECK(parseProfile("checkdeck 1\n[A]\ngone\n  when: x/old = 0\n  when: x/new = 1\nthere\n  when: x/new = 1\nhand\n", p, err) && !p.problemCount);
+        bool old = false;
+        const Reader some = [&](const Side &s, double &v) { v = s.name == "x/new"; return s.name == "x/new" || old; };
+        Checklist l;
+        l.load(p);
+        for (int i = 0; i < 20; ++i) l.update(some, 0.5);
+        CHECK(l.met()[0] == -1 && !l.ticks()[0] && l.ticks()[1] == Checklist::ByItself);      // it may only be late
+        for (int i = 0; i < 20; ++i) l.update(some, 0.5);
+        CHECK(l.met()[0] == -2 && !l.ticks()[0] && l.met()[1] == 1 && l.met()[2] == -1);
+        l.setCurrent(0);
+        l.next();
+        CHECK(l.ticks()[0] == Checklist::ByHand && l.current() == 2);
+        l.next();
+        CHECK(l.sectionDone(0));
+        l.restart();
+        old = true;                                        // it comes late, and then goes away in flight
+        for (int i = 0; i < 4; ++i) l.update(some, 0.5);
+        CHECK(l.met()[0] == 1 && l.ticks()[0] == Checklist::ByItself);
+        old = false;
+        for (int i = 0; i < 40; ++i) l.update(some, 0.5);
+        CHECK(l.met()[0] == -2 && l.ticks()[0] == Checklist::ByItself);       // done is done
+    }
 
     std::map<std::string, double> sim{{"x/batt", 0}, {"x/flap", 0}};
     bool present = true;
@@ -444,7 +501,7 @@ int main(int argc, char **argv) {
     sim["x/batt"] = 0; quiet();
     CHECK(l.ticks()[0] == Checklist::ByItself);          // and unticks nothing either
     present = false; run();
-    CHECK(l.met()[0] == -1 && l.ticks()[0] == 0);        // no such dataref: we do not guess
+    CHECK(l.met()[0] == -1 && l.ticks()[0] == Checklist::ByItself);      // no such dataref any more: what was done stays done
     l.restart();
     CHECK(l.current() == 0 && l.ticks()[1] == 0);
     Checklist empty;
@@ -454,7 +511,7 @@ int main(int argc, char **argv) {
     // Where the pilot sits, when the checklist says so
     Profile st;
     CHECK(parseProfile(file("seat: -0.34 0.795 -4.652"), st, err) && st.hasSeat && st.seat.y == 0.795);
-    CHECK(refuses(file("seat: 1 2"), "seat"));
+    CHECK(parseProfile(file("seat: 1 2"), st, err) && !st.hasSeat && st.problemCount == 1);
 
     Settings o, o2;
     o.lookBack = 0; o.left = -1920; o.textSize = 2; o.selfTick = 1;
@@ -483,7 +540,7 @@ int main(int argc, char **argv) {
     CHECK(std::fabs(sd.psi - 270) < 1e-6 && std::fabs(sd.the) < 1e-6);
     CHECK(project(u1, it.at[0], 1920, 1080, x, y, s) && x < 960);
     CHECK(parseProfile(file("while looking: a/b = 0"), st, err) && st.looking.size() == 1);
-    CHECK(refuses(file("while looking: a/b > 0"), "while looking"));
+    CHECK(parseProfile(file("while looking: a/b > 0"), st, err) && st.looking.empty() && st.problemCount == 1);
     CHECK(!project(e, {-0.34, 1.6, -4.0}, 1920, 1080, x, y, s));  // behind us
     Pose a, b; a.psi = 350; b.psi = 10;
     CHECK(std::fabs(std::remainder(blend(a, b, 0.5).psi, 360)) < 1e-6);
@@ -493,7 +550,8 @@ int main(int argc, char **argv) {
         std::ifstream f(argv[i], std::ios::binary);
         std::ostringstream o; o << f.rdbuf();
         Profile q;
-        CHECK(parseProfile(o.str(), q, err));
+        CHECK(parseProfile(o.str(), q, err) && !q.problemCount);
+        for (const auto &x : q.problems) std::printf("%s, line %d: %s\n", argv[i], x.line, x.text.c_str());
         if (q.items.empty()) { std::printf("%s: %s\n", argv[i], err.c_str()); continue; }
         int look = 0, self = 0;
         for (const auto &j : q.items) {

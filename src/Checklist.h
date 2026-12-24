@@ -26,7 +26,11 @@ struct Item {
     double ring = 0;          // radius in metres, 0: one that fits a switch
     std::vector<Condition> when;  // all must be true
     std::vector<std::string> lines;   // all of these as they are in the file, to edit them
+    std::string problem;      // what could not be read here; empty: nothing
+    bool unsure = false;      // that may have been a condition, so it must not tick itself on the others
 };
+
+struct Problem { int line = 0; std::string text; int item = -1; };   // a line that was skipped; item -1: not about one
 
 struct Section {
     std::string name;
@@ -44,10 +48,14 @@ struct Profile {
     std::vector<Condition> looking;     // set while the eye is on, put back after: "sim/... = 1"
     std::vector<Section> sections;
     std::vector<Item> items;
+    std::vector<Problem> problems;      // the first hundred
+    int problemCount = 0;
 };
 
 bool parseCondition(const std::string &text, Condition &out);
-bool parseProfile(const std::string &file, Profile &out, std::string &error);   // the text file, see README
+// The text file, see README. A line it cannot read costs that line, not the checklist: it goes into
+// "problems". False only when there is no checklist to show at all.
+bool parseProfile(const std::string &file, Profile &out, std::string &error);
 bool isFor(const Profile &p, const std::string &acf);   // by .acf file name; a file that names none is for any
 std::string quoted(const std::string &s);               // as a JSON string
 std::string toJson(const Profile &p);                   // for the page
@@ -68,7 +76,9 @@ public:
     int current() const { return current_; }
     int choice() const { return choice_; }
     const std::vector<int> &ticks() const { return ticks_; }
-    const std::vector<int> &met() const { return met_; }  // 1 yes, 0 no, -1 the aircraft cannot tell
+    // 1 yes, 0 no, -1 not known (nothing to go by, or not yet), -2 it should tell and cannot:
+    // a dataref the aircraft does not have, or a line that could not be read
+    const std::vector<int> &met() const { return met_; }
 
     void restart();
     void setCurrent(int item);
@@ -96,5 +106,6 @@ private:
     int current_ = -1, choice_ = 0;
     std::vector<int> ticks_, met_;
     std::vector<double> since_;   // how long the condition has been true
+    std::vector<double> silent_;  // how long the aircraft has not had one of its datarefs
     std::vector<char> refused_;   // unticked by hand: leave it alone until it changes
 };

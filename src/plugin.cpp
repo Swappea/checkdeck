@@ -63,6 +63,7 @@ std::string file;        // where it was read from, below the X-Plane folder
 fs::path filePath;       // the same, whole
 std::string fileText;    // and what was in it
 std::string note;        // what is wrong, when there is no checklist
+int silentTold = 0;      // how many items the log says cannot check themselves
 
 void say(const std::string &s) { XPLMDebugString(("CheckDeck: " + s + "\n").c_str()); }
 
@@ -92,8 +93,18 @@ double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clo
 
 // ---- datarefs we read ----
 
-struct Ref { XPLMDataRef ref = nullptr; int type = 0; double asked = -1e9; };
+struct Ref { XPLMDataRef ref = nullptr; int type = 0; double asked = -1e9, last = 0, checked = -1e9; bool there = false; };
 std::map<std::string, Ref> refs;
+
+// When the plugin behind a dataref goes away, X-Plane gives 0 for it from then on, and
+// "Generator OFF" would tick itself. Asking is slow, so only at a new 0, and then now and then.
+bool lost(Ref &r, double value) {
+    const double now = clockNow();
+    if (value == 0 && (r.last != 0 || now - r.checked > 2)) { r.there = XPLMIsDataRefGood(r.ref); r.checked = now; }
+    else if (value != 0) r.there = true;
+    r.last = value;
+    return !r.there;
+}
 
 bool readSide(const Side &s, double &out) {
     Ref &r = refs[s.name];
@@ -109,15 +120,15 @@ bool readSide(const Side &s, double &out) {
     if (s.index >= 0 || !(r.type & (xplmType_Double | xplmType_Float | xplmType_Int))) {
         const int at = std::max(0, s.index);
         float f = 0; int i = 0;
-        if (r.type & xplmType_FloatArray) { if (XPLMGetDatavf(r.ref, &f, at, 1) != 1) return false; out = f; return true; }
-        if (r.type & xplmType_IntArray) { if (XPLMGetDatavi(r.ref, &i, at, 1) != 1) return false; out = i; return true; }
+        if (r.type & xplmType_FloatArray) { if (XPLMGetDatavf(r.ref, &f, at, 1) != 1) return false; out = f; return !lost(r, out); }
+        if (r.type & xplmType_IntArray) { if (XPLMGetDatavi(r.ref, &i, at, 1) != 1) return false; out = i; return !lost(r, out); }
         return false;
     }
     if (r.type & xplmType_Double) out = XPLMGetDatad(r.ref);
     else if (r.type & xplmType_Float) out = XPLMGetDataf(r.ref);
     else if (r.type & xplmType_Int) out = XPLMGetDatai(r.ref);
     else return false;
-    return true;
+    return !lost(r, out);
 }
 
 // ---- the eye ----
@@ -1095,8 +1106,10 @@ void loadForAircraft() {
         fileText = text;
         note.clear();
         say("using " + file + ": " + std::to_string(p.items.size()) + " items for " + acf);
+        for (const auto &x : p.problems) say("left out, line " + std::to_string(x.line) + ": " + x.text);
         json = toJson(p);
         list.load(std::move(p));
+        silentTold = 0;
         break;
     }
     if (!list.loaded()) say(note);
@@ -1764,6 +1777,24 @@ void loadFont() {
 
 double lastCheck = 0;
 bool told = false;
+
+// For the log: what this aircraft does not have, after an update of it for instance.
+void tellSilent() {
+    const auto &met = list.met();
+    const int silent = int(std::count(met.begin(), met.end(), -2));
+    if (silent == silentTold) return;
+    silentTold = silent;
+    if (!silent) return;
+    std::set<std::string> names;
+    for (size_t i = 0; i < met.size(); ++i) {
+        if (met[i] != -2) continue;
+        double v = 0;
+        for (const auto &w : list.profile().items[i].when) for (const Side *s : {&w.a, &w.b}) if (!s->name.empty() && !readSide(*s, v)) names.insert(s->name);
+    }
+    std::string all;
+    for (const auto &x : names) all += " " + x;
+    say(std::to_string(silent) + " items cannot check themselves." + (all.empty() ? "" : " This aircraft does not have:" + all));
+}
 double loading = 0;        // since when the old aircraft is gone and the new one not there yet; 0: it is there
 
 void everyFrame() {
@@ -1776,6 +1807,7 @@ void everyFrame() {
         const bool done = list.sectionDone(list.sectionOf(before));
         list.update(readSide, std::clamp(now - lastCheck, 0.0, 0.5), settings.selfTick);
         lastCheck = now;
+        tellSilent();
         // The switch was just set while we looked at it: on to the next one.
         if (look.on() && look.item == before && list.current() != before) follow(true);
         else if (!done && look.on() && look.item == before && list.sectionDone(list.sectionOf(before))) goHome();
