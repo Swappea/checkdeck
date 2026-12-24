@@ -526,11 +526,24 @@ var CheckDeckEditor = function (app) {
   });
 
   function writing() { var f = document.activeElement; return !!(f && f.dataset && f.dataset.field); }
-  // X-Plane's own keys work again as soon as nothing is being typed.
+  // A click gives the page the keys by itself. Asking X-Plane for them as well takes the focus
+  // away from the browser, and then it draws neither the text cursor nor the outline. So we
+  // only ask where no click did it, and always for the window outside X-Plane.
   if (app.ours) {
-    document.addEventListener("focusin", function (e) { if (e.target.dataset.field) { app.deck().set("keyboard", 1); } });
+    var keys = function (on) { app.deck().set("keyboard", on); };
+    document.addEventListener("focusin", function (e) {
+      if (!e.target.dataset.field) { return; }
+      if (app.away) { keys(1); return; }
+      setTimeout(function () { if (writing() && !document.hasFocus() && !state().keyboard) { keys(1); } }, 150);
+    });
     document.addEventListener("focusout", function () {
-      setTimeout(function () { if (!writing()) { app.deck().set("keyboard", 0); } }, 60);
+      // X-Plane's own keys work again as soon as nothing is being typed. Asking and giving
+      // back is what takes them from the browser.
+      setTimeout(function () {
+        if (writing()) { return; }
+        if (!app.away && document.hasFocus()) { keys(1); }
+        setTimeout(function () { if (!writing()) { keys(0); } }, 100);
+      }, 60);
       // A window outside X-Plane keeps the keys, whatever we ask for.
       setTimeout(function () { if (!writing() && state().keyboard && app.view() !== "list") { word("Your keys still go to this window. Click in X-Plane to use them there."); } }, 1500);
     });

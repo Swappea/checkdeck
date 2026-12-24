@@ -19,7 +19,10 @@
   var deck, state = { status: "waiting" };
   var view = "list", page = "", sections = [], built = "", seen = -1;
   var away = location.hash === "#outside";       // in the window outside X-Plane
-  var ours = away || (window.xplane && xplane.frame);      // in the plugin's windows; not in a browser
+  // In the plugin's windows; not in a browser. X-Plane once gave the page no
+  // xplane.frame, and without the address it then had no close button.
+  var ours = !!(away || (window.xplane && xplane.frame) || /^file:.*\/plugins\/[^\/]+\/com\.checkdeck\.efb\//i.test(location.href));
+  function frame(word) { if (window.xplane && xplane.frame) { xplane.frame(word); } }
 
   function make(tag, cls, text) {
     var e = document.createElement(tag);
@@ -358,9 +361,9 @@
   // mouse itself: under a moving window the page's own coordinates are no use.
   if (ours) {
     var held = false;
-    var drop = function () { if (held) { held = false; ours("drop"); } };
+    var drop = function () { if (held) { held = false; frame("drop"); } };
     $("top").addEventListener("pointerdown", function (e) {
-      if (e.button === 0 && !e.target.closest("button, .menu") && document.documentElement.dataset.frame === "own") { held = true; ours("drag"); }
+      if (e.button === 0 && !e.target.closest("button, .menu") && document.documentElement.dataset.frame === "own") { held = true; frame("drag"); }
     });
     window.addEventListener("pointerup", drop);
     window.addEventListener("pointermove", function (e) { if (!e.buttons) { drop(); } });
@@ -368,7 +371,7 @@
     $("pop").onclick = function () { deck.fire("window_pop_out"); };
   }
 
-  var editor = CheckDeckEditor({ make: make, svg: svg, show: show, draw: draw, ours: ours, view: function () { return view; },
+  var editor = CheckDeckEditor({ make: make, svg: svg, show: show, draw: draw, ours: ours, away: away, view: function () { return view; },
     state: function () { return state; }, deck: function () { return deck; }, sections: function () { return sections; } });
 
   var host = "127.0.0.1:8086";

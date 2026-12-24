@@ -26,4 +26,5 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `XPLMGetElapsedTime` stands still while X-Plane is paused and starts again when a flight loads. Wait on `clockNow()`.
 - In an outside view `pilots_head_psi` and `_the` are the outside camera's. Do not take them for the pilot's, and do not set them there: X-Plane then jumps into the cockpit, for a moment inside the pilot figure's head. A check of where the view starts and ends does not show that; record a video and look at its frames.
 - X-Plane's own keys stop working while a page has the keyboard: only take it for a text field, and give it back.
+- A click in the page already gives it the keyboard. `XPLMTakeKeyboardFocus` after that takes the focus from the browser: typing still works, but the text cursor and the outline are gone. Focus set by a script does not show this; it takes real clicks.
 - The editor writes somebody's own file. Never write one that does not read back, and never over a file that changed since it was read.
