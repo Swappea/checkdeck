@@ -1,9 +1,10 @@
 // Throws broken files and broken changes at everything that reads what somebody else wrote.
 // Built with clang's fuzzer by the Review workflow:
-//   clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -Isrc tests/fuzz.cpp src/Checklist.cpp src/Edit.cpp src/Import.cpp src/Settings.cpp
+//   clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -Isrc tests/fuzz.cpp src/Checklist.cpp src/Edit.cpp src/Import.cpp src/Phone.cpp src/Settings.cpp
 #include "Checklist.h"
 #include "Edit.h"
 #include "Import.h"
+#include "Phone.h"
 #include "Settings.h"
 
 #include <cstdint>
@@ -27,6 +28,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
     Profile p;
     std::string error;
+    Asked asked;
+    size_t used = 0;
+    if (readAsked(all, asked, used) == Reading::Done) must(used <= all.size() && asked.body.size() <= 64);
+    Pressed pressed;
+    if (readPressed(all, pressed)) must(!pressed.name.empty());
+
     Imported made;
     if (importXchecklist(all, "name", "my.acf", made, error)) must(parseProfile(made.text, p, error));
 

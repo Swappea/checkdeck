@@ -6,6 +6,7 @@
 #include "Import.h"
 #include "Link.h"
 #include "Number.h"
+#include "Phone.h"
 #include "Settings.h"
 
 #if IBM
@@ -26,6 +27,7 @@
 #include <XPLMUtilities.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -490,17 +492,30 @@ void showRing() {
 // a file. So a change needs the key, which our own windows get and which lies in a file, where
 // a web page cannot read it.
 std::string key;
+std::string code;          // and the one for a phone, which lets it tick and look: see Phone.h
+
+fs::path keyFile() { return fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.key"; }
+void saveKey() {
+    std::ofstream f(keyFile(), std::ios::binary | std::ios::trunc);
+    f << key << "\n" << code << "\n";
+    if (!f.flush()) say("could not write " + keyFile().u8string());       // then they are new ones next time
+}
 
 void findKey() {
-    const fs::path at = fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.key";
-    key = slurp(at).substr(0, 32);
-    if (key.size() == 32 && key.find_first_not_of("0123456789abcdef") == std::string::npos) return;
-    std::random_device chance;
+    std::istringstream had(slurp(keyFile()));
     key.clear();
-    for (int i = 0; i < 32; ++i) key += "0123456789abcdef"[chance() & 15];
-    std::ofstream f(at, std::ios::binary | std::ios::trunc);
-    f << key << "\n";
-    if (!f.flush()) say("could not write " + at.u8string());       // then it is a new one next time
+    code.clear();
+    had >> key >> code;
+    const bool goodKey = key.size() == 32 && key.find_first_not_of("0123456789abcdef") == std::string::npos;
+    const bool goodCode = code.size() == 9 && code[4] == '-' && std::all_of(code.begin(), code.end(), [](unsigned char c) { return std::isalnum(c) || c == '-'; });
+    if (goodKey && goodCode) return;
+    if (!goodCode) code = newCode();
+    if (!goodKey) {
+        std::random_device chance;
+        key.clear();
+        for (int i = 0; i < 32; ++i) key += "0123456789abcdef"[chance() & 15];
+    }
+    saveKey();
 }
 
 // ---- the checklist window ----
@@ -516,6 +531,18 @@ std::string fileUrl(const fs::path &p) {
         else { out += '%'; out += hex[c >> 4]; out += hex[c & 15]; }
     }
     return out;
+}
+
+Phone phone;               // the checklist on a phone or in a browser, while the pilot wants that
+
+// What our windows get in their address, and nobody else: neither is in a dataref or in the log.
+std::string forPage() {
+    return "key=" + key + "&code=" + code + "&phone=" + std::to_string(settings.phone) + "&at=" + phone.address();
+}
+std::string forOutside(const std::string &open = "") {        // the same, for outside.html
+    std::string s = forPage() + open;
+    std::replace(s.begin(), s.end(), '&', ',');
+    return s;
 }
 
 int madeOwn = 0;           // the frame the window was made with
@@ -694,7 +721,7 @@ bool makeAway(int wide, int high) {
     p.contentType = xplm_WindowContentTypeBrowser;
     away = XPLMCreateAvionicsEx(&p);
     if (!away) { say("X-Plane could not open the window outside"); return false; }
-    XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kPage / "outside.html") + "?" + shownSize(wide, high) + "," + key).c_str());
+    XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kPage / "outside.html") + "?" + shownSize(wide, high) + "," + forOutside()).c_str());
     return true;
 }
 
@@ -756,7 +783,7 @@ void showInside() {
     XPLMSetWindowTitle(page, "CheckDeck");
     XPLMSetWindowResizingLimits(page, 400, 320, 1100, 1600);
     XPLMWindowAddBrowserFunction(page, "frame", onFrame, nullptr);
-    XPLMWindowSetURL(page, (fileUrl(pluginFolder() / kPage / "index.html") + "?key=" + key).c_str());
+    XPLMWindowSetURL(page, (fileUrl(pluginFolder() / kPage / "index.html") + "?" + forPage()).c_str());
 }
 
 void moveOutOrIn() {
@@ -764,6 +791,13 @@ void moveOutOrIn() {
     if (!pageShown()) { showPage(true); return; }
     saveSettings();
     if (settings.outside) goIn(); else goOut();
+}
+
+// Both windows again, with what is new in their address, and on the page where it was asked for.
+void tellPages() {
+    const std::string open = "&open=phone";
+    if (page) XPLMWindowSetURL(page, (fileUrl(pluginFolder() / kPage / "index.html") + "?" + forPage() + open).c_str());
+    if (away) XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kPage / "outside.html") + "?" + shownSize(fitWide, fitHigh) + "," + forOutside(open)).c_str());
 }
 
 double openAt = 0;         // when to open it for the aircraft that was just loaded
@@ -1201,6 +1235,55 @@ void runWatch() {
 
 // The first line is "id" and "revision" of the page that asks, and the key. The rest is the
 // change (Edit.h) or one of ours. The answer, with the same id, is in checkdeck/edit_state.
+// ---- the phone ----
+
+void startPhone() {
+    phone.stop();
+    if (!settings.phone) return;
+    const std::string html = "text/html; charset=utf-8", css = "text/css; charset=utf-8", js = "text/javascript; charset=utf-8";
+    const std::vector<std::array<std::string, 3>> files = {{"/", "index.html", html}, {"/app.css", "app.css", css}, {"/typing.js", "typing.js", js},
+        {"/edit.js", "edit.js", js}, {"/app.js", "app.js", js}, {"/link.js", "remote.js", js}};      // out there the line goes to us, not to X-Plane
+    Page p;
+    for (const auto &f : files) p[f[0]] = {f[2], slurp(pluginFolder() / kPage / f[1])};
+    for (const char *f : {"Roboto-Regular", "Roboto-Bold", "RobotoCondensed-Regular"}) {       // X-Plane's, where app.css looks for them
+        std::string data = slurp(fs::u8path(systemPath()) / "Resources" / "fonts" / (std::string(f) + ".ttf"));
+        if (!data.empty()) p["/fonts/" + std::string(f) + ".ttf"] = {"font/ttf", std::move(data)};
+    }
+    if (!phone.start(settings.phone == 2, code, std::move(p))) { say("could not start the page for a phone"); return; }
+    say(settings.phone == 2 ? "the checklist can be opened in the home network" : "the checklist can be opened in a browser on this PC");
+}
+void setPhone(int v) {
+    settings.phone = v;
+    saveSettings();
+    startPhone();
+    tellPages();
+}
+
+std::string numbers(const std::vector<int> &v) {
+    std::string out = "[";
+    for (int n : v) out += (out.size() > 1 ? "," : "") + std::to_string(n);
+    return out + "]";
+}
+const Item *item();
+int section();
+bool runCommand(const std::string &name);
+
+// What was pressed out there, and what there is to see. Phone.h only lets through what is on its list.
+void runPhone() {
+    if (!phone.on()) return;
+    for (const auto &p : phone.pressed()) {
+        if (!p.number) runCommand("checkdeck/" + p.name);
+        else if (XPLMDataRef r = XPLMFindDataRef(("checkdeck/" + p.name).c_str())) XPLMSetDatai(r, p.value);
+    }
+    static int of = -1;
+    if (of != revision) { of = revision; phone.tell("list", json.empty() ? "null" : json); }
+    phone.tell("state", "{\"revision\":" + std::to_string(revision) + ",\"name\":" + ::quoted(list.profile().name) + ",\"note\":" + ::quoted(note) +
+        ",\"ticks\":" + numbers(list.ticks()) + ",\"met\":" + numbers(list.met()) + ",\"current\":" + std::to_string(list.current()) +
+        ",\"current_has_view\":" + std::to_string(int(item() && !item()->at.empty())) + ",\"section\":" + std::to_string(section()) +
+        ",\"choice\":" + std::to_string(list.choice()) + ",\"look_at\":" + std::to_string(look.on() ? look.item : -1) +
+        ",\"settings/self_tick\":" + std::to_string(settings.selfTick) + ",\"settings/look_back_seconds\":" + std::to_string(settings.lookBack) + "}");
+}
+
 void onEdit(const std::string &asked) {
     std::istringstream in(asked);
     std::string first, word, given;
@@ -1231,6 +1314,8 @@ void onEdit(const std::string &asked) {
     else if (word == "watch_set") readWatch(true);
     else if (word == "watch_back") readWatch(false);
     else if (word == "watch_end") watch = Watch();
+    else if (word == "phone") setPhone(rest == "2" ? 2 : rest == "1");
+    else if (word == "phone_code") { code = newCode(); saveKey(); startPhone(); tellPages(); }
     else if (word == "files") listFiles();
     else if (word == "use") useFile(rest);
     else if (word == "create") {               // where, and from what; its name in the next line
@@ -1308,6 +1393,11 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
     {"checkdeck/window_pop_out", "Move the checklist out of X-Plane, or back in", moveOutOrIn, nullptr},
     {"checkdeck/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
 };
+
+bool runCommand(const std::string &name) {
+    for (const auto &c : commands) if (name == c.name) { safely(c.name, c.run); return true; }
+    return false;
+}
 
 int onCommand(XPLMCommandRef, XPLMCommandPhase phase, void *c) {
     const Command *command = static_cast<Command *>(c);
@@ -1511,6 +1601,7 @@ void everyFrame() {
         if (look.on() && look.item == before && list.current() != before) follow(true);
         else if (!done && look.on() && look.item == before && list.sectionDone(list.sectionOf(before))) goHome();
     }
+    runPhone();
     moveView();
     runPick();
     runWatch();
@@ -1521,7 +1612,7 @@ void everyFrame() {
 
 float tick(float, float, int, void *) {
     safely("a frame", everyFrame);
-    return look.state == Look::Off && !drag.on && !pick.on() ? 0.2f : -1.0f;
+    return look.state == Look::Off && !drag.on && !pick.on() ? (phone.on() ? 0.05f : 0.2f) : -1.0f;
 }
 
 void lookBackNow() {
@@ -1568,12 +1659,14 @@ PLUGIN_API int XPluginEnable() {
         settings.read(slurp(settingsFile()));
         saved = settings;
         told = false;
+        startPhone();
         loadForAircraft();
     });
     return 1;
 }
 
 PLUGIN_API void XPluginDisable() {
+    phone.stop();
     lookBackNow();
     runPick();
     saveSettings();

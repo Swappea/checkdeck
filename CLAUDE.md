@@ -12,9 +12,10 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `src/Edit.*`: changes to a checklist file, line by line, so that comments and everything else in it stay.
 - `src/Import.*`: makes a checklist out of one for Xchecklist.
 - `src/Link.*`: which dataref is most likely the switch that was moved.
+- `src/Phone.*`: the small web server for a phone or a browser, with its own thread. Off until the pilot turns it on. No X-Plane in it: its thread must never call X-Plane.
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/plugin.cpp`: everything that touches X-Plane.
-- `page/`: the page in the window. It keeps no state of its own: it shows the plugin's datarefs and writes them. `edit.js` is the editor, `typing.js` puts in the letters X-Plane does not deliver.
+- `page/`: the page in the window. It keeps no state of its own: it shows the plugin's datarefs and writes them. `edit.js` is the editor, `remote.js` stands in for `link.js` on a phone, `typing.js` puts in the letters X-Plane does not deliver.
 
 ## Rules
 
@@ -28,4 +29,5 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - In an outside view `pilots_head_psi` and `_the` are the outside camera's. Do not take them for the pilot's, and do not set them there: X-Plane then jumps into the cockpit, for a moment inside the pilot figure's head. A check of where the view starts and ends does not show that; record a video and look at its frames.
 - X-Plane's own keys stop working while a page has the keyboard: only take it for a text field, and give it back.
 - A click in the page already gives it the keyboard. `XPLMTakeKeyboardFocus` after that takes the focus from the browser: typing still works, but the text cursor and the outline are gone. Focus set by a script does not show this; it takes real clicks.
+- Nothing secret in a dataref: X-Plane's web server shows all of them to every web page open on the PC. The windows get the key and the code in their address.
 - The editor writes somebody's own file. Never write one that does not read back, and never over a file that changed since it was read.

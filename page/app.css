@@ -34,6 +34,7 @@ svg { display: block; width: 1.5em; height: 1.5em; fill: none; stroke: currentCo
 .icon { flex: none; display: grid; place-items: center; width: 2.4em; height: 2.4em; border-radius: 50%; color: var(--soft); }
 .icon:hover:enabled, .icon[aria-expanded=true] { background: var(--card); color: var(--text); }
 
+.icon.on { color: var(--set); }
 .icon.in svg { transform: rotate(180deg); }
 
 /* Top: which checklist, how far along it is */
@@ -164,6 +165,11 @@ footer button:hover:enabled { background: var(--lift); }
   #look span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::after { transition: none !important; } }
+
+.about p.code { margin: .1em 0 .5em; color: var(--text); font-size: 1.7em; font-weight: 700; letter-spacing: .06em; user-select: text; -webkit-user-select: text; }
+.about p.at { color: var(--set); font-size: 1.15em; user-select: text; -webkit-user-select: text; }
+.pair { max-width: 25em; margin: 10vh auto 0; }
+.pair .bad { color: var(--ring); }
 
 /* Editing: the same rows, with a grip in place of the ring */
 #choose button { flex: 1; }
