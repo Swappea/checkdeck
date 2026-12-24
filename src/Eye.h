@@ -15,3 +15,9 @@ Vec3 rayAt(const Pose &p, double x, double y, double width, double height);   //
 bool meet(const Pose &a, const Vec3 &alongA, const Pose &b, const Vec3 &alongB, Vec3 &at, double &miss);
 Pose aside(const Pose &p, const Vec3 &along);   // a little to the side, for a second look at what is there
 double apart(const Pose &a, const Pose &b);
+
+// The ring as a thing in the cockpit, for VR: ring/ring.obj has it in these sizes, first all
+// "not set", then all "set". It hangs a little in front of the control and faces the eye.
+constexpr double kRings[] = {0.021, 0.035, 0.06, 0.11};
+int ringShape(double radius, bool good);
+Pose ringAt(const Vec3 &at, const Vec3 &eye, double radius);

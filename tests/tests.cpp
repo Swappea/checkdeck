@@ -220,6 +220,15 @@ sw_checklist:Nothing here
     CHECK(!importXchecklist("sw_item:x|y:" + std::string(100000, '(') + "a/b:1", "N", "a", r, err) || r.linked == 0);
 }
 
+static void ringing() {
+    CHECK(ringShape(0.021, false) == 0 && ringShape(0.03, false) == 1 && ringShape(9, false) == 3 && ringShape(0.06, true) == 6);
+    const Pose ahead = ringAt({0, 0, -2}, {0, 0, -1}, 0.02), below = ringAt({0, -1, 0}, {0, 0, 0}, 0.02), right = ringAt({1, 0, 0}, {0, 0, 0}, 0.02);
+    CHECK(std::fabs(ahead.z + 1.983) < 1e-9 && std::fabs(ahead.psi) < 1e-9 && std::fabs(ahead.the) < 1e-9);
+    CHECK(std::fabs(below.the + 90) < 1e-9 && std::fabs(right.psi - 90) < 1e-9 && right.x < 1);
+    const Pose same = ringAt({1, 1, 1}, {1, 1, 1}, 0.02);
+    CHECK(std::isfinite(same.x) && std::isfinite(same.psi) && std::isfinite(same.the));
+}
+
 // ---- the phone ----
 
 #ifdef _WIN32
@@ -307,6 +316,7 @@ int main(int argc, char **argv) {
     hostile();
     importing();
     phoning();
+    ringing();
     Condition c;
     CHECK(parseCondition("sim/a/b[3] >= 1.5", c) && c.a.name == "sim/a/b" && c.a.index == 3 && c.op == 'g' && c.b.number == 1.5);
     CHECK(parseCondition("a/b=c/d", c) && c.b.name == "c/d");
