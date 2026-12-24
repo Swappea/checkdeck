@@ -10,7 +10,7 @@ Parking brake | SET | Lower panel
   at: -0.265 -0.261 -0.496
   face: 0 0.3 1
   ring: 0.05
-  when: sim/cockpit2/controls/parking_brake_ratio > 0.5
+  when: sim/cockpit2/controls/wheel_brake_ratio > 0.5
 Fuel selector | BOTH | Floor
   at: 0 -0.497 -0.441
   face: 0 1 0.5
