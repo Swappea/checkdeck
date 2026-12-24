@@ -67,6 +67,40 @@ bool project(const Pose &p, const Vec3 &at, double w, double h, double &x, doubl
     return true;
 }
 
+Vec3 rayAt(const Pose &p, double x, double y, double w, double h) {
+    const double a = p.psi * kRad, b = p.the * kRad, f = w / 2 / std::tan(p.fov / 2 * kRad);
+    const double right = (x - w / 2) / f, up = (y - h / 2) / f, ahead = std::cos(b) - up * std::sin(b);
+    const Vec3 d{right * std::cos(a) + ahead * std::sin(a), up * std::cos(b) + std::sin(b), right * std::sin(a) - ahead * std::cos(a)};
+    const double n = len(d);
+    return {d.x / n, d.y / n, d.z / n};
+}
+
+bool meet(const Pose &a, const Vec3 &u, const Pose &b, const Vec3 &v, Vec3 &at, double &miss) {
+    const Vec3 w{a.x - b.x, a.y - b.y, a.z - b.z};
+    auto dot = [](const Vec3 &p, const Vec3 &q) { return p.x * q.x + p.y * q.y + p.z * q.z; };
+    const double uv = dot(u, v), uw = dot(u, w), vw = dot(v, w), d = 1 - uv * uv;
+    if (d < 1e-5) return false;                 // looking the same way: they could cross anywhere
+    const double s = (uv * vw - uw) / d, t = (vw - uv * uw) / d;
+    if (s < 0.05 || t < 0.05 || s > 5) return false;
+    const Vec3 p{a.x + u.x * s, a.y + u.y * s, a.z + u.z * s}, q{b.x + v.x * t, b.y + v.y * t, b.z + v.z * t};
+    at = {(p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2};
+    miss = len(sub(p, q));
+    return true;
+}
+
+// Towards the middle of the aircraft, where there is room, and turned so that what is
+// about half a metre along that line stays in view.
+Pose aside(const Pose &p, const Vec3 &along) {
+    const double a = p.psi * kRad, step = p.x * std::cos(a) > 0 ? -0.16 : 0.16;
+    Pose q = p;
+    q.x += std::cos(a) * step;
+    q.z += std::sin(a) * step;
+    const Vec3 to = sub({p.x + along.x * 0.6, p.y + along.y * 0.6, p.z + along.z * 0.6}, {q.x, q.y, q.z});
+    if (std::hypot(to.x, to.z) > 0.15) q.psi = std::fmod(std::atan2(to.x, -to.z) / kRad + 360, 360);
+    q.the = std::asin(std::clamp(to.y / std::max(len(to), 0.001), -1.0, 1.0)) / kRad;
+    return q;
+}
+
 double apart(const Pose &a, const Pose &b) {
     return len(sub({a.x, a.y, a.z}, {b.x, b.y, b.z})) +
            (std::fabs(turnTo(a.psi, b.psi)) + std::fabs(a.the - b.the)) / 100;

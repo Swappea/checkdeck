@@ -1,0 +1,527 @@
+// Making and changing checklists in the window. Every change is saved at once, by the plugin,
+// into the checklist's own file; Undo takes it back. "app" is what app.js lends us.
+var CheckDeckEditor = function (app) {
+  "use strict";
+  var make = app.make, svg = app.svg;
+  var GRIP = svg('<path d="M7 9h10M7 15h10"/>'), GO = svg('<path d="M9.5 6l6 6-6 6"/>');
+  var UNDO = svg('<path d="M9 6L4.5 10.5 9 15M5 10.5h9.5a4.5 4.5 0 0 1 0 9H10"/>');
+  var BIN = svg('<path d="M5 7.5h14M10 7V5h4v2M7 7.5l.8 11.5h8.4L17 7.5M10.5 11v4.5M13.5 11v4.5"/>');
+  var RINGS = [["0.015", "Small"], ["", "Medium"], ["0.05", "Large"]];
+  var section = 0, item = -1;            // what is being edited
+  var use = null, typing = false, shelf = null, where = null;   // see listForm, linkCard, eyeCard, buildNew
+  var queue = [], busy = null, id = Math.floor(Date.now() / 1000) % 1000000000;
+  var refused = 0, picked = "", picking = false, wordTimer = 0;       // picking: it was this page that asked
+
+  function state() { return app.state(); }
+  function edited() { return state().edit_state || { pick: {}, watch: {}, undo: 0 }; }
+  function lists() { return app.sections(); }
+  function here() { return lists()[section] || lists()[0]; }
+  function thing() { var s = here(); return s && s.items[item - s.first]; }
+
+  // ---- asking the plugin ----
+
+  // One at a time: the next change is worded when the last one is in, so its numbers are right.
+  function ask(words, then) { queue.push({ words: words, then: then }); pump(); }
+  function pump() {
+    if (busy || !queue.length) { return; }
+    busy = queue.shift();
+    var text = busy.words();
+    if (!text) { busy = null; pump(); return; }
+    busy.id = ++id;
+    if (!app.deck().edit(id, text)) { busy = null; queue = []; word("X-Plane is not there. That was not saved.", true); }
+  }
+  // Called whenever the plugin has something new.
+  function heard() {
+    var e = edited();
+    if (state().status !== "live") { busy = null; queue = []; return; }
+    if (busy && e.id === busy.id && state().revision >= e.revision) {
+      var done = busy;
+      busy = null;
+      if (e.error) { queue = []; word(e.error, true); refused++; }        // the page shows what is saved again
+      else {
+        if (e.section >= 0) { section = e.section; }
+        if (e.item >= 0) { item = e.item; }
+        if (done.then) { done.then(e); }
+      }
+      pump();
+    }
+    var step = (e.pick || {}).step || "";
+    if (step !== picked) {
+      picked = step;
+      if (step === "done" && picking) { picking = false; gotPlace(e.pick); }
+      if (step === "missed" && picking) { picking = false; word("Those two clicks were not at the same place. Try again, a bit more exactly.", true); }
+    }
+  }
+
+  function word(text, bad, undo) {
+    var w = document.getElementById("word");
+    w.textContent = "";
+    w.className = bad ? "bad" : "";
+    w.appendChild(make("span", "", text));
+    if (undo) { w.appendChild(button("Undo", "undo")); }
+    w.hidden = false;
+    clearTimeout(wordTimer);
+    wordTimer = setTimeout(function () { w.hidden = true; }, bad ? 9000 : 6000);
+  }
+
+  // ---- an item, as the file has it ----
+
+  function lines(it, keys) { return (it.lines || []).filter(function (l) { return keys.indexOf(l.split(":")[0].trim().toLowerCase()) >= 0; }); }
+  function without(it, keys) { return (it.lines || []).filter(function (l) { return keys.indexOf(l.split(":")[0].trim().toLowerCase()) < 0; }); }
+  function value(it, key) { var l = lines(it, [key])[0]; return l ? l.slice(l.indexOf(":") + 1).trim() : ""; }
+  // "|" separates the parts of an item in the file, so it cannot be in one.
+  function clean(s) { return s.replace(/\|/g, "/").replace(/\s+/g, " ").trim(); }
+  function itemText(it, more) {
+    var parts = [it.text, it.action, it.panel].map(clean);
+    while (parts.length > 1 && !parts[parts.length - 1]) { parts.pop(); }
+    return parts.join(" | ") + (more || it.lines || []).map(function (l) { return "\n" + l; }).join("");
+  }
+  function saveLines(change, then) {
+    ask(function () { var it = thing(); return it && "item " + item + "\n" + itemText(it, change(it)); }, then);
+  }
+
+  // ---- pieces of a page ----
+
+  function button(text, act, cls) { var b = make("button", cls || "", text); b.dataset.edit = act; return b; }
+  function round(icon, act, title) { var b = make("button", "icon"); b.innerHTML = icon; b.dataset.edit = act; b.title = title; b.setAttribute("aria-label", title); return b; }
+  function card(title, text) {
+    var c = make("section", "card about");
+    if (title) { c.appendChild(make("p", "", title)); }
+    if (text) { c.appendChild(make("p", "", text)); }
+    return c;
+  }
+  function row(c, buttons) { var d = make("div"); buttons.forEach(function (b) { if (b) { d.appendChild(b); } }); c.appendChild(d); return d; }
+  function field(name, label, text, example, hint) {
+    var l = make("label", "field"), i = make("input");
+    l.appendChild(make("span", "", label));
+    i.type = "text"; i.value = text || ""; i.placeholder = example || ""; i.dataset.field = name;
+    i.spellcheck = false; i.autocomplete = "off"; i.maxLength = 160;
+    l.appendChild(i);
+    if (hint) { l.appendChild(make("small", "", hint)); }
+    return l;
+  }
+  function pick(name, options, now) {
+    var p = make("div", "pick");
+    options.forEach(function (o) {
+      var b = button(o[1], name);
+      b.dataset.value = o[0];
+      b.setAttribute("aria-pressed", o[0] === now);
+      p.appendChild(b);
+    });
+    return p;
+  }
+  function line(c, text, control) { var d = make("div", "set"); d.appendChild(make("span", "", text)); d.appendChild(control); c.appendChild(d); }
+  function lines2(text, small) { var d = make("div"); d.appendChild(make("div", "item", text)); d.appendChild(make("div", "panel", small)); return d; }
+  function bar(main, back, nodes) {
+    var f = document.getElementById("tools");
+    f.textContent = "";
+    var u = round(UNDO, "undo", "Undo");
+    u.disabled = !edited().undo;
+    f.appendChild(u);
+    nodes.forEach(function (n) { f.appendChild(n); });
+    f.appendChild(button("Done", back, "go"));
+  }
+
+  // ---- the pages ----
+
+  function rowFor(k, act, text, small, action) {
+    var r = make("div", "row"), grip = make("button", "grip"), words = make("div", action ? "words" : "words alone"), go = make("button", "eye");
+    r.dataset.k = k;
+    r.dataset.part = "";
+    grip.innerHTML = GRIP;
+    grip.title = "Drag to move";
+    grip.setAttribute("aria-label", "Move " + text + ": drag, or the arrow keys");
+    words.appendChild(lines2(text, small));
+    if (action) { words.appendChild(make("div", "action", action)); }
+    go.innerHTML = GO;
+    go.setAttribute("aria-label", "Change " + text);
+    words.dataset.edit = go.dataset.edit = act;
+    r.appendChild(grip); r.appendChild(words); r.appendChild(go);
+    return r;
+  }
+  function useOf(s) { return s.group ? "When needed, under " + s.group : s.choice ? "Only for " + s.choice : "Every flight"; }
+
+  function buildList(main) {
+    var s = here(), top = make("button", "entry about-list"), left = make("div");
+    top.dataset.edit = "list";
+    left.appendChild(make("b", "", s.name));
+    left.appendChild(make("small", "", useOf(s)));
+    top.appendChild(left);
+    top.appendChild(make("small", "", "Name and use"));
+    top.insertAdjacentHTML("beforeend", GO);
+    main.appendChild(top);
+    if (!s.count) { main.appendChild(make("p", "hint", "No items yet. An item is one thing to do or check: “Battery, ON”.")); }
+    s.items.forEach(function (it, k) {
+      if (it.heading) { var h = make("h2", "heading", it.heading); h.dataset.part = ""; main.appendChild(h); }
+      main.appendChild(rowFor(s.first + k, "item", it.text, it.panel, it.action));
+    });
+    bar(main, "leave", [button("Add item", "add")]);
+  }
+
+  function buildLists(main) {
+    var group = "";
+    lists().forEach(function (s, k) {
+      if (s.group !== group) { group = s.group; if (group) { main.appendChild(make("h2", "heading", group)); } }
+      main.appendChild(rowFor(k, "open", s.name, (s.choice ? "Only for " + s.choice + ", " : "") + (s.count === 1 ? "1 item" : s.count + " items")));
+    });
+    var c = card("About this file", state().file);
+    row(c, [button("Name and choices", "about")]);
+    c.classList.add("last");
+    main.appendChild(c);
+    bar(main, "leave", [button("Add checklist", "add_list")]);
+  }
+
+  function buildItem(main) {
+    var it = thing();
+    if (!it) { return; }
+    var c = make("section", "card fields");
+    c.appendChild(field("text", "Item", it.text, "Battery"));
+    c.appendChild(field("action", "Set to", it.action, "ON"));
+    c.appendChild(field("panel", "Where", it.panel, "Overhead panel"));
+    c.appendChild(field("heading", "Heading above", it.heading, "None", "For a new part of the checklist that starts with this item."));
+    main.appendChild(c);
+    main.appendChild(eyeCard(it));
+    main.appendChild(linkCard(it));
+    bar(main, "list_back", [round(BIN, "remove", "Delete this item"), button("Add another", "add")]);
+  }
+
+  function eyeCard(it) {
+    var step = edited().pick.step, places = lines(it, ["at"]), c;
+    if (step === "first" || step === "aside" || step === "second") {
+      c = card(step === "first" ? "Now click the control in the cockpit" : "Click the same control once more",
+        step === "first" ? "Move the view first if you cannot see it. Your click only marks the place, it does not move the switch." : "The view has moved a little to the side. From two sides, CheckDeck knows how far away the control is.");
+      c.classList.add("busy");
+      row(c, [button("Cancel", "pick_end")]);
+      return c;
+    }
+    if (!places.length) {
+      c = card("No eye yet", "Show CheckDeck where the control is, and this item gets an eye: it moves your view there and puts a ring around it.");
+      row(c, [button("Show where it is", "pick", "go")]);
+      return c;
+    }
+    c = card("It has an eye", places.length > 1 ? places.length + " controls with a ring around them." : "One control with a ring around it.");
+    var ring = value(it, "ring"), known = RINGS.some(function (r) { return r[0] === ring; });
+    line(c, "Ring", pick("ring", known ? RINGS : RINGS.concat([[ring, "As it is"]]), ring));
+    var own = value(it, "eye");
+    if (own || (shelf && shelf.at === places.join())) { line(c, "Look from", pick("from", [["near", "Close by"], ["mine", "Where I was"]], own ? "mine" : "near")); }
+    row(c, [button("Look at it", "try"), button("Place it again", "pick"), button("Add a control", "pick_more"), button("Remove the eye", "no_eye")]);
+    return c;
+  }
+
+  function linkCard(it) {
+    var w = edited().watch, linked = lines(it, ["when"]), c, goal = it.action ? "“" + it.action + "”" : "where it should be";
+    if (w.step === "quiet" || w.step === "reading") {
+      c = card("Hands off for a moment", "CheckDeck is reading the aircraft.");
+      c.classList.add("busy");
+      return c;
+    }
+    if (w.step === "ready") {
+      c = card(w.again ? "Now set it once more" : "Now move the switch to " + goal, "Move only this one, in the cockpit. Wait until it stands still, then press the button.");
+      c.classList.add("busy");
+      row(c, [button("It is set", "watch_set", "go"), button("Cancel", "watch_end")]);
+      return c;
+    }
+    if (w.step === "found") {
+      if (!w.count) {
+        c = card("Nothing changed with it", "Some switches in some aircraft do not tell. Was it on " + goal + " already? Then put it the other way and start again.");
+        row(c, [button("Start again", "watch"), button("Cancel", "watch_end")]);
+        return c;
+      }
+      c = card(w.count === 1 ? "Found it" : "These changed with it", w.count === 1 ? "Press it to link this item to it." : "Press the one that sounds like the switch. The most likely is at the top.");
+      w.found.forEach(function (f, k) {
+        var b = button("", "use", "found");
+        b.dataset.value = k;
+        b.appendChild(make("span", "", f.name.split("/").join("/\u200b")));
+        b.appendChild(make("small", "", f.was + " to " + f.now));
+        c.appendChild(b);
+      });
+      if (w.count > w.found.length) { c.appendChild(make("p", "", "And " + (w.count - w.found.length) + " more.")); }
+      if (w.count > 1) { c.appendChild(make("p", "", "Not sure? Put the switch back, press “It is back”, and set it once more: what only changed by chance drops out.")); }
+      row(c, [w.count > 1 && button("It is back", "watch_back"), button("Cancel", "watch_end")]);
+      return c;
+    }
+    if (!linked.length) {
+      c = card("Not linked to the aircraft", "Linked, CheckDeck sees when it is done: the ring turns green and, if you want, the item ticks itself. First put the switch the other way" + (it.action ? ", not on " + goal : "") + ".");
+      if (typing) { c.appendChild(field("when", "Dataref", "", "sim/cockpit2/switches/beacon_on = 1", "Its name, then =, !=, <, > and a number.")); }
+      row(c, [button("It is the other way", "watch", "go"), !typing && button("I know the dataref", "typing")]);
+      return c;
+    }
+    var met = state().met[item];
+    c = card("Linked to the aircraft", "");
+    linked.forEach(function (l) { c.appendChild(make("p", "raw", l.slice(l.indexOf(":") + 1).trim().split("/").join("/\u200b"))); });
+    var now = make("p", "met");
+    now.dataset.met = "";
+    c.appendChild(now);
+    if (!state()["settings/self_tick"]) { c.appendChild(make("p", "", "To have it tick itself as well, turn that on in Settings.")); }
+    row(c, [button("Link it again", "relink"), button("Remove the link", "no_link")]);
+    return c;
+  }
+
+  // use: what was picked under "When", until there is enough to save it
+  function buildListForm(main) {
+    var s = here(), choices = state().profile.choices, now = use || (s.group ? "group" : s.choice ? "choice" : "always");
+    var c = make("section", "card fields");
+    c.appendChild(field("list_name", "Name", s.name, "Before start"));
+    main.appendChild(c);
+    c = card("When is it used?", now === "always" ? "On every flight, in its turn." : now === "choice" ? "Only when that choice is picked, such as one kind of approach." : "Not part of the flight. It waits under its own heading in the list, for icing or a failure.");
+    c.appendChild(pick("use", [["always", "Every flight"], ["choice", "Only for"], ["group", "When needed"]], now));
+    if (now === "choice" && choices.length) { c.appendChild(pick("choice", choices.map(function (x) { return [x, x]; }), s.choice)).classList.add("wrap"); }
+    if (now === "choice") { row(c, [button(choices.length ? "Change the choices" : "Add choices first", "about")]); }
+    if (now === "group") { c.appendChild(field("group", "Heading", s.group || "Emergencies", "Emergencies")); }
+    main.appendChild(c);
+    bar(main, "list_back", [round(BIN, "remove_list", "Delete this checklist")]);
+  }
+
+  function buildAbout(main) {
+    var p = state().profile, c = make("section", "card fields");
+    c.appendChild(field("file_name", "Name", p.name, "My aircraft"));
+    main.appendChild(c);
+    c = card("Choices", "For flights that differ, such as ILS or visual approaches. You pick one in the checklist, and checklists that are only for another one are left out.");
+    p.choices.concat([""]).forEach(function (x, k) { c.appendChild(field("choice" + k, x ? "Choice " + (k + 1) : "Add one", x, x ? "" : "ILS")); });
+    main.appendChild(c);
+    c = card("Where it is saved", state().file);
+    c.appendChild(make("p", "", "The first time you change it, CheckDeck puts a copy beside it, with .bak at the end."));
+    main.appendChild(c);
+    bar(main, "lists", []);
+  }
+
+  function buildNew(main) {
+    if (where === null) { where = state()["settings/aircraft_folder_first"] ? "aircraft" : "checkdeck"; }
+    var c = card("Make a checklist for this aircraft", "You start with one checklist and one item, and change them here. No text editor needed.");
+    main.appendChild(c);
+    c = card("Where should it live?", where === "aircraft" ? "In the aircraft's folder: it goes along when you copy or share the aircraft." : "With CheckDeck: it stays when you update or reinstall the aircraft.");
+    c.appendChild(pick("where", [["aircraft", "Aircraft's folder"], ["checkdeck", "CheckDeck's folder"]], where));
+    row(c, [button("Make it", "create", "go")]);
+    main.appendChild(c);
+    document.getElementById("tools").textContent = "";
+    document.getElementById("tools").appendChild(button("Not now", "leave"));
+  }
+
+  var PAGES = { edit: buildList, "edit-lists": buildLists, "edit-item": buildItem, "edit-list": buildListForm, "edit-about": buildAbout, "edit-new": buildNew };
+  var TITLES = { "edit-lists": "Edit checklists", "edit-item": "Item", "edit-list": "Checklist", "edit-about": "Name and choices", "edit-new": "New checklist" };
+
+  // What is typed must survive a page that is built again under it.
+  function build(main, view) {
+    var f = document.activeElement, was = f && f.dataset && f.dataset.field ? { name: f.dataset.field, text: f.value, a: f.selectionStart, b: f.selectionEnd } : null, top = main.scrollTop;
+    main.textContent = "";
+    if (view === "edit-item" && !thing()) { app.show("edit"); return; }
+    PAGES[view](main);
+    main.scrollTop = top;
+    var step = edited().watch.step + edited().pick.step, card = main.querySelector(".busy, .found");
+    if (step !== shown && card) { card.closest(".card").scrollIntoView({ block: "nearest" }); }
+    shown = step;
+    if (wanted) { was = null; f = main.querySelector('[data-field="' + wanted + '"]'); wanted = ""; if (f) { f.focus(); f.select(); } }
+    if (was && (f = main.querySelector('[data-field="' + was.name + '"]'))) { if (f.value !== was.text) { f.dataset.dirty = 1; f.value = was.text; } f.focus(); f.setSelectionRange(was.a, was.b); }
+  }
+  var shown = "", wanted = "";            // the step the page stood at, and the field to type in on the next page
+
+  function key() { var e = edited(); return [refused, section, item, use, typing, where, e.undo, e.pick.step, e.watch.step, e.watch.count, state()["settings/self_tick"]].join(); }
+  function draw() {
+    var l = document.querySelector('[data-edit="try"]');
+    if (l) { l.textContent = state().look_at === item ? "Look back" : "Look at it"; }
+    var n = document.querySelector("[data-met]"), met = state().met[item];
+    if (n) { n.textContent = met === 1 ? "Set now" : met === 0 ? "Not set now" : "This aircraft does not have that"; n.className = "met " + (met === 1 ? "yes" : met === 0 ? "no" : "missing"); }
+  }
+
+  // ---- saving what is typed ----
+
+  function save(f) {
+    var name = f.dataset.field, text = clean(f.value);
+    if (name === "text" || name === "action" || name === "panel") {
+      ask(function () {
+        var it = thing(), n;
+        if (!it || it[name] === text) { return ""; }
+        n = { text: it.text, action: it.action, panel: it.panel, lines: it.lines };
+        n[name] = text;
+        return "item " + item + "\n" + itemText(n);
+      });
+    } else if (name === "heading") {
+      ask(function () { var it = thing(); return it && it.heading !== text && "heading " + item + "\n" + text; });
+    } else if (name === "when" && text) {
+      typing = false;
+      saveLines(function (it) { return without(it, ["when"]).concat("when: " + text); });
+    } else if (name === "list_name" || name === "group") {
+      ask(function () { var s = here(); return listText(s, name === "list_name" ? text : s.name, name === "group" ? "group: " + (text || "Emergencies") : null); });
+      if (name === "group") { use = null; }
+    } else if (name === "file_name" || name.indexOf("choice") === 0) {
+      ask(function () {
+        var p = state().profile, all = p.choices.slice();
+        if (name === "file_name") { return "about\nname: " + text; }
+        all[+name.slice(6)] = text;
+        return "about\nchoices: " + all.filter(Boolean).join(" | ");
+      });
+    }
+  }
+  function listText(s, name, how) {
+    return "list " + s.index + "\n" + name + "\n" + (how === null ? (s.group ? "group: " + s.group : s.choice ? "only for: " + s.choice : "") : how);
+  }
+  // Whatever is still being typed counts before a button does something.
+  function flush() { var f = document.activeElement; if (f && f.dataset && f.dataset.field) { f.blur(); } }
+
+  function gotPlace(p) {
+    var more = shelf && shelf.more;
+    saveLines(function (it) {
+      var at = "at: " + p.at;
+      if (more) { return it.lines.concat(at); }
+      return [at].concat(without(it, ["at", "face", "eye", "zoom"]));
+    }, function () {
+      var it = thing();
+      shelf = { eye: ["eye: " + p.eye, "zoom: " + p.zoom], at: it ? lines(it, ["at"]).join() : "" };
+      app.deck().set("look_at", item);
+      word("That is where the eye goes now.", false, true);
+    });
+  }
+
+  // ---- what is pressed ----
+
+  var DO = {
+    undo: function () { ask(function () { return "undo"; }, function (e) { if (item >= state().met.length) { item = -1; } document.getElementById("word").hidden = true; }); },
+    leave: function () { DO.quiet(); if (here() && here().count && state().section !== section) { app.deck().set("section", section); } app.show("list"); },
+    list_back: function () { DO.quiet(); use = null; app.show("edit"); },
+    lists: function () { app.show("edit-lists"); },
+    list: function () { use = null; app.show("edit-list"); },
+    about: function () { app.show("edit-about"); },
+    open: function (k) { section = k; app.show("edit"); },
+    item: function (k) { item = k; typing = false; shelf = null; app.show("edit-item"); },
+    quiet: function () {           // nothing half done, and no view left behind
+      if (picking) { picking = false; ask(function () { return "pick_end"; }); }
+      if (edited().watch.step) { ask(function () { return "watch_end"; }); }
+      if (state().look_at >= 0) { app.deck().set("look_at", -1); }
+      typing = false;
+    },
+    add: function () {
+      var after = app.view() === "edit-item" ? item : -1;
+      DO.quiet();
+      ask(function () { return "add " + section + " " + after + "\nNew item"; }, function () { wanted = "text"; shelf = null; app.show("edit-item"); });
+    },
+    remove: function () {
+      var name = thing() ? thing().text : "";
+      DO.quiet();
+      ask(function () { return "remove " + item; }, function () { item = -1; app.show("edit"); word("“" + name + "” is deleted.", false, true); });
+    },
+    add_list: function () { ask(function () { return "add_list -1\nNew checklist"; }, function () { wanted = "list_name"; use = null; app.show("edit-list"); }); },
+    remove_list: function () {
+      var name = here().name;
+      ask(function () { return "remove_list " + section; }, function () { app.show("edit-lists"); word("“" + name + "” is deleted.", false, true); });
+    },
+    create: function () { ask(function () { return "create " + where; }, function () { section = 0; item = 0; wanted = "text"; app.show("edit-item"); }); },
+    where: function (v) { where = v; app.draw(); },
+    use: function (v, b) {
+      if (b.classList.contains("found")) {
+        var f = edited().watch.found[+v];
+        ask(function () { return "watch_end"; });
+        saveLines(function (it) { return without(it, ["when"]).concat("when: " + f.when); });
+        return;
+      }
+      use = v === "choice" ? v : null;
+      if (v === "choice") { app.draw(); return; }
+      ask(function () { var s = here(); return listText(s, s.name, v === "group" ? "group: " + (s.group || "Emergencies") : ""); });
+    },
+    choice: function (v) { use = null; ask(function () { return listText(here(), here().name, "only for: " + v); }); },
+    pick: function () { shelf = null; picking = true; ask(function () { return "pick " + (thing() ? thing().text : ""); }); },
+    pick_more: function () { shelf = { more: true }; picking = true; ask(function () { return "pick " + (thing() ? thing().text : ""); }); },
+    pick_end: function () { picking = false; ask(function () { return "pick_end"; }); },
+    try: function () { app.deck().set("look_at", state().look_at === item ? -1 : item); },
+    ring: function (v) { saveLines(function (it) { return without(it, ["ring"]).concat(v ? "ring: " + v : []); }); },
+    from: function (v) {
+      saveLines(function (it) {
+        var own = lines(it, ["eye", "zoom"]);
+        if (v === "near") { if (own.length) { shelf = { eye: own, at: lines(it, ["at"]).join() }; } return without(it, ["eye", "zoom"]); }
+        return without(it, ["eye", "zoom"]).concat(shelf ? shelf.eye : own);
+      }, function () { app.deck().set("look_at", item); });
+    },
+    no_eye: function () { if (state().look_at >= 0) { app.deck().set("look_at", -1); } saveLines(function (it) { return without(it, ["at", "face", "eye", "ring", "zoom"]); }); },
+    watch: function () { typing = false; ask(function () { var it = thing(); return "watch " + it.text + " " + it.action; }); },
+    watch_set: function () { ask(function () { return "watch_set"; }); },
+    watch_back: function () { ask(function () { return "watch_back"; }); },
+    watch_end: function () { ask(function () { return "watch_end"; }); },
+    relink: function () { DO.no_link(); },
+    no_link: function () { saveLines(function (it) { return without(it, ["when"]); }); },
+    typing: function () { typing = true; wanted = "when"; app.draw(); }
+  };
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-edit]");
+    if (!b) { return; }
+    flush();
+    var r = b.closest(".row"), v = b.dataset.value !== undefined ? b.dataset.value : r ? +r.dataset.k : undefined;
+    DO[b.dataset.edit](v, b);
+  });
+  document.addEventListener("change", function (e) { if (e.target.dataset.field) { save(e.target); } });
+  document.addEventListener("focusout", function (e) { if (e.target.dataset && e.target.dataset.dirty) { delete e.target.dataset.dirty; save(e.target); } });
+  document.addEventListener("keydown", function (e) {
+    var f = e.target.dataset && e.target.dataset.field;
+    if (f && e.key === "Enter") {
+      var all = Array.prototype.slice.call(document.querySelectorAll("#view [data-field]")), next = all[all.indexOf(e.target) + 1];
+      e.preventDefault();
+      if (f === "panel" || !next) { e.target.blur(); } else { next.focus(); next.select(); }
+    }
+    if (e.target.classList && e.target.classList.contains("grip") && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      move(+e.target.closest(".row").dataset.k, e.key === "ArrowUp" ? -1 : 1);
+    }
+  });
+
+  function writing() { var f = document.activeElement; return !!(f && f.dataset && f.dataset.field); }
+  // X-Plane's own keys work again as soon as nothing is being typed.
+  if (app.ours) {
+    document.addEventListener("focusin", function (e) { if (e.target.dataset.field) { app.deck().set("keyboard", 1); } });
+    document.addEventListener("focusout", function () {
+      setTimeout(function () { if (!writing()) { app.deck().set("keyboard", 0); } }, 60);
+      // A window outside X-Plane keeps the keys, whatever we ask for.
+      setTimeout(function () { if (!writing() && state().keyboard && app.view() !== "list") { word("Your keys still go to this window. Click in X-Plane to use them there."); } }, 1500);
+    });
+  }
+
+  // ---- moving rows ----
+
+  function move(k, by) {
+    var list = app.view() === "edit-lists";
+    if (by) { ask(function () { return (list ? "move_list " : "move ") + k + " " + by; }); }
+  }
+  var drag = null;
+  document.addEventListener("pointerdown", function (e) {
+    var grip = e.target.closest && e.target.closest(".grip");
+    if (!grip || e.button) { return; }
+    var r = grip.closest(".row"), main = document.getElementById("view");
+    var parts = Array.prototype.slice.call(main.querySelectorAll("[data-part]"));
+    drag = { row: r, main: main, parts: parts, from: parts.indexOf(r), to: parts.indexOf(r), y: e.clientY, at: e.clientY, scroll: main.scrollTop,
+      mids: parts.map(function (p) { return p.offsetTop + p.offsetHeight / 2; }) };
+    grip.setPointerCapture(e.pointerId);
+    r.classList.add("held");
+    requestAnimationFrame(carry);
+  });
+  function carry() {
+    if (!drag) { return; }
+    var d = drag, box = d.main.getBoundingClientRect(), high = d.row.offsetHeight;
+    if (d.at < box.top + 36) { d.main.scrollTop -= 8; }
+    if (d.at > box.bottom - 36) { d.main.scrollTop += 8; }
+    var by = d.at - d.y + d.main.scrollTop - d.scroll, mid = d.mids[d.from] + by;
+    d.to = d.from;
+    while (d.to < d.parts.length - 1 && mid > d.mids[d.to + 1]) { d.to++; }
+    while (d.to > 0 && mid < d.mids[d.to - 1]) { d.to--; }
+    d.parts.forEach(function (p, k) {
+      p.style.transform = k === d.from ? "translateY(" + by + "px)" : k > d.from && k <= d.to ? "translateY(" + -high + "px)" : k < d.from && k >= d.to ? "translateY(" + high + "px)" : "";
+    });
+    requestAnimationFrame(carry);
+  }
+  document.addEventListener("pointermove", function (e) { if (drag) { drag.at = e.clientY; } });
+  function drop(e) {
+    if (!drag) { return; }
+    var d = drag;
+    drag = null;
+    d.row.classList.remove("held");
+    if (e.type === "pointercancel" || d.to === d.from) { d.parts.forEach(function (p) { p.style.transform = ""; }); return; }
+    move(+d.row.dataset.k, d.to - d.from);
+  }
+  document.addEventListener("pointerup", drop);
+  document.addEventListener("pointercancel", drop);
+
+  return {
+    is: function (view) { return !!PAGES[view]; },
+    title: function (view) { return TITLES[view] || (here() ? here().name : ""); },
+    begin: function () { section = Math.max(0, state().section); item = -1; },
+    leave: function () { DO.leave(); },
+    build: build, draw: draw, key: key, heard: heard
+  };
+};

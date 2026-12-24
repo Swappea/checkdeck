@@ -15,9 +15,9 @@ var CheckDeck = (function () {
   "use strict";
   var READS = ["revision", "json", "name", "file", "note", "ticks", "met", "items", "items_done", "current", "current_has_view",
     "section", "choice", "look_at", "settings/self_tick", "settings/look_back_seconds", "settings/text_size",
-    "settings/open_with_aircraft", "settings/aircraft_folder_first", "settings/own_frame", "window_own_frame", "window_popped_out"];
-  var OTHERS = ["toggle", "reset_section", "links"];
-  var TEXTS = ["json", "name", "file", "note", "links"];
+    "settings/open_with_aircraft", "settings/aircraft_folder_first", "settings/own_frame", "window_own_frame", "window_popped_out", "edit_state", "keyboard"];
+  var OTHERS = ["toggle", "reset_section", "links", "edit"];
+  var TEXTS = ["json", "name", "file", "note", "links", "edit_state"], PARSED = { json: "profile", links: "links", edit_state: "edit_state" };
 
   function text(base64) {
     var raw = atob(base64), bytes = new Uint8Array(raw.length);
@@ -76,9 +76,9 @@ var CheckDeck = (function () {
       if (raw[name] === value) { return; }
       raw[name] = value;
       var s = typeof value === "string" ? text(value) : "";
-      if (name !== "json" && name !== "links") { state[name] = s; return; }
+      if (!PARSED[name]) { state[name] = s; return; }
       try { s = s ? JSON.parse(s) : null; } catch (err) { s = null; }
-      state[name === "json" ? "profile" : name] = s;
+      state[PARSED[name]] = s;
     }
 
     // Follow one more dataref for a while ("links": big, and only its own page needs it).
@@ -98,8 +98,17 @@ var CheckDeck = (function () {
         }).catch(function () { commands = {}; });
     }
 
+    // Change the checklist: "item 3\nBattery | ON", as in the plugin's Edit.h. The answer comes in
+    // state.edit_state, with the same id.
+    function edit(id, words) {
+      var raw = new TextEncoder().encode(id + " " + state.revision + "\n" + words + "\n.\n"), s = "";
+      for (var i = 0; i < raw.length; i++) { s += String.fromCharCode(raw[i]); }
+      return send("dataref_set_values", { datarefs: [{ id: ids.edit, value: btoa(s) }] });
+    }
+
     start();
     return {
+      edit: edit,
       state: state,
       fire: fire,
       watch: watch,

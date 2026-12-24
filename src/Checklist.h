@@ -25,6 +25,7 @@ struct Item {
     double fov = 0;           // 0: the usual one
     double ring = 0;          // radius in metres, 0: one that fits a switch
     std::vector<Condition> when;  // all must be true
+    std::vector<std::string> lines;   // all of these as they are in the file, to edit them
 };
 
 struct Section {
@@ -59,6 +60,7 @@ public:
     enum Tick { Open = 0, ByHand = 1, ByItself = 2 };
 
     void load(Profile p);
+    void replace(Profile p, const std::vector<int> &was);   // edited: keeps the ticks. was: each item's old number, or -1
     void clear() { load(Profile()); }
     bool loaded() const { return !profile_.items.empty(); }
     const Profile &profile() const { return profile_; }

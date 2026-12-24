@@ -17,7 +17,7 @@
     ["own_frame", "Window frame", [[1, "None"], [0, "X-Plane's"]]]
   ];
   var deck, state = { status: "waiting" };
-  var view = "list", sections = [], built = "", seen = -1;
+  var view = "list", page = "", sections = [], built = "", seen = -1;
   var away = location.hash === "#outside";       // in the window outside X-Plane
   var ours = away || (window.xplane && xplane.frame);      // in the plugin's windows; not in a browser
 
@@ -112,14 +112,16 @@
       b.appendChild(make("small"));
       main.appendChild(b);
     });
+    main.appendChild(editButton("Edit checklists", "edit"));
+    main.lastChild.className = "wide";
   }
 
   function buildSettings(main) {
     var about = make("div", "card about"), buttons = make("div"), card = make("div", "card");
     about.appendChild(make("p", "", state.profile ? state.name || "Checklist" : "No checklist"));
     about.appendChild(make("p", "", state.file || state.note));
-    [["reload", "Read the file again"], ["links", "Show linked items"]].forEach(function (x) {
-      if (x[0] === "links" && !state.profile) { return; }
+    [["edit", "Edit checklists"], ["links", "Show linked items"], ["reload", "Read the file again"]].forEach(function (x) {
+      if (x[0] !== "reload" && !state.profile) { return; }
       var b = make("button", "", x[1]);
       b.dataset.go = x[0];
       buttons.appendChild(b);
@@ -178,11 +180,13 @@
     });
   }
 
-  function say(main, title, text) {
+  function editButton(word, act) { var b = make("button", "", word); b.dataset.go = act; return b; }
+  function say(main, title, text, button) {
     var m = make("div", "message");
     m.innerHTML = svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 3.283"/>');
     m.appendChild(make("p", "", title));
     m.appendChild(make("p", "", text));
+    if (button) { m.appendChild(button); }
     main.appendChild(m);
   }
 
@@ -192,10 +196,12 @@
 
   function draw() {
     var live = state.status === "live", some = live && state.profile, main = $("view");
-    if (!live || (!some && view !== "settings")) { view = "list"; }
+    if (!live || (!some && view !== "settings" && view !== "edit-new")) { view = "list"; }
     document.documentElement.dataset.size = live ? state["settings/text_size"] : 1;
     if (some && (!sections.of || sections.of !== state.revision)) { sections = flatten(state.profile); sections.of = state.revision; }
-    var here = some ? sections[state.section] : null;
+    var here = some ? sections[state.section] : null, editing = editor.is(view);
+    editor.heard();
+    if (editing !== editor.is(view)) { return; }           // it turned the page, and drew that
 
     var list = view === "list", aside = view === "settings" || view === "links";
     document.documentElement.dataset.frame = ours && live && state.window_own_frame ? "own" : "theirs";
@@ -207,9 +213,12 @@
     $("title").disabled = $("prev").disabled = $("following").disabled = !some;
     $("reset").disabled = !some || !state.ticks.some(Boolean);
     $("settings").disabled = !live;
-    $("title").firstElementChild.textContent = view === "settings" ? "Settings" : view === "links" ? "Linked items" : view === "index" ? "All checklists" : here ? here.name : "CheckDeck";
-    $("title").lastElementChild.style.display = some && !aside ? "" : "none";
-    $("title").setAttribute("aria-expanded", view === "index");
+    $("title").firstElementChild.textContent = view === "settings" ? "Settings" : view === "links" ? "Linked items" : view === "index" ? "All checklists" : editing ? editor.title(view) : here ? here.name : "CheckDeck";
+    $("title").lastElementChild.style.display = some && !aside && view !== "edit-new" ? "" : "none";
+    $("title").setAttribute("aria-expanded", view === "index" || view === "edit-lists");
+    $("reset").hidden = $("settings").hidden = editing;
+    $("tools").hidden = !editing;
+    if (!editing) { $("word").hidden = true; }
     $("settings").setAttribute("aria-expanded", aside);
     document.querySelector(".where").hidden = !here || !list;
     document.querySelector("footer").hidden = !here || !list;
@@ -220,6 +229,7 @@
       $("resetAll").lastElementChild.textContent = ticks(state.ticks.filter(Boolean).length);
     }
 
+    if (editing) { $("menu").hidden = true; }
     var bar = $("choices"), ahead = here && sections[here.index + 1];
     bar.hidden = !(here && view === "list" && (here.choice || (ahead && ahead.choice)));
     if (!bar.hidden && bar.childElementCount !== state.profile.choices.length) {
@@ -228,22 +238,25 @@
     }
     Array.prototype.forEach.call(bar.children, function (b, k) { b.setAttribute("aria-pressed", k === state.choice); });
 
-    var key = [state.status, view, state.revision, state["settings/text_size"], view === "list" ? state.section : state.choice, view === "links" && !!state.links, state.note].join();
+    var key = [state.status, view, state.revision, state["settings/text_size"], view === "list" ? state.section : state.choice, view === "links" && !!state.links, state.note, editing && editor.key()].join();
     if (built !== key) {
       built = key;
-      main.textContent = "";
-      main.scrollTop = 0;
-      if (!live) {
+      if (!editing) { main.textContent = ""; main.scrollTop = 0; }
+      main.classList.toggle("editing", editing);
+      if (editing) { if (page !== view) { main.scrollTop = 0; } page = view; editor.build(main, view); even(); }
+      else if (!live) {
         if (state.status === "absent") { say(main, "The CheckDeck plugin is not running", "Turn it on in Plugins > Plugin Admin."); }
         else { say(main, "Looking for X-Plane", "This page follows the checklist in X-Plane."); }
       } else if (view === "settings") { buildSettings(main); }
       else if (!some) {
         if (/, line \d/.test(state.note)) { say(main, "The checklist has a mistake in it", state.note); }
-        else { say(main, state.note || "No checklist", "Put a checkdeck.txt in the aircraft's folder, or a file in CheckDeck's checklists folder. Then choose Settings, Read the file again."); }
+        else { say(main, state.note || "No checklist", "Make one here, or put a checkdeck.txt in the aircraft's folder and choose Settings, Read the file again.", editButton("Make a checklist", "edit-new")); }
       } else if (view === "index") { buildIndex(main); }
       else if (view === "links") { if (state.links) { buildLinks(main); } }
       else { buildList(main, here); }
+      if (!editing) { page = view; }
     }
+    if (editing) { editor.draw(); return; }
     if (view === "links") { drawLinks(); }
     main.querySelectorAll(".switch").forEach(function (b) { b.setAttribute("aria-checked", !!state["settings/" + b.dataset.setting]); });
     main.querySelectorAll(".pick button").forEach(function (b) { b.setAttribute("aria-pressed", state["settings/" + b.dataset.setting] === +b.dataset.value); });
@@ -292,7 +305,11 @@
   }
   function menu(open) { $("menu").hidden = !open; $("reset").setAttribute("aria-expanded", open); }
 
-  $("title").onclick = function () { show(view === "list" ? "index" : "list"); };
+  $("title").onclick = function () {
+    if (view === "edit-lists") { editor.leave(); }
+    else if (editor.is(view)) { show("edit-lists"); }
+    else { show(view === "list" ? "index" : "list"); }
+  };
   $("settings").onclick = function () { show(view === "settings" || view === "links" ? "list" : "settings"); };
   $("prev").onclick = function () { show("list"); deck.fire("previous_section"); };
   $("following").onclick = function () { show("list"); deck.fire("next_section"); };
@@ -311,7 +328,11 @@
     var d = b.dataset;
     if (d.section) { deck.set("section", +d.section); show("list"); return; }
     if (d.setting) { deck.set("settings/" + d.setting, d.value === undefined ? +!state["settings/" + d.setting] : +d.value); return; }
-    if (d.go) { if (d.go === "links") { show("links"); } else { deck.fire("reload"); } return; }
+    if (d.go) {
+      if (d.go === "reload") { deck.fire("reload"); }
+      else { if (d.go === "edit") { editor.begin(); if (view === "index") { d.go = "edit-lists"; } } show(d.go); }
+      return;
+    }
     var i = +b.closest(".row").dataset.i;
     if (d.act === "look" && state.look_at === i) { deck.set("look_at", -1); return; }
     if (d.act === "look") { deck.set("current", i); deck.set("look_at", i); }
@@ -333,6 +354,9 @@
     $("close").onclick = function () { deck.fire("window_hide"); };
     $("pop").onclick = function () { deck.fire("window_pop_out"); };
   }
+
+  var editor = CheckDeckEditor({ make: make, svg: svg, show: show, draw: draw, ours: ours, view: function () { return view; },
+    state: function () { return state; }, deck: function () { return deck; }, sections: function () { return sections; } });
 
   var host = "127.0.0.1:8086";
   function begin() { deck = CheckDeck.connect({ host: host, change: function (s) { state = s; draw(); } }); }

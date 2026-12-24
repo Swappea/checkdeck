@@ -10,4 +10,8 @@ constexpr double kEyeFov = 55;
 Pose lookAt(const Item &item, const Vec3 &seat);
 Pose blend(const Pose &from, const Pose &to, double t);   // t 0..1, eased, short way round
 bool project(const Pose &p, const Vec3 &at, double width, double height, double &x, double &y, double &perMetre);
+Vec3 rayAt(const Pose &p, double x, double y, double width, double height);   // from the eye through that point of the screen
+// Where two lines of sight cross, "miss" being how far they pass each other. False: nowhere in front.
+bool meet(const Pose &a, const Vec3 &alongA, const Pose &b, const Vec3 &alongB, Vec3 &at, double &miss);
+Pose aside(const Pose &p, const Vec3 &along);   // a little to the side, for a second look at what is there
 double apart(const Pose &a, const Pose &b);

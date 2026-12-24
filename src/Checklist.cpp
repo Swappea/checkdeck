@@ -171,6 +171,7 @@ bool parseProfile(const std::string &file, Profile &out, std::string &error) {
         if (!sec.count) return fail("an indented line belongs to an item, and there is none above it");
         Item &it = p.items.back();
         if (!keyed(line, {"when", "at", "face", "eye", "ring", "zoom"}, key, value)) return fail("expected when, at, face, eye, ring or zoom");
+        it.lines.push_back(line);
         if (key == "when") {
             Condition c;
             if (!parseCondition(value, c)) return fail("cannot read \"" + value + "\"");
@@ -217,7 +218,9 @@ std::string toJson(const Profile &p) {
         for (int i = q.first; i < q.first + q.count; ++i) {
             const Item &it = p.items[i];
             o += std::string(i > q.first ? "," : "") + "{\"text\":" + quoted(it.text) + ",\"action\":" + quoted(it.action) + ",\"panel\":" + quoted(it.panel) +
-                 ",\"heading\":" + quoted(it.heading) + ",\"line\":" + std::to_string(it.line) + ",\"view\":" + (it.at.empty() ? "false" : "true") + "}";
+                 ",\"heading\":" + quoted(it.heading) + ",\"line\":" + std::to_string(it.line) + ",\"view\":" + (it.at.empty() ? "false" : "true");
+            for (size_t l = 0; l < it.lines.size(); ++l) o += (l ? "," : ",\"lines\":[") + quoted(it.lines[l]);
+            o += it.lines.empty() ? "}" : "]}";
         }
         o += "]}";
     }
@@ -228,6 +231,19 @@ void Checklist::load(Profile p) {
     profile_ = std::move(p);
     choice_ = 0;
     restart();
+}
+
+void Checklist::replace(Profile p, const std::vector<int> &was) {
+    const Checklist old = *this;
+    load(std::move(p));
+    if (old.choice_ < int(profile_.choices.size())) choice_ = old.choice_;
+    for (size_t i = 0; i < was.size() && i < profile_.items.size(); ++i) {
+        if (!old.valid(was[i])) continue;
+        const size_t o = size_t(was[i]);
+        ticks_[i] = old.ticks_[o]; met_[i] = old.met_[o]; since_[i] = old.since_[o]; refused_[i] = old.refused_[o];
+        if (was[i] <= old.current_) current_ = int(i);      // or, when that one is gone, one before it
+    }
+    for (size_t i = 0; i < was.size() && i < profile_.items.size(); ++i) if (was[i] == old.current_ && old.current_ >= 0) current_ = int(i);
 }
 
 void Checklist::restart() {

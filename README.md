@@ -28,6 +28,16 @@ Open the window with **Plugins > CheckDeck > Show or hide the checklist**.
 
 The circles mean what the ring in the cockpit means: orange for the item it is the turn of, green when it is done. An orange "Not set in the aircraft yet" means you ticked an item and the aircraft disagrees.
 
+## Making a checklist
+
+No text editor needed. Without a checklist for the aircraft, press **Make a checklist** in the window. With one, press its name at the top, then **Edit checklists**.
+
+- **Items and checklists:** add, change, delete, and drag them by the grip on the left. A checklist is for every flight, only for a choice such as ILS, or kept apart until needed.
+- **The eye:** press **Show where it is** and click the control in the cockpit. The view steps aside, and you click the same control again. From the two sides CheckDeck works out where it is. These clicks do not move the switch.
+- **The link to the aircraft:** press **It is the other way** with the switch not set, move the switch, press **It is set**. CheckDeck lists what changed with it, the most likely first, and you pick one.
+
+Every change is saved at once into the checklist file, and **Undo** takes it back. Before the first change, a copy goes beside the file with `.bak` at the end.
+
 ## Checklist files
 
 CheckDeck takes the first of these that exists:
@@ -151,7 +161,10 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `toggle` | int, write | Write an item's number to tick or untick it |
 | `reset_section` | int, write | Write a checklist's number to reset it |
 | `name`, `file`, `note` | text | The checklist's name and file, or what is wrong |
-| `revision` | int | Goes up each time a file is read |
+| `revision` | int | Goes up each time a file is read or changed |
+| `edit` | text, write | A change to the checklist, as the window sends them; `src/Edit.h` lists them |
+| `edit_state` | text | What became of the last change, as JSON |
+| `keyboard` | int, write | 1 while the keys you press go to the window |
 | `json`, `links` | text | The checklist, and the linked items with their values now, as JSON for pages |
 | `settings/self_tick` | int, write | 0 or 1 |
 | `settings/look_back_seconds` | int, write | 0 to 60, 0 for never |

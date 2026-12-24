@@ -9,9 +9,11 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 ## Where things are
 
 - `src/Checklist.*`: reading files, ticks, moving on. No X-Plane in it, so the tests run it.
+- `src/Edit.*`: changes to a checklist file, line by line, so that comments and everything else in it stay.
+- `src/Link.*`: which dataref is most likely the switch that was moved.
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/plugin.cpp`: everything that touches X-Plane.
-- `com.checkdeck.efb/`: the page in the window. It keeps no state of its own: it shows the plugin's datarefs and writes them.
+- `com.checkdeck.efb/`: the page in the window. It keeps no state of its own: it shows the plugin's datarefs and writes them. `edit.js` is the editor, `typing.js` puts in the letters X-Plane does not deliver.
 
 ## Rules
 
@@ -21,4 +23,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - X-Plane's `acf_peX/Y/Z` follow the pilot's head and are wrong while an aircraft loads: do not use them as the seat.
 - X-Plane saves the zoom in its preferences when it quits, so the view must be back by `XPLM_MSG_WILL_WRITE_PREFS`.
 - The checklist outside X-Plane is a cockpit device (`XPLMCreateAvionicsEx`), not the window moved out: X-Plane 12.4.5 draws a browser window that is moved out stretched to the size of the sim. Closing either kind can quit X-Plane, so on Windows the plugin catches the close. The page's own numbers and X-Plane's screenshots do not show that: look at a picture of the window itself.
-- `XPLMGetElapsedTime` starts again when a flight loads. Do not wait on it.
+- `XPLMGetElapsedTime` stands still while X-Plane is paused and starts again when a flight loads. Wait on `clockNow()`.
+- In an outside view `pilots_head_psi` and `_the` are the outside camera's. Do not take them for the pilot's.
+- X-Plane's own keys stop working while a page has the keyboard: only take it for a text field, and give it back.
+- The editor writes somebody's own file. Never write one that does not read back, and never over a file that changed since it was read.

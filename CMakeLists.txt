@@ -11,7 +11,7 @@ if(NOT DEFINED XPLANE_SDK_DIR)
   set(XPLANE_SDK_DIR "${CMAKE_SOURCE_DIR}/SDK")
 endif()
 
-add_library(CheckDeck MODULE src/plugin.cpp src/Checklist.cpp src/Eye.cpp src/Settings.cpp)
+add_library(CheckDeck MODULE src/plugin.cpp src/Checklist.cpp src/Edit.cpp src/Eye.cpp src/Link.cpp src/Settings.cpp)
 target_include_directories(CheckDeck PRIVATE "${XPLANE_SDK_DIR}/CHeaders/XPLM")
 target_compile_definitions(CheckDeck PRIVATE XPLM200 XPLM210 XPLM300 XPLM301 XPLM303 XPLM400 XPLM410 XPLM411 XPLM420 XPLM430 XPLM440)
 if(WIN32)
@@ -36,7 +36,7 @@ set_target_properties(CheckDeck PROPERTIES PREFIX "" SUFFIX ".xpl" CXX_VISIBILIT
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/CheckDeck/${platform}")
 
 enable_testing()
-add_executable(checkdeck_tests tests/tests.cpp src/Checklist.cpp src/Eye.cpp src/Settings.cpp)
+add_executable(checkdeck_tests tests/tests.cpp src/Checklist.cpp src/Edit.cpp src/Eye.cpp src/Link.cpp src/Settings.cpp)
 target_include_directories(checkdeck_tests PRIVATE src)
 if(MINGW)
   target_link_options(checkdeck_tests PRIVATE -static)

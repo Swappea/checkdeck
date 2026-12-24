@@ -164,3 +164,59 @@ footer button:hover:enabled { background: var(--lift); }
   #look span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::after { transition: none !important; } }
+
+/* Editing: the same rows, with a grip in place of the ring */
+.wide { display: block; width: 100%; min-height: 3em; margin: 14px 0 4px; border-radius: 1.5em; background: var(--card); }
+.wide:hover { background: var(--lift); }
+.message button { min-height: 2.8em; margin-top: 1em; padding: 0 1.5em; border-radius: 1.4em; background: var(--press); color: var(--text); font-weight: 700; }
+.message button:hover { background: var(--press-over); }
+.grip { display: grid; place-items: center; width: 2.4em; height: 2.8em; margin: auto; border-radius: 10px; color: var(--soft); cursor: grab; touch-action: none; }
+.grip:hover { background: var(--edge); color: var(--text); }
+.editing .row, .editing .heading { transition: transform 160ms; }
+.editing .row.held { z-index: 2; background: var(--lift); box-shadow: 0 10px 28px rgba(0, 0, 0, .5); transition: none; }
+.held .grip { cursor: grabbing; }
+.entry.about-list { grid-template-columns: minmax(0, 1fr) auto auto; min-height: 3.7em; margin-bottom: 8px; padding: 0 .9em 0 1.1em; border-radius: 16px; background: var(--card); }
+.entry.about-list:hover { background: var(--lift); }
+.about-list div small { display: block; margin-top: .12em; font-size: .84em; }
+.about-list svg { width: 1.3em; height: 1.3em; color: var(--soft); }
+.hint { margin: 1.4em 1em; color: var(--soft); }
+
+.fields { padding: .5em 0; }
+.field { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); align-items: center; gap: .25em .9em; padding: .4em 1.1em .4em 1.2em; }
+.field span { color: var(--soft); }
+.field small { grid-column: 2; color: var(--soft); font-size: .84em; }
+.field input { width: 100%; height: 2.6em; padding: 0 .85em; border: 0; border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; box-shadow: inset 0 0 0 1px var(--lift); -webkit-user-select: text; user-select: text; }
+.field input::placeholder { color: #68737a; }
+.field input:focus { outline: none; box-shadow: inset 0 0 0 2px var(--set); }
+.about .field { padding: .4em 0; }
+.about p + .field { margin-top: .8em; }
+.about .set { min-height: 0; padding: .5em 0 0; }
+.about div.set { margin-top: .4em; }
+.about .set > span { min-width: 5em; }
+.about .set div.pick, .about div.pick { margin-top: 0; }
+.about > div.pick { flex-wrap: nowrap; gap: 0; margin-top: .9em; background: var(--panel); }
+.about > div.pick.wrap { flex-wrap: wrap; }
+.about .pick button { min-height: 2.1em; padding: 0 .9em; border-radius: 10px; background: none; }
+.about .pick button[aria-pressed=true] { background: var(--press); }
+.about button.go { background: var(--press); font-weight: 700; }
+.about button.go:hover { background: var(--press-over); }
+.about.busy { box-shadow: inset 0 0 0 2px var(--ring); }
+.about .raw { color: var(--set); }
+.about .met.yes { color: var(--done); }
+.about .met.no { color: var(--soft); }
+.about .met.missing { color: var(--ring); }
+.about button.found { display: flex; align-items: center; justify-content: space-between; gap: 1em; width: 100%; min-height: 3em; margin: .5em 0 .3em; padding: .5em 1em; border-radius: 12px; text-align: left; }
+.about button.found span { min-width: 0; overflow-wrap: anywhere; }
+.about button.found small { flex: none; color: var(--soft); }
+.last { margin-top: 14px; }
+
+#tools button:not(.icon) { flex: 1; min-width: 0; padding: 0 .8em; white-space: nowrap; }
+#tools .go { background: var(--press); font-weight: 700; }
+#tools .go:hover:enabled { background: var(--press-over); }
+#word { flex: none; display: flex; align-items: center; gap: 1em; margin: 0 var(--gap) 2px; padding: .7em .7em .7em 1.2em; border-radius: 16px; background: var(--lift); }
+#word:not([hidden]) + #tools::before { display: none; }
+#word span { flex: 1; }
+#word.bad { box-shadow: inset 0 0 0 2px var(--ring); padding: .8em 1.2em; }
+#word button { flex: none; min-height: 2.2em; padding: 0 1em; border-radius: 1.1em; background: var(--edge); }
+@media (max-width: 440px) { .field { grid-template-columns: minmax(0, 1fr); } .field small { grid-column: 1; } }
+#title:disabled { opacity: 1; }

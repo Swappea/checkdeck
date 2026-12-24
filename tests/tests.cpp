@@ -1,5 +1,7 @@
 #include "Checklist.h"
+#include "Edit.h"
 #include "Eye.h"
+#include "Link.h"
 #include "Settings.h"
 
 #include <cmath>
@@ -45,7 +47,105 @@ static std::string file(const std::string &top, const std::string &under = "") {
     return "checkdeck 1\n" + top + "\n[A]\nx\n" + under + "\n";
 }
 
+// Every item, heading and checklist of a file, on one line.
+static std::string shape(const Profile &p) {
+    std::string o;
+    for (const auto &s : p.sections) {
+        o += "[" + s.name + (s.group.empty() ? "" : "/" + s.group) + (s.choice.empty() ? "" : "?" + s.choice) + "]";
+        for (int i = s.first; i < s.first + s.count; ++i)
+            o += (p.items[i].heading.empty() ? "" : "-" + p.items[i].heading + "-") + p.items[i].text + ".";
+    }
+    return o;
+}
+
+static void editing() {
+    const std::string f = "checkdeck 1\n# mine\nname: N\nchoices: ILS | VOR\n\n# first list\n[A]\n# about a\na | ON | P\n  at: 1 2 3\n  # why\n  when: x/y = 1\nb\n-- H --\nc\n\n[I]\nonly for: ILS\ni\n\n[F]\ngroup: G\nf\n";
+    Edited e;
+    std::string err;
+    auto after = [&](const std::string &change) { err.clear(); return edit(f, change, e, err) ? shape(e.profile) : "refused"; };
+    auto was = [&] { std::string o; for (int i : e.was) o += std::to_string(i) + " "; return o; };
+
+    CHECK(after("item 0\na | ON | P\n  at: 1 2 3\n  when: x/y = 1") == "[A]a.b.-H-c.[I?ILS]i.[F/G]f.");
+    CHECK(e.item == 0 && e.section == 0 && was() == "0 1 2 3 4 ");
+    CHECK(e.text.find("# mine\n") != std::string::npos && e.text.find("  # why\n") != std::string::npos && e.text.find("# about a\na | ON") != std::string::npos);
+    CHECK(after("item 1\nb2 | OFF\nring: 0.05\n") == "[A]a.b2.-H-c.[I?ILS]i.[F/G]f." && e.profile.items[1].ring == 0.05 && e.item == 1);
+    CHECK(e.text.size() == f.size() + std::string("2 | OFF  ring: 0.05\n").size());       // and nothing else
+    CHECK(after("item 0\na") == "[A]a.b.-H-c.[I?ILS]i.[F/G]f." && e.profile.items[0].at.empty() && e.text.find("# why") != std::string::npos);
+    CHECK(after("item 1\n | ON") == "refused" && err == "Give it a name.");
+    CHECK(after("item 1\n[x]") == "refused" && after("item 1\n#x") == "refused" && after("item 1\n--x") == "refused" && after("item 9\nx") == "refused");
+    CHECK(after("item 0\ngroup: x") == "refused" && after("item 1\na | b | c | d") == "refused" && after("item 0\na\nat: 1 2") == "refused");
+    CHECK(after("heading 2\nNew") == "[A]a.b.-New-c.[I?ILS]i.[F/G]f." && after("heading 2\n") == "[A]a.b.c.[I?ILS]i.[F/G]f.");
+    CHECK(after("heading 1\nK") == "[A]a.-K-b.-H-c.[I?ILS]i.[F/G]f." && e.item == 1);
+    CHECK(after("add 0 0\nn") == "[A]a.n.b.-H-c.[I?ILS]i.[F/G]f." && e.item == 1 && was() == "0 -1 1 2 3 4 ");
+    CHECK(after("add 1 -1\nn | X") == "[A]a.b.-H-c.[I?ILS]i.n.[F/G]f." && e.item == 4 && e.section == 1);
+    CHECK(e.text.find("i\nn | X\n\n[F]") != std::string::npos);
+    CHECK(after("add 1 0\nn") == "refused" && after("add 7 -1\nn") == "refused");
+    CHECK(after("remove 1") == "[A]a.-H-c.[I?ILS]i.[F/G]f." && was() == "0 2 3 4 " && e.item == -1 && e.section == 0);
+    CHECK(after("remove 2") == "[A]a.b.[I?ILS]i.[F/G]f." && e.text.find("-- H --") == std::string::npos);
+    CHECK(after("remove 0") == "[A]b.-H-c.[I?ILS]i.[F/G]f." && e.text.find("why") == std::string::npos && e.text.find("about a") == std::string::npos);
+    CHECK(after("move 0 1") == "[A]b.a.-H-c.[I?ILS]i.[F/G]f." && e.item == 1 && was() == "1 0 2 3 4 " && e.profile.items[1].at.size() == 1);
+    CHECK(after("move 1 1") == "[A]a.-H-b.c.[I?ILS]i.[F/G]f." && after("move 2 -2") == "[A]a.c.b.[I?ILS]i.[F/G]f.");
+    CHECK(after("move 0 99") == "[A]b.-H-c.a.[I?ILS]i.[F/G]f." && after("move 2 -99") == "[A]c.a.b.[I?ILS]i.[F/G]f.");
+    CHECK(after("list 0\nA2\nonly for: VOR") == "[A2?VOR]a.b.-H-c.[I?ILS]i.[F/G]f." && after("list 1\nI") == "[A]a.b.-H-c.[I]i.[F/G]f.");
+    CHECK(after("list 0\nA\nonly for: XX") == "refused" && after("list 0\n") == "refused");
+    CHECK(after("add_list 0\nB") == "[A]a.b.-H-c.[B][I?ILS]i.[F/G]f." && e.section == 1 && e.item == -1 && e.text.find("c\n\n[B]\n\n[I]") != std::string::npos);
+    CHECK(after("add_list -1\nB\ngroup: G") == "[A]a.b.-H-c.[I?ILS]i.[F/G]f.[B/G]" && e.text.find("f\n\n[B]\ngroup: G\n") != std::string::npos);
+    CHECK(after("remove_list 0") == "[I?ILS]i.[F/G]f." && was() == "3 4 " && e.text.find("first list") == std::string::npos && e.section == 0);
+    CHECK(after("move_list 0 1") == "[I?ILS]i.[A]a.b.-H-c.[F/G]f." && e.section == 1 && after("move_list 2 -9") == "[F/G]f.[A]a.b.-H-c.[I?ILS]i.");
+    CHECK(e.text.find("f\n\n# first list\n[A]") != std::string::npos);
+    CHECK(after("about\nname: M\nchoices: RNAV | VOR | X") == "refused" && err.find("only for \"ILS\"") != std::string::npos);
+    CHECK(after("about\nname: M\nchoices: RNAV | VOR") == "[A]a.b.-H-c.[I?RNAV]i.[F/G]f." && e.profile.name == "M");
+    CHECK(after("about\nchoices: ILS | VOR | X") != "refused" && e.profile.choices.size() == 3 && after("about\nchoices: ILS | ILS") == "refused");
+    CHECK(after("dance") == "refused" && edit("nonsense", "move 0 1", e, err) == false);
+    const std::string win = "checkdeck 1\r\n[A]\r\na\r\nb\r\n";
+    CHECK(edit(win, "move 0 1", e, err) && e.text == "checkdeck 1\r\n[A]\r\nb\r\na\r\n");
+    CHECK(edit("checkdeck 1\n[A]\na", "about\nname: Z\nchoices: q", e, err) && e.text == "checkdeck 1\nname: Z\nchoices: q\n[A]\na\n");
+    CHECK(!edit("checkdeck 1\n[A]\na", "remove 0", e, err) && err.find("one item at least") != std::string::npos);
+    CHECK(edit(newFile("My jet", "jet.acf"), "item 0\nBattery | ON", e, err) && isFor(e.profile, "jet.acf") && !isFor(e.profile, "x.acf") && e.profile.name == "My jet");
+
+    // Editing keeps what is ticked, and where one was
+    Checklist l;
+    Profile p;
+    CHECK(parseProfile(f, p, err));
+    l.load(p);
+    l.setChoice(1); l.toggle(0); l.setCurrent(2);
+    CHECK(edit(f, "move 0 1", e, err));
+    l.replace(e.profile, e.was);
+    CHECK(l.ticks()[1] == 1 && l.ticks()[0] == 0 && l.current() == 2 && l.choice() == 1);
+    CHECK(edit(e.text, "remove 2", e, err));
+    l.replace(e.profile, e.was);
+    CHECK(l.current() == 1 && l.ticks()[1] == 1 && l.ticks().size() == 4);
+}
+
+static void capturing() {
+    // Two looks at the same point find it again, from any seat
+    const Vec3 spots[] = {{-0.65, 0.158, -5.057}, {0.3, 0.9, -5.2}, {-0.34, 1.3, -4.7}, {0.05, 0.2, -5}};
+    for (const Vec3 &v : spots) for (double psi : {0.0, 40.0, 320.0}) {
+        Pose a{-0.34, 0.795, -4.652, psi, 0, 60}, b;
+        Item i; i.at = {v}; i.hasEye = true; i.eye = {a.x, a.y, a.z};
+        a.the = lookAt(i, {}).the + 4; a.psi = lookAt(i, {}).psi + 5;
+        double x, y, s, miss = 1;
+        CHECK(project(a, v, 2560, 1440, x, y, s));
+        const Vec3 u = rayAt(a, x, y, 2560, 1440);
+        b = aside(a, u);
+        CHECK(std::fabs(b.x) <= std::fabs(a.x) + 0.02 && apart(a, b) > 0.1);
+        CHECK(project(b, v, 2560, 1440, x, y, s) && x > 200 && x < 2360 && y > 100 && y < 1340);
+        Vec3 at;
+        CHECK(meet(a, u, b, rayAt(b, x, y, 2560, 1440), at, miss) && miss < 1e-6 && std::fabs(at.x - v.x) + std::fabs(at.y - v.y) + std::fabs(at.z - v.z) < 1e-6);
+        CHECK(!meet(a, u, b, rayAt(b, x + 900, y, 2560, 1440), at, miss) || miss < 9);      // no crash, whatever is clicked
+        CHECK(!meet(a, u, a, u, at, miss));
+    }
+
+    CHECK(conditionFor("a/b[0]", 0, 1) == "a/b[0] = 1" && conditionFor("a/b", 1, 0) == "a/b = 0" && conditionFor("a/b", 0, 0.8) == "a/b > 0.4" && conditionFor("a/b", 0.8, 0.2) == "a/b < 0.5");
+    CHECK(same(1, 1.004) && !same(0, 0.01));
+    CHECK(likely("air/electrical/sw_batt1", "Batteries OFF", 1, 0) > likely("air/anim/light_x", "Batteries OFF", 1, 0));
+    CHECK(likely("sim/cockpit2/switches/beacon_on", "Beacon ON", 0, 1) > likely("sim/cockpit2/electrical/bus_volts[0]", "Beacon ON", 27.9, 27.6));
+    CHECK(worthWatching("a/b") && worthWatching("sim/cockpit2/x") && !worthWatching("sim/time/x") && !worthWatching("checkdeck/current"));
+}
+
 int main(int argc, char **argv) {
+    editing();
+    capturing();
     Condition c;
     CHECK(parseCondition("sim/a/b[3] >= 1.5", c) && c.a.name == "sim/a/b" && c.a.index == 3 && c.op == 'g' && c.b.number == 1.5);
     CHECK(parseCondition("a/b=c/d", c) && c.b.name == "c/d");
@@ -62,7 +162,7 @@ int main(int argc, char **argv) {
     CHECK(p.items[0].action == "ON" && p.items[0].panel == "Left console" && p.items[0].line == 8 && p.items[1].text == "Talk: to them" && p.items[2].heading == "Then" && p.items[3].heading.empty());
     CHECK(isFor(p, "T.ACF") && isFor(p, "u.acf") && !isFor(p, "v.acf") && isFor(Profile(), "v.acf"));
     CHECK(quoted("a\"\\\n") == "\"a\\\"\\\\\\u000a\"");
-    CHECK(toJson(p).find("{\"text\":\"Batt\",\"action\":\"ON\",\"panel\":\"Left console\",\"heading\":\"\",\"line\":8,\"view\":true}") != std::string::npos);
+    CHECK(toJson(p).find("{\"text\":\"Batt\",\"action\":\"ON\",\"panel\":\"Left console\",\"heading\":\"\",\"line\":8,\"view\":true,\"lines\":[\"at: 0 0 -1\",\"when: x/batt[1] = 1\"]}") != std::string::npos);
     auto refuses = [&](const std::string &f, const char *why) { err.clear(); return !parseProfile(f, p, err) && err.find(why) != std::string::npos; };
     CHECK(refuses("", "empty"));
     CHECK(refuses("sw_checklist:Before start", "line 1: a checklist file starts with"));
@@ -208,6 +308,16 @@ int main(int argc, char **argv) {
             const Pose v = lookAt(j, q.hasSeat ? q.seat : seat);
             for (const auto &t : j.at)
                 if (!project(v, t, 1920, 1080, x, y, s) || x < 60 || x > 1860 || y < 60 || y > 1020) { ++bad; std::printf("line %d: %s is off the screen: %.0f %.0f\n", j.line, j.text.c_str(), x, y); }
+        }
+        // Every item written back as it is: not a letter of the file may change.
+        std::string same = o.str();
+        Edited w;
+        if (!same.empty() && same.back() != '\n') same += '\n';
+        for (size_t n = 0; n < q.items.size(); n += 7) {
+            const Item &j = q.items[n];
+            std::string ask = "item " + std::to_string(n) + "\n" + j.text + (j.action.empty() && j.panel.empty() ? "" : " | " + j.action) + (j.panel.empty() ? "" : " | " + j.panel);
+            for (const auto &l : j.lines) ask += "\n" + l;
+            CHECK(edit(same, ask, w, err) && w.text == same);
         }
         std::printf("%s: %zu items, %d with a place to look at, %d can tick themselves\n", argv[i], q.items.size(), look, self);
     }
