@@ -45,7 +45,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr char kApp[] = "com.checkdeck.efb";   // the page's folder
+constexpr char kPage[] = "page";                 // the folder with what the window shows
 constexpr int kCockpit3D = 1026;                // sim/graphics/view/view_type in the 3D cockpit; the SDK has no name for it
 constexpr double kMove = 0.6, kMoveFar = 0.9;  // seconds for the view to travel: at least, and at most
 
@@ -673,7 +673,7 @@ bool makeAway(int wide, int high) {
     p.contentType = xplm_WindowContentTypeBrowser;
     away = XPLMCreateAvionicsEx(&p);
     if (!away) { say("X-Plane could not open the window outside"); return false; }
-    XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kApp / "outside.html") + "?" + shownSize(wide, high) + "," + key).c_str());
+    XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kPage / "outside.html") + "?" + shownSize(wide, high) + "," + key).c_str());
     return true;
 }
 
@@ -735,7 +735,7 @@ void showInside() {
     XPLMSetWindowTitle(page, "CheckDeck");
     XPLMSetWindowResizingLimits(page, 400, 320, 1100, 1600);
     XPLMWindowAddBrowserFunction(page, "frame", onFrame, nullptr);
-    XPLMWindowSetURL(page, (fileUrl(pluginFolder() / kApp / "index.html") + "?key=" + key).c_str());
+    XPLMWindowSetURL(page, (fileUrl(pluginFolder() / kPage / "index.html") + "?key=" + key).c_str());
 }
 
 void moveOutOrIn() {

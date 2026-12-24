@@ -20,9 +20,7 @@
   var view = "list", page = "", sections = [], built = "", seen = -1;
   var away = location.hash === "#outside";       // in the window outside X-Plane
   var secret = new URLSearchParams(location.search).get("key") || "";    // lets us change the file; only the plugin's windows get it
-  // In the plugin's windows; not in a browser. X-Plane once gave the page no
-  // xplane.frame, and without the address it then had no close button.
-  var ours = !!(away || (window.xplane && xplane.frame) || /^file:.*\/plugins\/[^/]+\/com\.checkdeck\.efb\//i.test(location.href));
+  var ours = !!secret;                            // in the plugin's windows, not in a browser
   function frame(word) { if (window.xplane && xplane.frame) { xplane.frame(word); } }
 
   function make(tag, cls, text) {
@@ -381,7 +379,5 @@
   var editor = CheckDeckEditor({ make: make, svg: svg, paint: paint, show: show, draw: draw, ours: ours, away: away, view: function () { return view; },
     state: function () { return state; }, deck: function () { return deck; }, sections: function () { return sections; } });
 
-  var host = "127.0.0.1:8086";
-  function begin() { deck = CheckDeck.connect({ host: host, key: secret, change: function (s) { state = s; draw(); } }); }
-  begin();
+  deck = CheckDeck.connect({ key: secret, change: function (s) { state = s; draw(); } });
 }());

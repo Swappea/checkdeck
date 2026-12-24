@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "eslint --max-warnings 0 com.checkdeck.efb && stylelint \"com.checkdeck.efb/**/*.css\" && html-validate com.checkdeck.efb"
+    "check": "eslint --max-warnings 0 page && stylelint \"page/**/*.css\" && html-validate page"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
