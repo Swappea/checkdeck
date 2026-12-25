@@ -56,6 +56,11 @@ Pose aimed(const Pose &p) {
     return q;
 }
 
+double unswayed(double read, double given, double shown) {
+    const double sway = shown - given;
+    return std::fabs(sway) < 3 ? read - sway : read;       // about half a degree for each g. More, or not a number, is something else
+}
+
 Pose blend(const Pose &a, const Pose &b, double t) {
     t = std::clamp(t, 0.0, 1.0);
     t = t * t * (3 - 2 * t);
