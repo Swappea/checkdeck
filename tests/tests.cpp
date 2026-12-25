@@ -545,6 +545,10 @@ int main(int argc, char **argv) {
     Pose a, b; a.psi = 350; b.psi = 10;
     CHECK(std::fabs(std::remainder(blend(a, b, 0.5).psi, 360)) < 1e-6);
     CHECK(std::fabs(blend(a, b, 0).psi - 350) < 1e-6 && std::fabs(blend(a, b, 1).psi - 10) < 1e-6);
+    // X-Plane shows the pitch it was given plus the sway: after many looks it has to be where it was
+    double rest = -3;
+    for (int i = 0; i < 100; ++i) { const double sway = i % 2 ? 0.058 : -1.5, shown = rest + sway; rest = unswayed(shown, shown, shown + sway); }
+    CHECK(std::fabs(rest + 3) < 1e-6 && unswayed(5, 2, 2) == 5 && unswayed(5, 2, 8) == 5 && unswayed(5, 2, 90) == 5 && unswayed(5, 2, NAN) == 5);
 
     for (int i = 1; i < argc; ++i) {                     // real checklists named on the command line
         std::ifstream f(argv[i], std::ios::binary);

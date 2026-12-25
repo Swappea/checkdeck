@@ -3,6 +3,7 @@ checkdeck 1
 # README.md explains every line.
 name: Cessna 172 SP
 aircraft: Cessna_172SP.acf
+choices: ILS | Visual
 seat: -0.244 0.369 0.183
 
 [Before start]
@@ -87,6 +88,32 @@ Transponder | ALT | Radios
   face: 0 0.05 1
   ring: 0.015
   when: sim/cockpit2/radios/actuators/transponder_mode >= 3
+
+[ILS approach]
+only for: ILS
+NAV 1 | ILS frequency, identified | GPS 1
+  at: 0.017 0.123 -0.489
+  face: 0 0.05 1
+  ring: 0.02
+CDI button | VLOC | GPS 1
+  at: 0.044 0.125 -0.512
+  face: 0 0.05 1
+  ring: 0.012
+  when: sim/cockpit2/radios/actuators/HSI_source_select_pilot = 0
+Course | Inbound course | Main panel
+  at: -0.1 0.173 -0.516
+  face: 0 0.05 1
+  ring: 0.018
+Minimums | Read
+-- On the approach --
+Localizer | Captured | Main panel
+Glideslope | Captured, start down | Main panel
+
+[Visual approach]
+only for: Visual
+Wind | Checked, runway chosen
+Airfield | In sight
+Altitude | Pattern altitude | Main panel
 
 [Before landing]
 Fuel selector | BOTH | Floor

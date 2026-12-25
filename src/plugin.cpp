@@ -134,7 +134,9 @@ bool readSide(const Side &s, double &out) {
 // ---- the eye ----
 
 struct View {
-    XPLMDataRef x, y, z, psi, the, fov, right, up, roll, type, ground, vr;
+    XPLMDataRef x{}, y{}, z{}, psi{}, the{}, fov{}, right{}, up{}, roll{}, type{}, ground{}, vr{};
+    mutable double gave = 0;       // the pitch it was last given, and when
+    mutable int gaveAt = -9;
     void find() {
         const std::string v = "sim/graphics/view/";
         x = XPLMFindDataRef((v + "pilots_head_x").c_str());
@@ -169,6 +171,17 @@ struct View {
         XPLMSetDataf(x, float(p.x)); XPLMSetDataf(y, float(p.y)); XPLMSetDataf(z, float(p.z)); XPLMSetDataf(fov, float(p.fov));
         if (!cockpit()) return;
         XPLMSetDataf(psi, float(p.psi) >= 360 ? 0 : float(p.psi)); XPLMSetDataf(the, float(p.the));
+        gave = p.the;
+        gaveAt = XPLMGetCycleNumber();
+    }
+    // X-Plane sways the head with the aircraft: the pitch it tells has that in it, the pitch it is
+    // given has not. Put back as it was read, every look would leave the view a little higher. The
+    // sway shows from the frame after a write on, so there "home" gets rid of it, once.
+    void steady(Pose &home, bool &done) const {
+        const int frames = XPLMGetCycleNumber() - gaveAt;
+        if (done || frames < 1 || frames > 3 || !cockpit()) return;
+        home.the = unswayed(home.the, gave, XPLMGetDataf(the));
+        done = true;
     }
 } view;
 
@@ -178,6 +191,8 @@ struct Look {
     Pose home, from, to;
     double began = 0, arrived = 0, takes = kMove;
     bool inVr = false;         // only the ring, the head stays where it is
+    bool steady = false;       // home is without the sway
+    double settles = 0;        // seconds until the sway can be told
     bool on() const { return state != Off && state != Returning; }
 } look;
 
@@ -209,6 +224,7 @@ struct Pick {
     double began = 0;
     std::string name, found;   // the item's name, and what came out, as JSON
     struct { Pose pose; bool known = false; } back;   // where the next look goes home to
+    bool steady = false;       // start is without the sway
     bool on() const { return state == First || state == Aside || state == Second; }
 } pick;
 XPLMWindowID pickWindow = nullptr;
@@ -235,6 +251,8 @@ void arriveFromOutside() {
     look.home = view.read();
     look.home.psi = look.home.the = 0;
     if (inside.known) look.home = inside.pose;
+    look.steady = !inside.known;
+    look.settles = 0.5;       // at first it still tells the outside camera's pitch, then the sway comes in slowly
     look.from = look.to = poseFor(look.item);
     look.state = Look::Going;
     look.began = clockNow();
@@ -267,6 +285,8 @@ void goLook(int item) {
             return;
         }
         look.home = pick.back.known ? pick.back.pose : view.read();
+        look.steady = pick.back.known && pick.steady;
+        look.settles = 0;
         inside = {look.home, true};        // also when the pilot leaves for outside before we are back
     }
     pick.back.known = false;
@@ -332,6 +352,8 @@ void moveView() {
         if (!XPLMGetDatai(view.ground) && settings.lookBack && now - look.arrived > settings.lookBack) goHome();
         return;
     }
+    if (now - look.began >= look.settles) view.steady(look.home, look.steady);
+    if (look.state == Look::Returning) look.to = look.home;
     const double t = (now - look.began) / look.takes;
     view.write(blend(look.from, look.to, t));
     if (t < 1) return;
@@ -502,8 +524,11 @@ void endPick(bool home) {
 }
 
 void startPick(const std::string &name) {
-    pick.start = look.state == Look::Off || look.state == Look::Waiting ? view.read() : look.home;
+    const bool looking = look.state != Look::Off && look.state != Look::Waiting;
+    pick.start = looking ? look.home : view.read();
+    pick.steady = looking && look.steady;
     letGo();
+    view.gaveAt = -9;
     pick.name = name;
     pick.found.clear();
     pick.state = Pick::First;
@@ -527,6 +552,10 @@ int clickPick(XPLMWindowID w, int x, int y, XPLMMouseStatus mouse, void *) {
 
 void runPick() {
     if (pick.on() && !view.cockpit()) endPick(false);
+    if (pick.state == Pick::First && !pick.steady) {       // given here, in the frames, so that the next one tells the sway
+        view.steady(pick.start, pick.steady);
+        if (!pick.steady) view.write(pick.start);
+    }
     if (pick.state == Pick::Aside) {
         const double t = (clockNow() - pick.began) / 0.45;
         view.write(blend(pick.one, pick.two, t));

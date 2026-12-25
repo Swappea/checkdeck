@@ -21,6 +21,7 @@ Vec3 rayAt(const Pose &p, double x, double y, double width, double height);   //
 bool meet(const Pose &a, const Vec3 &alongA, const Pose &b, const Vec3 &alongB, Vec3 &at, double &miss);
 Pose aside(const Pose &p, const Vec3 &along);   // a little to the side, for a second look at what is there
 double apart(const Pose &a, const Pose &b);
+double unswayed(double read, double given, double shown);     // a pitch that was read, without the sway between one that was given and what it became
 
 // The ring as a thing in the cockpit, for VR: ring/ring.obj has it in these sizes, first all
 // "not set", then all "set". It hangs a little in front of the control and faces the eye.
