@@ -134,7 +134,7 @@ bool readSide(const Side &s, double &out) {
 // ---- the eye ----
 
 struct View {
-    XPLMDataRef x, y, z, psi, the, fov, right, up, roll, type, ground, vr;
+    XPLMDataRef x{}, y{}, z{}, psi{}, the{}, fov{}, right{}, up{}, roll{}, type{}, ground{}, vr{};
     mutable double gave = 0;       // the pitch it was last given, and when
     mutable int gaveAt = -9;
     void find() {
