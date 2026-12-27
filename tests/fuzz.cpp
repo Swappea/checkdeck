@@ -42,7 +42,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     toJson(p);
     Checklist list;
     list.load(p);
-    for (int i = 0; i < 4; ++i) { list.next(); list.moveSection(1); list.step(-1); list.back(); }
+    for (int i = 0; i < 4; ++i) { list.next(i % 2); list.moveSection(1); list.step(-1); list.back(); }
     list.update([](const Side &, double &v) { v = 1; return true; }, 1);
 
     Edited e;

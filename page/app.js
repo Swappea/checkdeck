@@ -11,14 +11,16 @@
   // [name, what it does, the choices; none means on or off]
   var SETTINGS = [
     ["self_tick", "Tick items when the aircraft shows them done"],
+    ["auto_next", "After the last item, go to the next section"],
     ["open_with_aircraft", "Open this window with the aircraft"],
     ["look_back_seconds", "In flight, look back after", [[3, "3 s"], [5, "5 s"], [10, "10 s"], [0, "Never"]]],
     ["text_size", "Text size", [[0, "Small"], [1, "Medium"], [2, "Large"]]],
     ["aircraft_folder_first", "Look for a checklist first in", [[1, "Aircraft"], [0, "CheckDeck"]]],
     ["own_frame", "Window frame", [[1, "None"], [0, "X-Plane's"]]]
   ];
-  var REMOTE = ["self_tick", "look_back_seconds", "text_size"];         // the ones that make sense out there
+  var REMOTE = ["self_tick", "auto_next", "look_back_seconds", "text_size"];         // the ones that make sense out there
   var deck, state = { status: "waiting" };
+  var finished = false;                           // the section on show: then the buttons go to another one
   var view = "list", page = "", sections = [], built = "", seen = -1;
   var away = location.hash === "#outside";       // in the window outside X-Plane
   var given = new URLSearchParams(location.search);
@@ -79,7 +81,7 @@
     var main = $("view"), rows = main.querySelectorAll(".row"), high = 0;
     if (!rows.length) { return; }
     main.style.removeProperty("--row");
-    var one = Math.ceil(parseFloat(getComputedStyle(main).fontSize) * 3.7);
+    var one = Math.ceil(parseFloat(getComputedStyle(main).fontSize) * 3.2);
     rows.forEach(function (r) {
       var panel = r.querySelector(".panel"), words = r.querySelector(".words");
       function fits() { return r.getBoundingClientRect().height <= one + 1 && panel.scrollWidth <= panel.clientWidth; }
@@ -424,9 +426,12 @@
     });
     if (first) { even(); } else if (moved) { slide(true); }
     if (moved) { moved.scrollIntoView({ block: "center", behavior: first ? "auto" : "smooth" }); }
-    var full = ticked(here) === here.count, last = !sections.some(function (s) { return s.index > here.index && !s.group && inPlay(s); });
+    var full = finished = ticked(here) === here.count, none = !sections.some(function (s) { return s.index < here.index && !s.group && inPlay(s); }), last = !sections.some(function (s) { return s.index > here.index && !s.group && inPlay(s); });
     $("next").textContent = full ? "Next section" : "Done, look at next";
     $("next").disabled = full && (!!here.group || last);
+    $("look").hidden = full && state.look_at < 0;
+    $("before").hidden = !$("look").hidden;
+    $("before").disabled = none;
     $("look").lastElementChild.textContent = state.look_at >= 0 ? "Look back" : "Look";
     $("look").setAttribute("aria-pressed", state.look_at >= 0);
     $("look").title = $("look").lastElementChild.textContent;
@@ -471,7 +476,8 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { menu(""); } });
   $("back").onclick = function () { deck.fire("back"); };
   $("look").onclick = function () { deck.fire("look"); };
-  $("next").onclick = function () { deck.fire("next_and_look"); };
+  $("before").onclick = function () { deck.fire("section/previous"); };
+  $("next").onclick = function () { deck.fire(finished ? "section/next" : "next_and_look"); };
   $("choices").onclick = function (e) { if (e.target.dataset.choice) { deck.set("choice", +e.target.dataset.choice); } };
   $("view").onclick = function (e) {
     var b = e.target.closest("[data-act],[data-section],[data-setting],[data-go],[data-phone]");

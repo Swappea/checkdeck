@@ -83,9 +83,11 @@ public:
     void restart();
     void setCurrent(int item);
     void setChoice(int choice);
-    void next();              // tick the current item and go on
+    // Tick the current item and go on. The last one of a section: stay, so that the pilot sees it is
+    // done, and the next press goes on. With "onward" that press is not needed.
+    void next(bool onward = false);
     void back();              // untick the last one and return to it
-    void toggle(int item);
+    void toggle(int item, bool onward = false);
     void step(int by);        // to the next or last item, ticking nothing
     void setSection(int section);
     void moveSection(int by);

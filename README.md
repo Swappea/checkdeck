@@ -21,10 +21,11 @@ Needs X-Plane 12.4.4 or newer.
 Open the window with **Plugins > CheckDeck > Show or hide the checklist**.
 
 - **Done, look at next** ticks the item and looks at the next one. The arrow beside it unticks the last one. **Look** shows the current one.
+- When a section is done it stays on show, and the buttons become **Previous** and **Next section**. A key for **Done** goes on with one more press. To go on without that press, turn on **After the last item, go to the next section** in Settings.
 - A checklist is made of sections, such as Before start and Taxi. Press the section's name for the list of all of them. The arrows go one back or on.
 - The round arrow at the top resets this section or the whole checklist. A new flight resets it too.
 - Drag the window by its top, resize it at its edges. The arrow in the box moves it to a window of its own, on your other monitor if X-Plane leaves one free, and back. It opens again where you left it. If X-Plane is smaller by then, it is moved and shortened to fit.
-- **Settings**: ticking by itself, when the view comes back, text size, opening with the aircraft, which folder to look in first, and whether the window has X-Plane's frame.
+- **Settings**: ticking by itself, going on to the next section by itself, when the view comes back, text size, opening with the aircraft, which folder to look in first, and whether the window has X-Plane's frame.
 - **Settings > Show linked items** lists what each item waits for and what the aircraft says now. Use it when you write a checklist: a dataref that does not exist says "Not found".
 
 ### On a phone or in a browser
@@ -140,11 +141,11 @@ The everyday ones come first in X-Plane's list, the others are in groups below t
 
 | Command | Does |
 | --- | --- |
-| `next_and_look` | Tick this item, then look at the next one |
-| `next` | Tick this item and go to the next |
+| `next_and_look` | Tick this item, then look at the next one. In a section that is done: on to the next section |
+| `next` | The same without looking |
 | `back` | Untick the last item and return to it |
 | `look` | Look at this item, press again to look back |
-| `show_or_hide` | Show or hide the window |
+| `show_or_hide` | Show or hide the window, the same as `window/toggle` |
 | **Item** | |
 | `item/next`, `item/previous` | Move without ticking |
 | `item/toggle` | Tick or untick this item |
@@ -157,7 +158,9 @@ The everyday ones come first in X-Plane's list, the others are in groups below t
 | `checklist/reset` | Reset the whole checklist, without asking |
 | `checklist/reload` | Read the checklist file again |
 | `checklist/self_tick` | Turn ticking by itself on or off |
+| `checklist/auto_next` | Turn going on to the next section by itself on or off |
 | **Window** | |
+| `window/toggle` | Show it, or hide it when it shows |
 | `window/show`, `window/hide` | Show it, hide it |
 | `window/pop_out` | Move the checklist out of X-Plane, or back in |
 
@@ -198,6 +201,7 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `settings/open_with_aircraft` | int, write | 0 or 1 |
 | `settings/aircraft_folder_first` | int, write | 0 or 1 |
 | `settings/own_frame` | int, write | 1, or 0 for X-Plane's window frame |
+| `settings/auto_next` | int, write | 1 to go on to the next section after the last item, 0 to stay |
 
 Settings and the window's place are kept in `Output/preferences/CheckDeck.prf`, the key and the phone's code in `CheckDeck.key` beside it. Neither the code nor the phone's address is in a dataref, and no dataref can turn the phone page on.
 
