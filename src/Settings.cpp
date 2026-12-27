@@ -3,13 +3,14 @@
 #include <algorithm>
 #include <sstream>
 
-const Setting kSettings[18] = {
+const Setting kSettings[19] = {
     {"self_tick", &Settings::selfTick, 0, 1},
     {"look_back_seconds", &Settings::lookBack, 0, 60},
     {"text_size", &Settings::textSize, 0, 2},
     {"open_with_aircraft", &Settings::openWithAircraft, 0, 1},
     {"aircraft_folder_first", &Settings::aircraftFolderFirst, 0, 1},
     {"own_frame", &Settings::ownFrame, 0, 1},
+    {"auto_next", &Settings::autoNext, 0, 1},
     {"window_outside", &Settings::outside, 0, 1},
     {"phone", &Settings::phone, 0, 2},
     {"window_left", &Settings::left, -100000, 100000},

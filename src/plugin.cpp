@@ -1498,7 +1498,8 @@ void runPhone() {
         ",\"ticks\":" + numbers(list.ticks()) + ",\"met\":" + numbers(list.met()) + ",\"current\":" + std::to_string(list.current()) +
         ",\"current_has_view\":" + std::to_string(int(item() && !item()->at.empty())) + ",\"section\":" + std::to_string(section()) +
         ",\"choice\":" + std::to_string(list.choice()) + ",\"look_at\":" + std::to_string(look.on() ? look.item : -1) +
-        ",\"settings/self_tick\":" + std::to_string(settings.selfTick) + ",\"settings/look_back_seconds\":" + std::to_string(settings.lookBack) + "}");
+        ",\"settings/self_tick\":" + std::to_string(settings.selfTick) + ",\"settings/look_back_seconds\":" + std::to_string(settings.lookBack) +
+        ",\"settings/auto_next\":" + std::to_string(settings.autoNext) + "}");
 }
 
 void onEdit(const std::string &asked) {
@@ -1590,14 +1591,14 @@ void lookToggle() { if (look.on()) goHome(); else goLook(list.current()); }
 // X-Plane's lists of commands for keys and joysticks make headings out of what comes before the
 // last slash, and sort by name below it. So: the everyday ones on top, the others in groups.
 struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } commands[] = {
-    {"checkdeck/next_and_look", "Tick this item, then look at the next one", [] { list.next(); follow(true); }, nullptr},
-    {"checkdeck/next", "Tick this item and go to the next", [] { list.next(); follow(false); }, nullptr},
+    {"checkdeck/next_and_look", "Tick this item, then look at the next one", [] { list.next(settings.autoNext); follow(true); }, nullptr},
+    {"checkdeck/next", "Tick this item and go to the next", [] { list.next(settings.autoNext); follow(false); }, nullptr},
     {"checkdeck/back", "Untick the last item and return to it", [] { list.back(); follow(false); }, nullptr},
     {"checkdeck/look", "Look at this item, press again to look back", lookToggle, nullptr},
     {"checkdeck/show_or_hide", "Show or hide the checklist window", [] { showPage(!pageShown()); }, nullptr},
     {"checkdeck/item/next", "Go to the next item, ticking nothing", [] { list.step(1); follow(false); }, nullptr},
     {"checkdeck/item/previous", "Go to the previous item, ticking nothing", [] { list.step(-1); follow(false); }, nullptr},
-    {"checkdeck/item/toggle", "Tick or untick this item", [] { list.toggle(list.current()); follow(false); }, nullptr},
+    {"checkdeck/item/toggle", "Tick or untick this item", [] { list.toggle(list.current(), settings.autoNext); follow(false); }, nullptr},
     {"checkdeck/item/look_back", "Look back to where you were", goHome, nullptr},
     {"checkdeck/section/next", "Go to the next section", [] { list.moveSection(1); follow(false); }, nullptr},
     {"checkdeck/section/previous", "Go to the previous section", [] { list.moveSection(-1); follow(false); }, nullptr},
@@ -1609,6 +1610,8 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
     {"checkdeck/checklist/reset", "Reset the whole checklist", [] { goHome(); list.restart(); }, nullptr},
     {"checkdeck/checklist/reload", "Read the checklist file again", [] { goHome(); loadForAircraft(); }, nullptr},
     {"checkdeck/checklist/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
+    {"checkdeck/checklist/auto_next", "Turn going on to the next section by itself on or off", [] { setSetting(kSettings[6], !settings.autoNext); }, nullptr},
+    {"checkdeck/window/toggle", "Show the checklist window, or hide it when it shows", [] { showPage(!pageShown()); }, nullptr},
     {"checkdeck/window/show", "Show the checklist window", [] { showPage(true); }, nullptr},
     {"checkdeck/window/hide", "Hide the checklist window", [] { showPage(false); }, nullptr},
     {"checkdeck/window/pop_out", "Move the checklist out of X-Plane, or back in", moveOutOrIn, nullptr},
@@ -1767,7 +1770,7 @@ void offerAll() {
         }, nullptr, nullptr));
     offerInt("checkdeck/ring_shape", [](void *) { return 0; });               // for ring.obj, which gets its number another way
     // Write only: they do something once and read -1.
-    offerInt("checkdeck/toggle", [](void *) { return -1; }, [](void *, int i) { list.toggle(i); follow(false); });
+    offerInt("checkdeck/toggle", [](void *) { return -1; }, [](void *, int i) { list.toggle(i, settings.autoNext); follow(false); });
     offerInt("checkdeck/reset_section", [](void *) { return -1; }, [](void *, int i) { list.resetSection(i); follow(false); });
 
     for (int i = 0; i < kPilotSettings; ++i) {       // the window's place is ours alone

@@ -294,8 +294,8 @@ static void phoning() {
     CHECK(readAsked(std::string(9000, 'a'), a, used) == Reading::Bad);
 
     Pressed p;
-    CHECK(readPressed("toggle 12", p) && p.number && p.value == 12 && readPressed("look_at -1", p) && p.value == -1 && readPressed("next_and_look", p) && !p.number && readPressed("section/next", p) && readPressed("checklist/reset", p));
-    for (const char *no : {"", " ", "edit", "edit 1", "window_open 0", "window/hide", "window/pop_out", "checklist/reload", "checklist/self_tick", "section/", "/next", "toggle", "next 1", "toggle x", "toggle 1 2", "toggle -", "toggle 99999999", "settings/aircraft_folder_first 1", "phone 2"})
+    CHECK(readPressed("toggle 12", p) && p.number && p.value == 12 && readPressed("look_at -1", p) && p.value == -1 && readPressed("next_and_look", p) && !p.number && readPressed("section/next", p) && readPressed("checklist/reset", p) && readPressed("settings/auto_next 1", p));
+    for (const char *no : {"", " ", "edit", "edit 1", "window_open 0", "window/hide", "window/toggle", "checklist/auto_next", "window/pop_out", "checklist/reload", "checklist/self_tick", "section/", "/next", "toggle", "next 1", "toggle x", "toggle 1 2", "toggle -", "toggle 99999999", "settings/aircraft_folder_first 1", "phone 2"})
         CHECK(!readPressed(no, p));
     CHECK(isHome(0xC0A80105) && isHome(0x7F000001) && isHome(0x0A000001) && isHome(0xAC1F0001) && !isHome(0xAC200001) && !isHome(0x08080808));
     const std::string code = newCode();
@@ -444,16 +444,16 @@ int main(int argc, char **argv) {
     sim["x/batt"] = 0; run();
     CHECK(l.ticks()[0] == 0);                            // set back: open again
     sim["x/batt"] = 1; run();
-    l.next();                                            // "Talk", by hand, the last open one
+    l.next(true);                                            // "Talk", by hand, the last open one
     CHECK(l.ticks()[1] == Checklist::ByHand && l.current() == 3);
     l.back();
     CHECK(l.current() == 1 && l.ticks()[1] == 0);
     l.setChoice(1);
-    l.next();
+    l.next(true);
     CHECK(l.current() == 4);                             // VOR picked: ILS is not in the way
     l.setChoice(0);
     CHECK(l.current() == 3);
-    l.next();
+    l.next(true);
     CHECK(l.current() == 5);
     run();
     CHECK(l.ticks()[5] == Checklist::ByItself && l.current() == 5);
@@ -461,7 +461,7 @@ int main(int argc, char **argv) {
     CHECK(l.ticks()[5] == 0);                            // unticked by hand stays so...
     sim["x/flap"] = 1; run(); sim["x/flap"] = 0; run();
     CHECK(l.ticks()[5] == Checklist::ByItself);          // ...until the switch moves
-    l.next();
+    l.next(true);
     CHECK(l.current() == 5);                             // the end: never on into an emergency
     l.toggle(6);
     CHECK(l.ticks()[6] == 1 && l.current() == 7 && l.sectionDone(4) == false);
@@ -504,6 +504,33 @@ int main(int argc, char **argv) {
     CHECK(l.met()[0] == -1 && l.ticks()[0] == Checklist::ByItself);      // no such dataref any more: what was done stays done
     l.restart();
     CHECK(l.current() == 0 && l.ticks()[1] == 0);
+    {   // A section that is done stays on show: the next press goes on, or, when asked to, the last tick does
+        CHECK(parseProfile("checkdeck 1\n[A]\na1\na2\n[B]\nb1\nb2\n[C]\nc1\n[E]\ngroup: X\ne1\n", p, err));
+        Checklist k;
+        k.load(p);
+        k.next(); k.next();
+        CHECK(k.current() == 1 && k.sectionDone(0));
+        k.back();                                        // and "back" takes the last tick, not the one before it
+        CHECK(k.current() == 1 && !k.ticks()[1] && k.ticks()[0] == Checklist::ByHand);
+        k.next(); k.next();
+        CHECK(k.current() == 2 && !k.ticks()[2]);        // on, ticking nothing there
+        k.back();
+        CHECK(k.current() == 1 && !k.ticks()[1]);        // from the top of the next one, back into this one
+        k.toggle(1);
+        CHECK(k.current() == 1 && k.ticks()[1]);         // its circle does the same as the button
+        k.setSection(1); k.toggle(3); k.next();          // the last one first: to the one that was skipped, then stay
+        CHECK(k.current() == 2 && k.sectionDone(1));
+        k.back();
+        CHECK(k.current() == 2 && !k.ticks()[2] && k.ticks()[3]);
+        k.next(true);
+        CHECK(k.current() == 4);
+        k.next(); k.next();
+        CHECK(k.current() == 4 && k.sectionDone(2));     // the end: never on into an emergency
+        k.setSection(3); k.next(true); k.next();
+        CHECK(k.current() == 5);                         // nor out of one
+        k.restart(); k.next(); k.toggle(1, true);
+        CHECK(k.current() == 2);
+    }
     Checklist empty;
     empty.next(); empty.back(); empty.moveSection(1); empty.update(read, 1); empty.toggle(0);
     CHECK(empty.current() == -1);
@@ -516,6 +543,8 @@ int main(int argc, char **argv) {
     Settings o, o2;
     o.lookBack = 0; o.left = -1920; o.textSize = 2; o.selfTick = 1;
     o2.read(o.text() + "\nnonsense\ntext_size 9\nself_tick\n");
+    CHECK(Settings().autoNext == 0 && Settings().ownFrame == 1);
+    CHECK(std::string(kSettings[6].name) == "auto_next" && kSettings[0].value == &Settings::selfTick);      // the commands go by number
     CHECK(Settings().selfTick == 0);                     // ticking by itself is asked for, not given
     Settings mine, again;
     mine.used["my jet.acf"] = "Aircraft/My Jet/my jet_checkdeck_2.txt";

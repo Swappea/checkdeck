@@ -9,6 +9,7 @@ struct Settings {
     int textSize = 1;              // 0 small, 1 medium, 2 large
     int openWithAircraft = 0;      // open the window when an aircraft with a checklist loads
     int aircraftFolderFirst = 1;   // 0: the plugin's own checklists win
+    int autoNext = 0;              // after a section's last item, on to the next section without being asked
     int ownFrame = 1;              // the page is the whole window; 0: in a frame of X-Plane's
     int outside = 0;               // the window is outside X-Plane, in one of its own
     int phone = 0;                 // the checklist on a phone or in a browser: 0 off, 1 only on this PC, 2 in the home network
@@ -24,8 +25,8 @@ struct Settings {
 };
 
 struct Setting { const char *name; int Settings::*value; int low, high; };
-constexpr int kPilotSettings = 6;      // the first ones; the rest is the window's place
-extern const Setting kSettings[18];
+constexpr int kPilotSettings = 7;      // the first ones; the rest is the window's place
+extern const Setting kSettings[19];
 
 struct Box {
     int l, t, r, b;                 // up is more

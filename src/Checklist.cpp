@@ -330,28 +330,31 @@ void Checklist::goOn(bool nextSection) {
     if (i >= 0) current_ = i;
 }
 
-void Checklist::next() {
+void Checklist::next(bool onward) {
     if (!valid(current_)) return;
+    const bool wasDone = sectionDone(sectionOf(current_));
     if (!ticks_[current_]) ticks_[current_] = ByHand;
     refused_[current_] = 0;
-    goOn(true);
+    goOn(onward || wasDone);
 }
 
 void Checklist::back() {
     if (!valid(current_)) return;
     // The last one ticked by hand before here; the aircraft would tick its own again at once.
-    for (int s = sectionOf(current_), i = current_; s >= 0; --s) {
-        if (s != sectionOf(current_)) {
+    // In a section that is done, the last one is the one we stand on.
+    const int here = sectionOf(current_);
+    for (int s = here, i = current_ + (sectionDone(here) ? 1 : 0); s >= 0; --s) {
+        if (s != here) {
             if (!inFlow(s)) continue;
             i = profile_.sections[s].first + profile_.sections[s].count;
-            if (!profile_.sections[sectionOf(current_)].group.empty()) return;
+            if (!profile_.sections[here].group.empty()) return;
         }
         while (--i >= profile_.sections[s].first)
             if (ticks_[i] == ByHand) { ticks_[i] = Open; since_[i] = 0; refused_[i] = met_[i] == 1; current_ = i; return; }
     }
 }
 
-void Checklist::toggle(int i) {
+void Checklist::toggle(int i, bool onward) {
     if (!valid(i)) return;
     if (ticks_[i]) {
         ticks_[i] = Open;
@@ -360,7 +363,7 @@ void Checklist::toggle(int i) {
         current_ = i;
     } else {
         current_ = i;
-        next();
+        next(onward);
     }
 }
 
