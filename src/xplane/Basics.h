@@ -1,0 +1,21 @@
+// What every part that talks to X-Plane needs: the log, the folders, the time.
+#pragma once
+#include <exception>
+#include <filesystem>
+#include <string>
+
+void say(const std::string &s);          // into X-Plane's Log.txt
+
+// Whatever goes wrong in here stays in here: an exception that reaches X-Plane ends it.
+template <class Do> void safely(const char *what, Do run) {
+    try { run(); }
+    catch (const std::exception &e) { say(std::string(what) + " failed: " + e.what()); }
+    catch (...) { say(std::string(what) + " failed"); }
+}
+
+std::string systemPath();
+std::filesystem::path pluginFolder();
+
+// Seconds. X-Plane's own count stops while it is paused and starts again with a flight, so
+// it cannot be waited on.
+double clockNow();

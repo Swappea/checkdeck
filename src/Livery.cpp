@@ -52,6 +52,7 @@ const std::set<std::string> kNoAirline = {
     "color", "colors", "colour", "colours", "clean", "dirty", "dirt", "worn", "very", "version", "plain", "black", "white", "blue",
     "low", "high", "res", "def", "neo", "ceo", "leap", "cfm", "iae", "sharklets", "fences", "house", "prototype", "years"};
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 std::set<std::string> wordsOf(const std::string &name) {
     std::string text = withoutBrackets(name) + " ", part, word;
     for (const char *by : {" by ", " By "}) if (const auto at = text.find(by); at != std::string::npos) text.replace(at, std::string::npos, " ");

@@ -1,14 +1,21 @@
 // CheckDeck: a checklist that can look at each control and tick itself.
-// Everything X-Plane is in this file; Checklist and Eye know nothing about it.
+// Everything in this folder talks to X-Plane; what is in src/ itself knows nothing about it.
+#include "Banner.h"
+#include "Basics.h"
 #include "Checklist.h"
 #include "Edit.h"
-#include "Eye.h"
 #include "Import.h"
 #include "Link.h"
 #include "Livery.h"
 #include "Number.h"
 #include "Phone.h"
+#include "Pick.h"
+#include "PickWindow.h"
+#include "PlainWindow.h"
+#include "RealCockpit.h"
+#include "Ring.h"
 #include "Settings.h"
+#include "WhileLooking.h"
 
 #if IBM
 #ifndef NOMINMAX
@@ -20,18 +27,15 @@
 
 #include <XPLMDataAccess.h>
 #include <XPLMDisplay.h>
-#include <XPLMInstance.h>
 #include <XPLMMenus.h>
 #include <XPLMPanelGraphics.h>
 #include <XPLMPlanes.h>
 #include <XPLMPlugin.h>
 #include <XPLMProcessing.h>
-#include <XPLMScenery.h>
 #include <XPLMUtilities.h>
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -39,10 +43,10 @@
 #include <ctime>
 #include <cwchar>
 #include <deque>
-#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <random>
 #include <set>
 #include <sstream>
@@ -54,8 +58,6 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr char kPage[] = "page";                 // the folder with what the window shows
-constexpr int kCockpit3D = 1026;                // sim/graphics/view/view_type in the 3D cockpit; the SDK has no name for it
-constexpr double kMove = 0.6, kMoveFar = 0.9;  // seconds for the view to travel: at least, and at most
 
 Checklist list;
 Settings settings, saved;
@@ -72,31 +74,12 @@ std::string kept;        // the checklist that stays although this livery has an
 std::string otherName;     // the name of that other one, while the pilot has not said what to do
 int silentTold = 0;      // how many items the log says cannot check themselves
 
-void say(const std::string &s) { XPLMDebugString(("CheckDeck: " + s + "\n").c_str()); }
-
-// Whatever goes wrong in here stays in here: an exception that reaches X-Plane ends it.
-template <class Do> void safely(const char *what, Do run) {
-    try { run(); }
-    catch (const std::exception &e) { say(std::string(what) + " failed: " + e.what()); }
-    catch (...) { say(std::string(what) + " failed"); }
-}
-
-std::string systemPath() { char p[1024] = ""; XPLMGetSystemPath(p); return p; }
-fs::path pluginFolder() {
-    char p[1024] = "";
-    XPLMGetPluginInfo(XPLMGetMyID(), nullptr, p, nullptr, nullptr);
-    return fs::u8path(p).parent_path().parent_path();
-}
 std::string slurp(const fs::path &p) {
     std::ifstream f(p, std::ios::binary);
     std::ostringstream o;
     o << f.rdbuf();
     return o.str();
 }
-
-// Seconds. X-Plane's own count stops while it is paused and starts again with a flight, so
-// it cannot be waited on.
-double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 // ---- datarefs we read ----
 
@@ -146,87 +129,15 @@ bool readSide(const Side &s, double &out) {
     return !lost(r, out);
 }
 
-// ---- the eye ----
+// ---- the view: looking at a control, and placing one ----
 
-struct View {
-    XPLMDataRef x{}, y{}, z{}, psi{}, the{}, fov{}, right{}, up{}, roll{}, type{}, ground{}, vr{};
-    mutable double gave = 0;       // the pitch it was last given, and when
-    mutable int gaveAt = -9;
-    void find() {
-        const std::string v = "sim/graphics/view/";
-        x = XPLMFindDataRef((v + "pilots_head_x").c_str());
-        y = XPLMFindDataRef((v + "pilots_head_y").c_str());
-        z = XPLMFindDataRef((v + "pilots_head_z").c_str());
-        psi = XPLMFindDataRef((v + "pilots_head_psi").c_str());
-        the = XPLMFindDataRef((v + "pilots_head_the").c_str());
-        fov = XPLMFindDataRef((v + "field_of_view_deg").c_str());
-        right = XPLMFindDataRef((v + "field_of_view_horizontal_deg").c_str());
-        up = XPLMFindDataRef((v + "field_of_view_vertical_deg").c_str());
-        roll = XPLMFindDataRef((v + "field_of_view_roll_deg").c_str());
-        type = XPLMFindDataRef((v + "view_type").c_str());
-        ground = XPLMFindDataRef("sim/flightmodel/failures/onground_any");
-        vr = XPLMFindDataRef("sim/graphics/VR/enabled");
-    }
-    // In VR the view is the pilot's own head: nothing of ours may move it.
-    bool headset() const {
-#ifdef CHECKDECK_AS_IN_VR       // for a try without one
-        return true;
-#else
-        return vr && XPLMGetDatai(vr);
-#endif
-    }
-    bool cockpit() const { return XPLMGetDatai(type) == kCockpit3D; }
-    Pose read() const {
-        return {XPLMGetDataf(x), XPLMGetDataf(y), XPLMGetDataf(z), XPLMGetDataf(psi), XPLMGetDataf(the), XPLMGetDataf(fov),
-                right ? XPLMGetDataf(right) : 0, up ? XPLMGetDataf(up) : 0, roll ? XPLMGetDataf(roll) : 0};
-    }
-    // The angles only from inside: setting them in an outside view throws the pilot back into the
-    // seat, through the head of the figure that sits there. X-Plane comes back looking ahead anyway.
-    void write(const Pose &p) const {
-        XPLMSetDataf(x, float(p.x)); XPLMSetDataf(y, float(p.y)); XPLMSetDataf(z, float(p.z)); XPLMSetDataf(fov, float(p.fov));
-        if (!cockpit()) return;
-        XPLMSetDataf(psi, float(p.psi) >= 360 ? 0 : float(p.psi)); XPLMSetDataf(the, float(p.the));
-        gave = p.the;
-        gaveAt = XPLMGetCycleNumber();
-    }
-    // X-Plane sways the head with the aircraft: the pitch it tells has that in it, the pitch it is
-    // given has not. Put back as it was read, every look would leave the view a little higher. The
-    // sway shows from the frame after a write on, so there "home" gets rid of it, once.
-    void steady(Pose &home, bool &done) const {
-        const int frames = XPLMGetCycleNumber() - gaveAt;
-        if (done || frames < 1 || frames > 3 || !cockpit()) return;
-        home.the = unswayed(home.the, gave, XPLMGetDataf(the));
-        done = true;
-    }
-} view;
-
-struct Look {
-    enum { Off, Waiting, Going, There, Returning } state = Off;
-    int item = -1;
-    Pose home, from, to;
-    double began = 0, arrived = 0, takes = kMove;
-    bool inVr = false;         // only the ring, the head stays where it is
-    bool steady = false;       // home is without the sway
-    double settles = 0;        // seconds until the sway can be told
-    bool on() const { return state != Off && state != Returning; }
-} look;
-
-double newFlight = -1e9;   // when the last flight began
 bool begins = false;       // there is a new aircraft, and its flight is still being made
 bool newLivery = false;    // there may be another checklist to use, and nobody has looked yet
 bool freshLivery = false;  // and no tick of the pilot's is in the way: it came with the flight
 double liveryDue = -1e9;   // since when a new aircraft or flight still has to tell its livery
 bool editing = false;      // the page has a checklist open to change it
 
-// The last view from inside. In an outside view the head's angles are those of the camera
-// out there, and going home to them would leave the pilot looking sideways.
-struct { Pose pose; bool known = false; } inside;
-
-XPLMWindowID ringWindow = nullptr;
 XPLMFlightLoopID loop = nullptr;
-XPLMFontHandle font = nullptr;
-int fontTries = 0;
-
 XPLMFlightLoopID makeLoop = nullptr;       // for windows, the font and the ring in VR: the SDK wants such things made and gone before the flight model
 
 void wake() {
@@ -234,414 +145,33 @@ void wake() {
     if (makeLoop) XPLMScheduleFlightLoop(makeLoop, -1, 1);
 }
 
-// Finding out where a control is: the pilot clicks it, the view steps aside, they click it
-// again, and the two lines of sight cross at the control.
-struct Pick {
-    enum { Off, First, Aside, Second, Done, Missed } state = Off;
-    Pose start, one, two;      // the view when it began, at the first click, and a step aside
-    Vec3 along;                // the first line of sight
-    double began = 0;
-    std::string name, found;   // the item's name, and what came out, as JSON
-    struct { Pose pose; bool known = false; } back;   // where the next look goes home to
-    bool steady = false;       // start is without the sway
-    bool on() const { return state == First || state == Aside || state == Second; }
-} pick;
-XPLMWindowID pickWindow = nullptr;
+std::optional<Box> pageBox();
+void clickPick(double x, double y, double width, double height);
 
-Pose poseFor(int item) {
-    const Profile &p = list.profile();
-    Pose to = lookAt(p.items[item], p.hasSeat ? p.seat : Vec3{look.home.x, look.home.y, look.home.z});
-    const Pose now = view.read();
-    to.right = now.right; to.up = now.up; to.roll = now.roll;
-    return aimed(to);
+RealCockpit cockpit(wake);
+Head head(cockpit);
+Look look(cockpit, head, list);
+Pick pick(cockpit, head, look);
+
+Banner banner(pageBox);
+RingWindow ringWindow(cockpit, look, list, banner);
+RingInVr ringInVr(cockpit, look, list);
+PickWindow pickWindow(pick, banner, clickPick);
+WhileLooking whileLooking;
+
+void clickPick(double x, double y, double width, double height) {
+    if (pick.click(x, y, width, height)) ++editTurn;
 }
-
-void travel(const Pose &to, decltype(look.state) state) {
-    look.from = view.read();
-    look.to = to;
-    look.state = state;
-    look.began = clockNow();
-    look.takes = std::clamp(apart(look.from, look.to) * 0.7, kMove, kMoveFar);
-    wake();
-}
-
-// Outside there is no way to travel from: straight to the item, without a stop in the seat.
-void arriveFromOutside() {
-    look.home = view.read();
-    look.home.psi = look.home.the = 0;
-    if (inside.known) look.home = inside.pose;
-    look.steady = !inside.known;
-    look.settles = 0.5;       // at first it still tells the outside camera's pitch, then the sway comes in slowly
-    look.from = look.to = poseFor(look.item);
-    look.state = Look::Going;
-    look.began = clockNow();
-    look.takes = kMove;
-    view.write(look.to);
-}
-
-void letGo();
-
-void goLook(int item) {
-    if (item < 0 || item >= int(list.profile().items.size()) || list.profile().items[item].at.empty()) return;
-    if (view.headset()) {
-        letGo();
-        if (!view.cockpit()) XPLMCommandOnce(XPLMFindCommand("sim/view/3d_cockpit_cmnd_look"));
-        look.item = item;
-        look.inVr = true;
-        look.state = Look::There;
-        wake();
-        return;
-    }
-    look.item = item;
-    if (look.state == Look::Waiting) return;
-    if (look.state == Look::Off) {
-        if (!view.cockpit()) {
-            XPLMCommandOnce(XPLMFindCommand("sim/view/3d_cockpit_cmnd_look"));
-            look.state = Look::Waiting;
-            look.began = clockNow();
-            if (view.cockpit()) arriveFromOutside();
-            wake();
-            return;
-        }
-        look.home = pick.back.known ? pick.back.pose : view.read();
-        look.steady = pick.back.known && pick.steady;
-        look.settles = 0;
-        inside = {look.home, true};        // also when the pilot leaves for outside before we are back
-    }
-    pick.back.known = false;
-    travel(poseFor(item), Look::Going);
-}
-
-void goHome() {
-    if (look.state == Look::Waiting || look.inVr) { look.state = Look::Off; look.inVr = false; return; }
-    if (look.on()) travel(look.home, Look::Returning);
-}
-
-// Stop where the view is. Only the zoom goes back, unless the pilot changed that too.
-void letGo() {
-    if (look.state != Look::Off && look.state != Look::Waiting && !look.inVr) {
-        const double fov = XPLMGetDataf(view.fov);
-        const bool ours = look.state != Look::There || std::fabs(fov - look.to.fov) < 0.5;
-        if (ours) XPLMSetDataf(view.fov, float(look.home.fov));
-    }
-    look.state = Look::Off;
-    look.inVr = false;
-}
-
-// After a step: follow the checklist if we were looking (or were asked to).
-void follow(bool wanted) {
-    if (!wanted && !look.on()) return;
-    const int i = list.current();
-    if (i >= 0 && !list.ticks()[i] && !list.profile().items[i].at.empty()) goLook(i);
-    else goHome();
-}
-
-void moveView() {
-    // X-Plane can stand still for seconds, most of all when a flight begins. The view goes on
-    // from where it was then, or a look asked for in between would be over before it was seen.
-    static double last = 0;
-    const double now = clockNow(), still = now - std::max(last, look.began);
-    if (still > 0.25 && look.state != Look::Off && look.state != Look::There) look.began += still - 0.25;
-    last = now;
-    if (look.inVr) {                   // the ring stays until its item is done
-        if (!view.headset()) letGo();
-        return;
-    }
-    if (look.state == Look::Off) {
-        if (view.cockpit()) inside = {view.read(), true};
-        return;
-    }
-    if (look.state == Look::Waiting) {
-        if (view.cockpit()) arriveFromOutside();
-        else if (now - look.began > 1) look.state = Look::Off;
-        return;
-    }
-    if (!view.cockpit()) {             // left the cockpit: put the seat back, and that is all
-        view.write(look.home);
-        look.state = Look::Off;
-        return;
-    }
-    if (look.state == Look::There) {
-        // The pilot moved on (a quick look, a big pan): the view is theirs.
-        // But X-Plane also puts it in the seat itself, when a flight begins.
-        if (apart(view.read(), look.to) > 0.35) {
-            if (now - newFlight < 3) travel(look.to, Look::Going); else letGo();
-            return;
-        }
-        if (!XPLMGetDatai(view.ground) && settings.lookBack && now - look.arrived > settings.lookBack) goHome();
-        return;
-    }
-    if (now - look.began >= look.settles) view.steady(look.home, look.steady);
-    if (look.state == Look::Returning) look.to = look.home;
-    const double t = (now - look.began) / look.takes;
-    view.write(blend(look.from, look.to, t));
-    if (t < 1) return;
-    if (look.state == Look::Returning) look.state = Look::Off;
-    else { look.state = Look::There; look.arrived = now; }
-}
-
-std::array<XPLMVertex_t, 36> rounded(float l, float b, float r, float t, float radius) {
-    std::array<XPLMVertex_t, 36> v;
-    const float x[4] = {r - radius, l + radius, l + radius, r - radius}, y[4] = {t - radius, t - radius, b + radius, b + radius};
-    for (int i = 0; i < 36; ++i) {      // nine points to a corner, counterclockwise from the right
-        const int corner = i / 9;
-        const double q = (corner + (i % 9) / 8.0) * 1.570796327;
-        v[i].x = float(x[corner] + radius * std::cos(q));
-        v[i].y = float(y[corner] + radius * std::sin(q));
-    }
-    return v;
-}
-void fillRounded(float l, float b, float r, float t, float radius, uint32_t colour) {
-    XPLMPolygon(colour, rounded(l, b, r, t, radius).data(), 36);
-}
-
-bool pageBox(Box &o);
-
-// In the middle between l and r, or beside the checklist where that would cover it.
-void banner(float l, float r, float y0, const std::string &line, const std::string &small, uint32_t colour) {
-    if (!font) return;
-    const float need = std::max(XPLMFontMeasureString(font, 24, line.c_str()), XPLMFontMeasureString(font, 15, small.c_str())) / 2 + 30;
-    Box o{};
-    if (pageBox(o) && float(o.b) < y0 + 76 && float(o.t) > y0 && float(o.l) < (l + r) / 2 + need && float(o.r) > (l + r) / 2 - need) {
-        const bool rightOf = r - float(o.r) > float(o.l) - l;
-        if (std::max(r - float(o.r), float(o.l) - l) > 220) (rightOf ? l : r) = float(rightOf ? o.r : o.l);
-    }
-    const float cx = (l + r) / 2, k = std::min(1.0f, (r - l - 20) / 2 / need), half = need * k;      // smaller where it would not fit
-    fillRounded(cx - half, y0, cx + half, y0 + 76 * k, 22 * k, XPLMMakeColor(0.082f, 0.098f, 0.102f, 0.95f));
-    XPLMFontDrawString(font, colour, 24 * k, cx, y0 + 40 * k, line.c_str(), xplm_JustCenter);
-    XPLMFontDrawString(font, XPLMMakeColor(0.64f, 0.68f, 0.71f, 1), 15 * k, cx, y0 + 17 * k, small.c_str(), xplm_JustCenter);
-}
-
-void drawRing(XPLMWindowID w, void *) {
-    if (!look.on() || look.state == Look::Waiting || !view.cockpit()) return;
-    int l, t, r, b;
-    XPLMGetWindowGeometry(w, &l, &t, &r, &b);
-    const double width = r - l, height = t - b;
-    const Item &item = list.profile().items[look.item];
-    const Pose p = view.read();
-    const bool good = list.met()[look.item] == 1;
-    const uint32_t colour = good ? XPLMMakeColor(0.27f, 0.77f, 0.42f, 1) : XPLMMakeColor(1.0f, 0.635f, 0.12f, 1);
-    const uint32_t shade = XPLMMakeColor(0, 0, 0, 0.45f);
-    const double age = std::clamp((clockNow() - look.began) / (look.takes + 0.3), 0.0, 1.0);
-    for (const auto &a : item.at) {
-        double x, y, scale;
-        if (!project(p, a, width, height, x, y, scale)) continue;
-        const double radius = std::max((item.ring > 0 ? item.ring : 0.021) * scale, height * 0.022) * (1 + 1.6 * (1 - age));
-        XPLMVertex_t v[64];
-        for (int i = 0; i < 64; ++i) {
-            const double q = i * 6.283185307 / 64;
-            v[i].x = float(l + x + radius * std::cos(q));
-            v[i].y = float(b + y + radius * std::sin(q));
-        }
-        XPLMLineLoopWithWidth(shade, 9, v, 64);
-        XPLMLineLoopWithWidth(colour, 5, v, 64);
-    }
-    banner(float(l), float(r), float(b + height * 0.07), item.text + (item.action.empty() ? "" : ":  " + item.action), item.panel, colour);
-}
-
-// In VR nothing can be drawn over the picture. There the ring is an object in the cockpit.
-XPLMObjectRef ringObject = nullptr;
-bool ringTried = false;
-std::vector<XPLMInstanceRef> rings;
-int ringsOf = -1;
-
-void dropRings() {
-    for (auto r : rings) XPLMDestroyInstance(r);
-    rings.clear();
-    ringsOf = -1;
-}
-void showRings() {
-    const bool want = look.inVr && look.on() && view.cockpit();
-    if (!want || ringsOf != look.item) dropRings();
-    if (!want) return;
-    if (!ringTried) {
-        ringTried = true;
-        ringObject = XPLMLoadObject((pluginFolder() / "ring" / "ring.obj").u8string().c_str());
-        if (!ringObject) say("could not load the ring for VR");
-    }
-    if (!ringObject) return;
-    const Item &item = list.profile().items[look.item];
-    if (rings.empty()) {
-        static const char *names[] = {"checkdeck/ring_shape", nullptr};
-        const XPLMInstanceObject_t one = {ringObject, 0, 0, 0, 0, 0, 0};
-        XPLMCreateInstance_t p{};
-        p.structSize = sizeof(p);
-        p.objects = &one;
-        p.objectCount = 1;
-        p.datarefs = names;
-        p.coordinateSpace = xplm_CoordSpace_AircraftInterior;
-        for (size_t i = 0; i < item.at.size(); ++i) if (XPLMInstanceRef r = XPLMCreateInstanceEx(&p)) rings.push_back(r);
-        ringsOf = look.item;
-    }
-    const Pose head = view.read();
-    const double radius = item.ring > 0 ? item.ring : kRings[0];
-    const auto shape = float(ringShape(radius, list.met()[look.item] == 1));
-    for (size_t i = 0; i < rings.size() && i < item.at.size(); ++i) {
-        const Pose at = ringAt(item.at[i], {head.x, head.y, head.z}, radius);
-        const XPLMDrawInfo_t d = {sizeof(d), float(at.x), float(at.y), float(at.z), float(at.the), float(at.psi), 0};
-        XPLMInstanceSetPosition(rings[i], &d, &shape);
-    }
-}
-
-int passClick(XPLMWindowID, int, int, XPLMMouseStatus, void *) { return 0; }
-void passKey(XPLMWindowID w, char key, XPLMKeyFlags flags, char, void *browser, int losing) {
-    if (losing || !browser || !(flags & xplm_DownFlag)) return;       // the page types it, if the browser did not
-    XPLMWindowInjectScript(w, ("window.typed&&typed(" + std::to_string(int((unsigned char)key)) + ")").c_str());
-}
-XPLMCursorStatus passCursor(XPLMWindowID, int, int, void *) { return xplm_CursorDefault; }
-int passWheel(XPLMWindowID, int, int, int, int, void *) { return 0; }
-void drawNothing(XPLMWindowID, void *) {}
-
-void screen(int &l, int &t, int &r, int &b) {
-    bool found = false;               // several full-screen monitors: the first one X-Plane names
-    auto take = [&](int, int L, int T, int R, int B) { if (!found) { l = L; t = T; r = R; b = B; found = true; } };
-    XPLMGetAllMonitorBoundsGlobal([](int i, int L, int T, int R, int B, void *f) { (*static_cast<decltype(take) *>(f))(i, L, T, R, B); }, &take);
-    if (!found) XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
-}
-
-XPLMCreateWindow_t windowParams() {
-    XPLMCreateWindow_t p{};
-    p.structSize = sizeof(p);
-    p.drawWindowFunc = drawNothing;
-    p.handleMouseClickFunc = passClick;
-    p.handleRightClickFunc = passClick;
-    p.handleKeyFunc = passKey;
-    p.handleCursorFunc = passCursor;
-    p.handleMouseWheelFunc = passWheel;
-    return p;
-}
-
-void pickAt(double x, double y, double w, double h) {
-    if (pick.state == Pick::First) {
-        pick.one = view.read();
-        pick.along = rayAt(pick.one, x, y, w, h);
-        pick.two = aside(pick.one, pick.along);
-        pick.began = clockNow();
-        pick.state = Pick::Aside;
-    } else if (pick.state == Pick::Second) {
-        const Pose now = view.read();
-        Vec3 at;
-        double miss = 0;
-        if (meet(pick.one, pick.along, now, rayAt(now, x, y, w, h), at, miss) && miss < 0.04) {
-            auto three = [](double x, double y, double z) { return "\"" + withPlaces(x, 3) + " " + withPlaces(y, 3) + " " + withPlaces(z, 3) + "\""; };
-            pick.found = "\"at\":" + three(at.x, at.y, at.z) + ",\"eye\":" + three(pick.one.x, pick.one.y, pick.one.z) + ",\"zoom\":" + withPlaces(pick.one.fov, 0);
-            pick.state = Pick::Done;
-            pick.back = {pick.start, true};
-        } else pick.state = Pick::Missed;
-        view.write(pick.one);
-        ++editTurn;
-    }
-}
-
 void endPick(bool home) {
-    if (pick.on() && home && view.cockpit()) view.write(pick.start);
-    pick.state = Pick::Off;
-    pick.back.known = false;
+    pick.end(home);
     ++editTurn;
 }
 
-void startPick(const std::string &name) {
-    const bool looking = look.state != Look::Off && look.state != Look::Waiting;
-    pick.start = looking ? look.home : view.read();
-    pick.steady = looking && look.steady;
-    letGo();
-    view.gaveAt = -9;
-    pick.name = name;
-    pick.found.clear();
-    pick.state = Pick::First;
-    wake();
-}
-
-void drawPick(XPLMWindowID w, void *) {
-    if (!pick.on()) return;
-    int l, t, r, b;
-    XPLMGetWindowGeometry(w, &l, &t, &r, &b);
-    const bool again = pick.state != Pick::First;
-    banner(float(l), float(r), float(t - (t - b) * 0.2), again ? "Click the same control once more" : "Click the control: " + pick.name,
-        again ? "From the side as well, CheckDeck knows how far away it is" : "Move the view first if you cannot see it. Your click will not move the switch.", XPLMMakeColor(1.0f, 0.635f, 0.12f, 1));
-}
-
-int clickPick(XPLMWindowID w, int x, int y, XPLMMouseStatus mouse, void *) {
-    int l, t, r, b;
-    XPLMGetWindowGeometry(w, &l, &t, &r, &b);
-    if (mouse == xplm_MouseDown) pickAt(x - l, y - b, r - l, t - b);
-    return 1;
-}
-
-void runPick() {
-    if (pick.on() && !view.cockpit()) endPick(false);
-    if (pick.state == Pick::First && !pick.steady) {       // given here, in the frames, so that the next one tells the sway
-        view.steady(pick.start, pick.steady);
-        if (!pick.steady) view.write(pick.start);
-    }
-    if (pick.state == Pick::Aside) {
-        const double t = (clockNow() - pick.began) / 0.45;
-        view.write(blend(pick.one, pick.two, t));
-        if (t >= 1) { pick.state = Pick::Second; ++editTurn; }
-    }
-}
-
-void showPick() {
-    if (pick.on() && !pickWindow) {
-        XPLMCreateWindow_t p = windowParams();
-        screen(p.left, p.top, p.right, p.bottom);
-        p.visible = 1;
-        p.drawWindowFunc = drawPick;
-        p.handleMouseClickFunc = clickPick;
-        p.decorateAsFloatingWindow = xplm_WindowDecorationNone;
-        p.layer = xplm_WindowLayerFlightOverlay;
-        p.contentType = xplm_WindowContentTypePanelGraphics;
-        pickWindow = XPLMCreateWindowEx(&p);
-    } else if (!pick.on() && pickWindow) {
-        XPLMDestroyWindow(pickWindow);
-        pickWindow = nullptr;
-    }
-}
-
-// What the checklist wants different while we look (the yoke out of the way), and as it was after.
-std::vector<std::pair<XPLMDataRef, double>> changed;
-bool looking = false;
-
-double readNumber(XPLMDataRef r) { return XPLMGetDataRefTypes(r) & xplmType_Int ? XPLMGetDatai(r) : XPLMGetDataf(r); }
-void writeNumber(XPLMDataRef r, double v) {
-    if (XPLMGetDataRefTypes(r) & xplmType_Int) XPLMSetDatai(r, int(v)); else XPLMSetDataf(r, float(v));
-}
-void setLooking(bool on) {
-    if (on == looking) return;
-    looking = on;
-    if (on) {
-        for (const auto &c : list.profile().looking) {
-            XPLMDataRef r = c.a.index < 0 ? XPLMFindDataRef(c.a.name.c_str()) : nullptr;
-            if (!r || !XPLMCanWriteDataRef(r)) continue;
-            changed.emplace_back(r, readNumber(r));
-            writeNumber(r, c.b.number);
-        }
-    } else {
-        for (auto i = changed.rbegin(); i != changed.rend(); ++i) writeNumber(i->first, i->second);
-        changed.clear();
-    }
-}
-
-// The ring's window covers the screen but takes no clicks, and only exists on
-// screen while there is a ring in it.
+// Until the view is home: the yoke must not come back in front of a camera on its way. And while
+// a control is being placed, which may be behind it.
 void showRing() {
-    const bool want = look.on() && look.state != Look::Waiting && !look.inVr;
-    // Until the view is home: the yoke must not come back in front of a camera on its way.
-    // And while a control is being placed, which may be behind it.
-    setLooking(want || look.state == Look::Returning || pick.on());
-    if (want && !ringWindow) {
-        XPLMCreateWindow_t p = windowParams();
-        screen(p.left, p.top, p.right, p.bottom);
-        p.visible = 1;
-        p.drawWindowFunc = drawRing;
-        p.decorateAsFloatingWindow = xplm_WindowDecorationNone;
-        p.layer = xplm_WindowLayerFlightOverlay;
-        p.contentType = xplm_WindowContentTypePanelGraphics;
-        ringWindow = XPLMCreateWindowEx(&p);
-    } else if (!want && ringWindow) {
-        XPLMDestroyWindow(ringWindow);
-        ringWindow = nullptr;
-    }
+    whileLooking.set(look.onScreen() || look.returning() || pick.on(), list.profile());
+    ringWindow.show();
 }
 
 // ---- the key ----
@@ -730,7 +260,7 @@ std::string forOutside(const std::string &open = "") {        // the same, for o
 
 int madeOwn = 0;           // the frame the window was made with
 bool madeInVr = false;
-int wantOwn() { return settings.ownFrame && !view.headset(); }       // in VR X-Plane's frame is what one takes hold of
+int wantOwn() { return settings.ownFrame && !cockpit.headset(); }       // in VR X-Plane's frame is what one takes hold of
 double settled = 0;        // just moved out: until then its place means nothing
 
 fs::path settingsFile() { return fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.prf"; }
@@ -749,10 +279,9 @@ struct {
 
 bool ourPlace() { return insideShown() && !XPLMWindowIsInVR(page) && !XPLMWindowIsPoppedOut(page); }
 
-bool pageBox(Box &o) {
-    if (!ourPlace()) return false;
-    XPLMGetWindowGeometry(page, &o.l, &o.t, &o.r, &o.b);
-    return true;
+std::optional<Box> pageBox() {
+    if (!ourPlace()) return std::nullopt;
+    return boxOf(page);
 }
 
 // The window's place, counted from the corner of X-Plane's, and how large that is.
@@ -1045,7 +574,7 @@ void goIn() {
 
 void showPage(bool show) {
     if (show == pageShown()) return;
-    if (show) { if (settings.outside && !view.headset()) goOut(); else showInside(); return; }
+    if (show) { if (settings.outside && !cockpit.headset()) goOut(); else showInside(); return; }
     saveSettings();
     if (pick.on()) endPick(true);              // or clicks in the cockpit would still go to it
     if (haveKeys()) takeKeys(false);
@@ -1053,11 +582,16 @@ void showPage(bool show) {
     hideAway();
 }
 
+void typeIntoPage(XPLMWindowID w, char typed, XPLMKeyFlags flags, char, void *, int losing) {
+    if (losing || !(flags & xplm_DownFlag)) return;       // the page types it, if the browser did not
+    XPLMWindowInjectScript(w, ("window.typed&&typed(" + std::to_string(int((unsigned char)typed)) + ")").c_str());
+}
+
 void showInside() {
     if (page) { XPLMSetWindowIsVisible(page, 1); return; }
     int l, t, r, b;
     XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
-    XPLMCreateWindow_t p = windowParams();
+    XPLMCreateWindow_t p = plainWindow();
     placed = {};
     placed.wide = placed.wantWide = r - l;
     placed.high = placed.wantHigh = t - b;
@@ -1073,15 +607,14 @@ void showInside() {
     p.decorateAsFloatingWindow = wantOwn() ? xplm_WindowDecorationSelfDecorated : xplm_WindowDecorationRoundRectangle;
     p.layer = xplm_WindowLayerFloatingWindows;
     p.contentType = xplm_WindowContentTypeBrowser;
-    static int browser = 1;
-    p.refcon = &browser;
+    p.handleKeyFunc = typeIntoPage;
     p.browserLoadErrorFunc = [](XPLMWindowID, const char *url, const char *e, void *) {
         const std::string from = url ? url : "";
         say("the page did not load: " + from.substr(0, from.find('?')) + " " + (e ? e : ""));       // not the key
     };
     page = XPLMCreateWindowEx(&p);
     madeOwn = wantOwn();
-    madeInVr = view.headset();
+    madeInVr = cockpit.headset();
     if (!page) { say("X-Plane could not open the checklist window"); return; }
     XPLMSetWindowTitle(page, "CheckDeck");
     XPLMSetWindowResizingLimits(page, kLeastWide, kLeastHigh, kMostWide, kMostHigh);
@@ -1119,7 +652,7 @@ void watchPage() {
     if (awayShown()) fitAway();
     if (!drag.hold) fitPage();
     // A window stays behind on the screen when the pilot puts the headset on, and the other way round.
-    if (page && madeInVr != view.headset()) {
+    if (page && madeInVr != cockpit.headset()) {
         const bool shown = insideShown();
         if (!madeInVr) saveSettings();
         XPLMDestroyWindow(page);
@@ -1269,7 +802,7 @@ Found findChecklist(bool forLivery = true) {
 
 void loadForAircraft() {
     // A view on its way home gets there: it needs nothing of the old checklist.
-    if (look.state != Look::Returning) { letGo(); setLooking(false); }
+    if (!look.returning()) { look.letGo(); whileLooking.set(false, list.profile()); }
     refs.clear();
     list.clear();
     json.clear();
@@ -1300,7 +833,7 @@ void listFiles();
 void changeChecklist() {
     kept.clear();
     otherName.clear();
-    goHome();
+    look.goHome();
     loadForAircraft();
     listFiles();
     ++editTurn;
@@ -1333,12 +866,12 @@ void checkLivery(bool fresh) {
 
 // Reset, or read again: nothing left to lose. Whoever said to stay, stays.
 void restartChecklist() {
-    goHome();
+    look.goHome();
     if (otherName.empty()) list.restart(); else changeChecklist();
 }
 void readAgain() {
     if (!otherName.empty()) { changeChecklist(); return; }
-    goHome();
+    look.goHome();
     loadForAircraft();
 }
 
@@ -1410,7 +943,7 @@ bool putInPlace(Edited &e) {
         saveSettings();
         listFiles();
     }
-    if (look.on()) goHome();
+    if (look.on()) look.goHome();
     fileText = e.text;
     json = toJson(e.profile);
     list.replace(std::move(e.profile), e.was);
@@ -1622,6 +1155,7 @@ int madeItems = 0, madeLinks = 0, madeLeft = 0;      // what became of the last 
 // A checklist of the pilot's own, beside any there are. "aircraft": in its folder. "checkdeck":
 // in the pilot's own, where an update of the aircraft leaves it alone.
 // "from": "empty", "copy", or the place of a checklist for Xchecklist.
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 void createFile(const std::string &where, const std::string &from, std::string name, bool forLivery) {
     const bool copy = from == "copy";
     const auto [acf, folder] = userAircraft();
@@ -1832,11 +1366,12 @@ void runPhone() {
     phone.tell("state", "{\"revision\":" + std::to_string(revision) + ",\"name\":" + ::quoted(list.profile().name) + ",\"note\":" + ::quoted(note) +
         ",\"ticks\":" + numbers(list.ticks()) + ",\"met\":" + numbers(list.met()) + ",\"current\":" + std::to_string(list.current()) +
         ",\"current_has_view\":" + std::to_string(int(item() && !item()->at.empty())) + ",\"section\":" + std::to_string(section()) +
-        ",\"choice\":" + std::to_string(list.choice()) + ",\"look_at\":" + std::to_string(look.on() ? look.item : -1) +
+        ",\"choice\":" + std::to_string(list.choice()) + ",\"look_at\":" + std::to_string(look.on() ? look.item() : -1) +
         ",\"settings/self_tick\":" + std::to_string(settings.selfTick) + ",\"settings/look_back_seconds\":" + std::to_string(settings.lookBack) +
         ",\"settings/auto_next\":" + std::to_string(settings.autoNext) + ",\"livery_offer\":" + ::quoted(otherName) + "}");
 }
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 void onEdit(const std::string &asked) {
     std::istringstream in(asked);
     std::string first, word, given;
@@ -1854,14 +1389,14 @@ void onEdit(const std::string &asked) {
     words >> word;
     std::getline(words, rest);
     if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
-    if (word == "pick" && view.headset()) answer.error = "Take the headset off for this: it needs clicks on the screen.";
-    else if (word == "pick") { if (view.cockpit()) startPick(rest); else answer.error = "Go to the 3D cockpit first."; }
+    if (word == "pick" && cockpit.headset()) answer.error = "Take the headset off for this: it needs clicks on the screen.";
+    else if (word == "pick") { if (cockpit.inside()) pick.start(rest); else answer.error = "Go to the 3D cockpit first."; }
     else if (word == "pick_click") {           // as a click there would, in parts of the screen's width and height
         double x = 0.5, y = 0.5;
         std::istringstream(rest) >> x >> y;
-        int l = 0, t = 0, r = 0, b = 0;
-        screen(l, t, r, b);
-        pickAt(x * (r - l), y * (t - b), r - l, t - b);
+        const Box all = screenBox();
+        const double width = all.r - all.l, height = all.t - all.b;
+        clickPick(x * width, y * height, width, height);
     }
     else if (word == "pick_end") endPick(true);
     else if (word == "watch") startWatch(rest);
@@ -1902,7 +1437,7 @@ const std::string &editState() {
     static const char *const picks[] = {"", "first", "aside", "second", "done", "missed"}, *const watches[] = {"", "quiet", "ready", "reading", "found"};
     return text = "{\"id\":" + std::to_string(answer.id) + ",\"revision\":" + std::to_string(answer.of) + ",\"error\":" + ::quoted(answer.error) + ",\"section\":" + std::to_string(answer.section) +
         ",\"item\":" + std::to_string(answer.item) + ",\"undo\":" + std::to_string(undo.size()) +
-        ",\"pick\":{\"step\":\"" + picks[pick.state] + "\"" + (pick.found.empty() ? "" : "," + pick.found) + "},\"watch\":{\"step\":\"" + watches[watch.state] +
+        ",\"pick\":{\"step\":\"" + picks[int(pick.state())] + "\"" + (pick.found().empty() ? "" : "," + pick.found()) + "},\"watch\":{\"step\":\"" + watches[watch.state] +
         "\",\"again\":" + (watch.knowOn ? "true" : "false") + (watch.found.empty() ? "" : "," + watch.found) + "},\"files\":" + files + ",\"others\":" + others + ",\"liveries\":" + liveries + ",\"undo_links\":" + std::to_string(linkedBefore.size()) +
         ",\"made\":[" + std::to_string(madeItems) + "," + std::to_string(madeLinks) + "," + std::to_string(madeLeft) + "]}";
 }
@@ -1928,36 +1463,36 @@ void setSetting(const Setting &s, int v) {
     settings.*s.value = v;
     if (s.value == &Settings::aircraftFolderFirst) settings.used.erase(userAircraft().acf);      // or it would seem to do nothing
     saveSettings();
-    if (s.value == &Settings::aircraftFolderFirst) { linkedBefore.clear(); kept.clear(); otherName.clear(); goHome(); loadForAircraft(); }
+    if (s.value == &Settings::aircraftFolderFirst) { linkedBefore.clear(); kept.clear(); otherName.clear(); look.goHome(); loadForAircraft(); }
 }
 
 int section() { return list.sectionOf(list.current()); }
 void pickChoice(int c) {
     const int before = list.current();
     list.setChoice(c);
-    if (list.current() != before) follow(false);         // it went to the other approach: the eye does not stay at this one
+    if (list.current() != before) look.follow(false);         // it went to the other approach: the eye does not stay at this one
 }
-void lookToggle() { if (look.on()) goHome(); else goLook(list.current()); }
+void lookToggle() { if (look.on()) look.goHome(); else look.lookAt(list.current()); }
 
 // X-Plane's lists of commands for keys and joysticks make headings out of what comes before the
 // last slash, and sort by name below it. So: the everyday ones on top, the others in groups.
 struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } commands[] = {
-    {"checkdeck/next_and_look", "Tick this item, then look at the next one", [] { list.next(settings.autoNext); follow(true); }, nullptr},
-    {"checkdeck/next", "Tick this item and go to the next", [] { list.next(settings.autoNext); follow(false); }, nullptr},
-    {"checkdeck/back", "Untick the last item and return to it", [] { list.back(); follow(false); }, nullptr},
+    {"checkdeck/next_and_look", "Tick this item, then look at the next one", [] { list.next(settings.autoNext); look.follow(true); }, nullptr},
+    {"checkdeck/next", "Tick this item and go to the next", [] { list.next(settings.autoNext); look.follow(false); }, nullptr},
+    {"checkdeck/back", "Untick the last item and return to it", [] { list.back(); look.follow(false); }, nullptr},
     {"checkdeck/look", "Look at this item, press again to look back", lookToggle, nullptr},
     {"checkdeck/show_or_hide", "Show or hide the checklist window", [] { showPage(!pageShown()); }, nullptr},
-    {"checkdeck/item/next", "Go to the next item, ticking nothing", [] { list.step(1); follow(false); }, nullptr},
-    {"checkdeck/item/previous", "Go to the previous item, ticking nothing", [] { list.step(-1); follow(false); }, nullptr},
-    {"checkdeck/item/toggle", "Tick or untick this item", [] { list.toggle(list.current(), settings.autoNext); follow(false); }, nullptr},
-    {"checkdeck/item/look_back", "Look back to where you were", goHome, nullptr},
-    {"checkdeck/section/next", "Go to the next section", [] { list.moveSection(1); follow(false); }, nullptr},
-    {"checkdeck/section/previous", "Go to the previous section", [] { list.moveSection(-1); follow(false); }, nullptr},
+    {"checkdeck/item/next", "Go to the next item, ticking nothing", [] { list.step(1); look.follow(false); }, nullptr},
+    {"checkdeck/item/previous", "Go to the previous item, ticking nothing", [] { list.step(-1); look.follow(false); }, nullptr},
+    {"checkdeck/item/toggle", "Tick or untick this item", [] { list.toggle(list.current(), settings.autoNext); look.follow(false); }, nullptr},
+    {"checkdeck/item/look_back", "Look back to where you were", [] { look.goHome(); }, nullptr},
+    {"checkdeck/section/next", "Go to the next section", [] { list.moveSection(1); look.follow(false); }, nullptr},
+    {"checkdeck/section/previous", "Go to the previous section", [] { list.moveSection(-1); look.follow(false); }, nullptr},
     {"checkdeck/section/next_choice", "Pick the next choice, such as the approach", [] {
         const int n = int(list.profile().choices.size());
         if (n) pickChoice((list.choice() + 1) % n);
     }, nullptr},
-    {"checkdeck/section/reset", "Reset this section", [] { list.resetSection(section()); follow(false); }, nullptr},
+    {"checkdeck/section/reset", "Reset this section", [] { list.resetSection(section()); look.follow(false); }, nullptr},
     {"checkdeck/checklist/reset", "Reset the whole checklist", restartChecklist, nullptr},
     {"checkdeck/checklist/reload", "Read the checklist file again", readAgain, nullptr},
     {"checkdeck/checklist/change", "Change to the checklist this livery uses, when CheckDeck asks", [] { if (!otherName.empty()) changeChecklist(); }, nullptr},
@@ -2067,6 +1602,7 @@ int doneInFlight(bool count) {      // items ticked, or items there are, in the 
     return n;
 }
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 void offerAll() {
     offerInt("checkdeck/revision", [](void *) { return revision; });          // goes up when a checklist is read
     offerText("checkdeck/version", []() -> const std::string & { static const std::string v = CHECKDECK_VERSION; return v; });
@@ -2084,7 +1620,7 @@ void offerAll() {
     offerInt("checkdeck/items", [](void *) { return doneInFlight(true); });
     offerInt("checkdeck/items_done", [](void *) { return doneInFlight(false); });
 
-    offerInt("checkdeck/current", [](void *) { return list.current(); }, [](void *, int i) { list.setCurrent(i); follow(false); });
+    offerInt("checkdeck/current", [](void *) { return list.current(); }, [](void *, int i) { list.setCurrent(i); look.follow(false); });
     offerText("checkdeck/current_text", []() -> const std::string & { return item() ? item()->text : kNone; });
     offerText("checkdeck/current_action", []() -> const std::string & { return item() ? item()->action : kNone; });
     offerText("checkdeck/current_panel", []() -> const std::string & { return item() ? item()->panel : kNone; });
@@ -2092,7 +1628,7 @@ void offerAll() {
     offerInt("checkdeck/current_met", [](void *) { return item() ? list.met()[list.current()] : -1; });
     offerInt("checkdeck/current_has_view", [](void *) { return int(item() && !item()->at.empty()); });
 
-    offerInt("checkdeck/section", [](void *) { return section(); }, [](void *, int s) { list.setSection(s); follow(false); });
+    offerInt("checkdeck/section", [](void *) { return section(); }, [](void *, int s) { list.setSection(s); look.follow(false); });
     offerText("checkdeck/section_name", []() -> const std::string & { return section() < 0 ? kNone : list.profile().sections[section()].name; });
     offerInt("checkdeck/section_items", [](void *) { return section() < 0 ? 0 : list.profile().sections[section()].count; });
     offerInt("checkdeck/section_done", [](void *) { return list.ticked(section()); });
@@ -2103,9 +1639,9 @@ void offerAll() {
         return list.choice() < int(list.profile().choices.size()) ? list.profile().choices[list.choice()] : kNone;
     });
     // Write an item's number to look at it, -1 to look back.
-    offerInt("checkdeck/look_at", [](void *) { return look.on() ? look.item : -1; }, [](void *, int i) {
-        if (i < 0) goHome();
-        else goLook(i);
+    offerInt("checkdeck/look_at", [](void *) { return look.on() ? look.item() : -1; }, [](void *, int i) {
+        if (i < 0) look.goHome();
+        else look.lookAt(i);
     });
     offerInt("checkdeck/window_open", [](void *) { return int(pageShown()); }, [](void *, int v) { showPage(v != 0); });
     offerInt("checkdeck/window_popped_out", [](void *) { return int(awayShown()); });
@@ -2128,8 +1664,8 @@ void offerAll() {
         }, nullptr, nullptr));
     offerInt("checkdeck/ring_shape", [](void *) { return 0; });               // for ring.obj, which gets its number another way
     // Write only: they do something once and read -1.
-    offerInt("checkdeck/toggle", [](void *) { return -1; }, [](void *, int i) { list.toggle(i, settings.autoNext); follow(false); });
-    offerInt("checkdeck/reset_section", [](void *) { return -1; }, [](void *, int i) { list.resetSection(i); follow(false); });
+    offerInt("checkdeck/toggle", [](void *) { return -1; }, [](void *, int i) { list.toggle(i, settings.autoNext); look.follow(false); });
+    offerInt("checkdeck/reset_section", [](void *) { return -1; }, [](void *, int i) { list.resetSection(i); look.follow(false); });
 
     for (int i = 0; i < kPilotSettings; ++i) {       // the window's place is ours alone
         static std::string names[kPilotSettings];
@@ -2154,16 +1690,6 @@ void tellDatarefTools() {
 }
 
 // ---- running ----
-
-void loadFont() {
-    if (font || fontTries >= 10) return;
-    ++fontTries;
-    font = XPLMCreateFont(xplm_CharSetUnicode);
-    if (font && !XPLMFontAddFace(font, (systemPath() + "Resources/fonts/Roboto-Regular.ttf").c_str())) {
-        XPLMDestroyFont(font);
-        font = nullptr;
-    }
-}
 
 double lastCheck = 0;
 bool told = false;
@@ -2201,29 +1727,29 @@ void everyFrame() {
         lastCheck = now;
         tellSilent();
         // The switch was just set while we looked at it: on to the next one.
-        if (look.on() && look.item == before && list.current() != before) follow(true);
-        else if (!done && look.on() && look.item == before && list.sectionDone(list.sectionOf(before))) goHome();
+        if (look.on() && look.item() == before && list.current() != before) look.follow(true);
+        else if (!done && look.on() && look.item() == before && list.sectionDone(list.sectionOf(before))) look.goHome();
     }
     if (newLivery && !look.on() && !pick.on() && !(editing && pageShown())) { checkLivery(freshLivery); freshLivery = false; }
     runPhone();
-    moveView();
-    runPick();
+    look.everyFrame(settings.lookBack);
+    if (pick.everyFrame()) ++editTurn;
     runWatch();
 }
 
 // Before it: whatever makes or removes a window or an object.
 void everyWindow() {
     if (between()) return;
-    loadFont();
-    showPick();
+    banner.loadFont();
+    pickWindow.show();
     showRing();
-    showRings();
+    ringInVr.show();
     movePage();
     showOutline();
     watchPage();
 }
 
-float pace() { return look.state == Look::Off && !drag.hold && !cover.since && !pick.on() && rings.empty() ? (phone.on() ? 0.05f : 0.2f) : -1.0f; }
+float pace() { return look.idle() && !drag.hold && !cover.since && !pick.on() && !ringInVr.shown() ? (phone.on() ? 0.05f : 0.2f) : -1.0f; }
 float tick(float, float, int, void *) {
     safely("a frame", everyFrame);
     return pace();
@@ -2235,9 +1761,7 @@ float makeTick(float, float, int, void *) {
 
 void lookBackNow() {
     endPick(true);
-    if (look.state != Look::Off && look.state != Look::Waiting && !look.inVr) view.write(look.home);
-    look.state = Look::Off;
-    look.inVr = false;
+    look.endNow();
     showRing();
 }
 
@@ -2253,7 +1777,7 @@ PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
     XPLMEnableFeature("XPLM_USE_NATIVE_PATHS", 1);
     XPLMEnableFeature("XPLM_USE_NATIVE_WIDGET_WINDOWS", 1);
     say(std::string("version ") + CHECKDECK_VERSION);
-    view.find();
+    cockpit.find();
     for (auto &c : commands) c.ref = XPLMCreateCommand(c.name, c.text);
     offerAll();
     menuItem = XPLMAppendMenuItem(XPLMFindPluginsMenu(), "CheckDeck", nullptr, 0);
@@ -2299,7 +1823,7 @@ PLUGIN_API int XPluginEnable() {
 PLUGIN_API void XPluginDisable() {
     phone.stop();
     lookBackNow();
-    showPick();
+    pickWindow.show();
     saveSettings();
     if (outline) { XPLMDestroyWindow(outline); outline = nullptr; }
     drag.hold = Drop;
@@ -2309,13 +1833,13 @@ PLUGIN_API void XPluginDisable() {
     if (away) { XPLMDestroyAvionics(away); away = nullptr; }
     if (loop) { XPLMDestroyFlightLoop(loop); loop = nullptr; }
     if (makeLoop) { XPLMDestroyFlightLoop(makeLoop); makeLoop = nullptr; }
-    dropRings();
+    ringInVr.drop();
     for (auto &c : commands) XPLMUnregisterCommandHandler(c.ref, onCommand, 1, &c);
 }
 
 PLUGIN_API void XPluginStop() {
-    if (ringObject) XPLMUnloadObject(ringObject);
-    if (font) XPLMDestroyFont(font);
+    ringInVr.unload();
+    banner.unload();
     for (auto r : offered) XPLMUnregisterDataAccessor(r);
     offered.clear();
     if (menu) XPLMDestroyMenu(menu);
@@ -2325,12 +1849,12 @@ PLUGIN_API void XPluginStop() {
 PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
     // Nothing of the old aircraft is read, written or drawn while X-Plane takes it apart.
     if (message == XPLM_MSG_PLANE_UNLOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) safely("leaving an aircraft", [] {
-        letGo();
+        look.letGo();
         endPick(false);
-        showPick();
+        pickWindow.show();
         showRing();
-        dropRings();
-        setLooking(false);
+        ringInVr.drop();
+        whileLooking.set(false, list.profile());
         watch = Watch();
         refs.clear();
         openAt = 0;
@@ -2340,7 +1864,7 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
         loading = 0;
         begins = true;
         liveryDue = clockNow();
-        inside.known = false;
+        look.forgetSeat();
         endPick(false);
         watch = Watch();
         ++editTurn;
@@ -2359,14 +1883,14 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
         liveryDue = -1e9;
     }
     // The head is the pilot's from here on: whatever was moving the view is over.
-    if (message == XPLM_MSG_ENTERED_VR) safely("going into VR", [] { lookBackNow(); showPick(); });
+    if (message == XPLM_MSG_ENTERED_VR) safely("going into VR", [] { lookBackNow(); pickWindow.show(); });
     // X-Plane keeps the zoom in its preferences: ours must not be the one it finds there.
     if (message == XPLM_MSG_WILL_WRITE_PREFS) safely("saving", [] { lookBackNow(); saveSettings(); });
     // A new flight. With a new aircraft this comes some seconds after it: whoever pressed an eye
     // in between still wants to look.
     if (message == XPLM_MSG_AIRPORT_LOADED && list.loaded()) safely("a new flight", [] {
-        newFlight = clockNow();
-        if (!begins) letGo();
+        look.flightBegan();
+        if (!begins) look.letGo();
         if (!begins) liveryDue = clockNow();       // a new aircraft has told it by now
         begins = false;
         newLivery = freshLivery = true;

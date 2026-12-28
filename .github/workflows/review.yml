@@ -31,18 +31,21 @@ jobs:
       - name: Test with memory and undefined behaviour checked
         run: |
           g++ -std=c++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -D_GLIBCXX_ASSERTIONS -Isrc \
-            tests/tests.cpp src/Checklist.cpp src/Edit.cpp src/Eye.cpp src/Import.cpp src/Link.cpp src/Livery.cpp src/Phone.cpp src/Settings.cpp -o build/careful
+            tests/tests.cpp tests/*_tests.cpp src/*.cpp -o build/careful
           build/careful && build/careful checklists/*.txt
       - name: clang-tidy
         if: always()
-        run: clang-tidy --version && printf '%s\n' src/*.cpp | xargs -P 4 -n 1 clang-tidy -p build --quiet
+        run: clang-tidy --version && printf '%s\n' src/*.cpp src/xplane/*.cpp | xargs -P 4 -n 1 clang-tidy -p build --quiet
+      - name: No file too long
+        if: always()
+        run: bash tools/check_size.sh
       - name: cppcheck, as on Windows and as on the others
         if: always()
         run: |
           sdk=(); for v in 200 210 300 301 303 400 410 411 420 430 440; do sdk+=("-DXPLM$v"); done
           for windows in 1 0; do
             cppcheck --std=c++17 --language=c++ --enable=warning,performance,portability --inline-suppr --suppress=missingIncludeSystem \
-              --error-exitcode=1 --quiet -I SDK/CHeaders/XPLM "${sdk[@]}" "-DIBM=$windows" -DAPL=0 "-DLIN=$((1 - windows))" src tests
+              --error-exitcode=1 --quiet -I src -I SDK/CHeaders/XPLM "${sdk[@]}" "-DIBM=$windows" -DAPL=0 "-DLIN=$((1 - windows))" src tests
           done
       - name: Broken files and changes, a minute of them
         if: always()
@@ -56,7 +59,7 @@ jobs:
             { printf '%s\nname: x\n.\n' "$change"; cat checklists/Cessna_172SP.txt; } > "corpus/$change"
           done
           clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Isrc \
-            tests/fuzz.cpp src/Checklist.cpp src/Edit.cpp src/Import.cpp src/Livery.cpp src/Phone.cpp src/Settings.cpp -o build/fuzz
+            tests/fuzz.cpp src/*.cpp -o build/fuzz
           build/fuzz -max_total_time=60 -max_len=20000 -print_final_stats=1 corpus
 
   windows:
