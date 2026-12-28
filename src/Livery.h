@@ -11,7 +11,7 @@
 // there are for this one, so a link to one that is gone or for another aircraft counts for nothing.
 // Empty: the livery has no checklist of its own.
 std::string linkOf(const Links &links, const std::vector<std::string> &acfs, const std::string &livery, const std::set<std::string> &usable);
-void link(Links &links, const std::vector<std::string> &acfs, const std::string &livery, const std::string &file, const std::set<std::string> &usable);   // no file: no link
+void link(Links &links, const std::vector<std::string> &acfs, const std::string &livery, std::string file, const std::set<std::string> &usable);   // no file: no link
 
 // Those of all whose names have a word in common with one of these. Only words that can be an
 // airline's: no registrations, sizes, engines or painters, and none that most liveries have.

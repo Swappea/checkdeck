@@ -67,8 +67,8 @@ std::vector<Place> Shelf::places(const Aircraft &a, const Now *now) const {
     return all;
 }
 
-bool Shelf::fits(const Place &place, Profile &p, std::string &error) const {
-    return parseProfile(slurp(place.file), p, error) ? isFor(p, hangar_.aircraft().acf) && !(place.mustName && p.aircraft.empty()) : !place.mustName;
+bool Shelf::fits(const Place &place, const Aircraft &a, Profile &p, std::string &error) const {
+    return parseProfile(slurp(place.file), p, error) ? isFor(p, a.acf) && !(place.mustName && p.aircraft.empty()) : !place.mustName;
 }
 
 std::set<std::string> Shelf::usable(const Now &now) const {
@@ -78,7 +78,7 @@ std::set<std::string> Shelf::usable(const Now &now) const {
     if (!a.acf.empty()) for (const auto &place : places(a, &now)) {
         Profile p;
         std::string error;
-        if (fs::is_regular_file(place.file, ec) && fits(place, p, error)) all.insert(shortPath(place.file));
+        if (fs::is_regular_file(place.file, ec) && fits(place, a, p, error)) all.insert(shortPath(place.file));
     }
     return all;
 }

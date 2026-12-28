@@ -34,7 +34,6 @@ void Session::turnedOn() {
 void Session::newAircraft() {
     begins_ = true;
     due_ = hangar_.now();
-    ++turn_;
     forgetChoices();
     overview_.forgetAlike();
     uses_.forget();
@@ -63,10 +62,7 @@ void Session::newLivery() {
     due_ = -1e9;
 }
 
-void Session::checkLivery() {
-    lookForOther(fresh_);
-    fresh_ = false;
-}
+void Session::checkLivery() { lookForOther(fresh_); }
 
 // ---- which checklist ----
 
@@ -91,6 +87,7 @@ void Session::load() {
         list_.load(std::move(f.profile));
     }
     ++revision_;
+    ++turn_;
     overview_.liveryChanged();
 }
 
@@ -99,17 +96,19 @@ void Session::changeChecklist() {
     look_.goHome();
     load();
     listFiles();
-    ++turn_;
 }
 
+void Session::takeOffer() { if (!offer_.empty()) changeChecklist(); }
+
 void Session::stay() {
+    if (offer_.empty()) return;
     offer_.clear();
     overview_.liveryChanged();
 }
 
 // After another livery, or a change to which one uses what.
 void Session::lookForOther(bool fresh) {
-    liveryWaits_ = false;
+    liveryWaits_ = fresh_ = false;             // also when a new link brought us here: a livery that comes later is another matter
     now_.livery = hangar_.livery();
     forgetChoices();
     const Found f = shelf_.findFor(now_);

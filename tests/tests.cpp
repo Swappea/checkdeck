@@ -676,6 +676,7 @@ int main(int argc, char **argv) {
 
     testView();
     testSession();
+    testLiveries();
 
     for (int i = 1; i < argc; ++i) {                     // real checklists named on the command line
         std::ifstream f(argv[i], std::ios::binary);

@@ -7,3 +7,4 @@ inline int bad = 0, all = 0;
 
 void testView();        // view_tests.cpp
 void testSession();     // session_tests.cpp
+void testLiveries();    // livery_tests.cpp

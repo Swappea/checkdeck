@@ -26,15 +26,14 @@ std::error_code writeWhole(const fs::path &to, const std::string &text) {
     const fs::path real = fs::is_symlink(to, none) ? fs::canonical(to, ec) : to;      // the file itself, not the link to it
     const fs::file_status had = fs::status(real, none);
     if (fs::exists(had) && (had.permissions() & fs::perms::owner_write) == fs::perms::none) ec = std::make_error_code(std::errc::permission_denied);
+    if (ec) return ec;
     fs::path half = real;
     half += ".checkdeck-new";
-    if (!ec) {
-        std::ofstream f(half, std::ios::binary | std::ios::trunc);
-        f << text;
-        f.close();
-        if (!f) ec = std::make_error_code(std::errc::io_error);
-        else if (fs::exists(had)) fs::permissions(half, had.permissions(), none);
-    }
+    std::ofstream f(half, std::ios::binary | std::ios::trunc);
+    f << text;
+    f.close();
+    if (!f) ec = std::make_error_code(std::errc::io_error);
+    else if (fs::exists(had)) fs::permissions(half, had.permissions(), none);
     if (!ec) fs::rename(half, real, ec);
     if (ec) fs::remove(half, none);
     return ec;

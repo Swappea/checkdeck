@@ -13,12 +13,13 @@ const char *comma(const std::string &list) { return list.size() > 1 ? "," : ""; 
 }
 
 const std::string &Overview::livery(const std::string &name) {
-    if (liveryMade_) return livery_;
-    liveryMade_ = true;
+    if (liveryOf_ == name) return livery_;
     const Aircraft a = hangar_.aircraft();
     const fs::path picture = pictureOf(a.folder, aircraftIn(a), name);
-    return livery_ = "{\"name\":" + ::quoted(name) + ",\"picture\":" + ::quoted(picture.empty() ? "" : shelf_.shortPath(picture)) +
+    livery_ = "{\"name\":" + ::quoted(name) + ",\"picture\":" + ::quoted(picture.empty() ? "" : shelf_.shortPath(picture)) +
         ",\"liveries\":" + std::to_string(liveriesIn(a.folder).size()) + "}";
+    liveryOf_ = name;
+    return livery_;
 }
 
 void Overview::listLiveries(const Aircraft &a, const std::set<std::string> &usable, std::map<std::string, int> &counts) {
@@ -44,11 +45,11 @@ void Overview::list(const Now &now, const fs::path &open) {
     std::error_code ec;
     std::map<std::string, std::string> found;          // by their files, so that none moves when another gets picked
     std::set<std::string> usable;
-    if (!a.acf.empty()) for (const auto &place : shelf_.placesFor(now)) {
+    if (!a.acf.empty()) for (const auto &place : shelf_.placesFor(a, now)) {
         if (!fs::is_regular_file(place.file, ec)) continue;
         Profile p;
         std::string error;
-        if (!shelf_.fits(place, p, error)) continue;
+        if (!shelf_.fits(place, a, p, error)) continue;
         const std::string f = shelf_.shortPath(place.file);
         usable.insert(f);
         found[f] = "{\"name\":" + ::quoted(p.name) + ",\"file\":" + ::quoted(f) + ",\"items\":" + std::to_string(p.items.size()) +

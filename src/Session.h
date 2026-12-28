@@ -33,7 +33,7 @@ public:
 
     // What the pilot does. Ticks are never lost to a livery: then the checklist stays, and offer()
     // has the name of the other one until they said what to do.
-    void changeChecklist();            // to the one this livery should have, whatever is ticked
+    void takeOffer();
     void stay();                       // until the livery changes again, or the flight
     void restart();
     void readAgain();
@@ -51,7 +51,7 @@ public:
     void listFiles();
 
     int revision() const { return revision_; }     // goes up with every change of the checklist
-    int turn() const { return turn_; }             // and this when the editor has something new to show
+    int turn() const { return turn_; }             // and this when something else of the session is new for the editor: undo, the lists
     const std::string &file() const { return file_; }          // below X-Plane's folder
     const std::string &note() const { return note_; }          // what is wrong, when there is no checklist
     const std::string &json() const { return json_; }          // the checklist, for the page
@@ -67,6 +67,7 @@ private:
     struct Undo { std::string text; std::vector<int> was; };   // was: how the items moved in the change to take back
 
     void load();
+    void changeChecklist();            // to the one this livery should have, whatever is ticked
     void lookForOther(bool fresh);
     void forgetChoices();
     bool put(Edited &e, Answer &answer);

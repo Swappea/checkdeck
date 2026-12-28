@@ -4,6 +4,7 @@
 #include "Shelf.h"
 
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -21,7 +22,7 @@ public:
     const std::string &others() const { return others_; }
     const std::string &liveries() const { return liveries_; }
     const std::string &livery(const std::string &name);                // what the main view says about it
-    void liveryChanged() { liveryMade_ = false; }
+    void liveryChanged() { liveryOf_.reset(); }
 
 private:
     void listLiveries(const Aircraft &a, const std::set<std::string> &usable, std::map<std::string, int> &counts);
@@ -31,6 +32,6 @@ private:
     const Settings &settings_;
 
     std::string files_ = "[]", others_ = "[]", liveries_ = "[]", livery_;
-    bool liveryMade_ = false;
+    std::optional<std::string> liveryOf_;      // which one livery_ is about
     std::set<std::string> alike_;
 };

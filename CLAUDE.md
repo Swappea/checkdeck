@@ -16,7 +16,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `src/Link.*`: which dataref is most likely the switch that was moved.
 - `src/Livery.*`: which checklist a livery uses, and which liveries have a similar name.
 - `src/Session.*`: the checklist that is open: its file, its revision, undo, and what happens when the livery or the aircraft changes. It asks these: `src/Shelf.*`, where checklists are looked for and which one counts; `src/Uses.*`, which livery uses what, and taking that back; `src/Overview.*`, the lists for the page; `src/Create.*`, a new checklist's text; `src/AircraftFolder.*` and `src/Files.*`.
-- `src/Hangar.h`: all that the session needs from X-Plane; `tests/session_tests.cpp` has a made-up one, with real files in a folder of its own.
+- `src/Hangar.h`: all that the session needs from X-Plane; `tests/MadeUpHangar.h` is a made-up one, with real files in a folder of its own.
 - `src/Phone.*`: the small web server for a phone or a browser, with its own thread. Off until the pilot turns it on. No X-Plane in it: its thread must never call X-Plane.
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/Look.*`: looking at a control and back, `src/Pick.*`: placing one with two clicks. Their states, and what leads from one to the other.

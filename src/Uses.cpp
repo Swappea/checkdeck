@@ -39,7 +39,7 @@ void Uses::useForOthers(const Now &now, const std::string &file) {
 }
 
 void Uses::link(const Now &now, const std::string &file, const std::string &names, bool on) {
-    change(now, [&](const std::vector<std::string> &acfs, const Usable &usable) {
+    change(now, [&, file = file](const std::vector<std::string> &acfs, const Usable &usable) {      // a copy: it may come out of the links that change here
         const auto all = liveriesIn(hangar_.aircraft().folder);
         std::istringstream in(names);
         for (std::string n; std::getline(in, n);) {

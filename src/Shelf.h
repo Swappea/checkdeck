@@ -22,9 +22,9 @@ public:
 
     Found findFor(const Now &now) const { return find(&now); }
     Found findForAircraft() const { return find(nullptr); }        // whatever its liveries have
-    std::vector<Place> placesFor(const Now &now) const { return places(hangar_.aircraft(), &now); }      // in the order they count
+    std::vector<Place> placesFor(const Aircraft &a, const Now &now) const { return places(a, &now); }      // in the order they count
     // A file in one of those places can be another aircraft's. One with a mistake counts where the pilot chose it.
-    bool fits(const Place &place, Profile &p, std::string &error) const;
+    bool fits(const Place &place, const Aircraft &a, Profile &p, std::string &error) const;
     std::set<std::string> usable(const Now &now) const;            // those that fit, as shortPath gives them
 
     std::filesystem::path ownFolder() const { return hangar_.root() / "Output" / "CheckDeck"; }      // the pilot's own, where neither an update of the aircraft nor one of CheckDeck comes

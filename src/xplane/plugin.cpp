@@ -933,8 +933,8 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
     {"checkdeck/section/reset", "Reset this section", [] { list.resetSection(section()); look.follow(false); }, nullptr},
     {"checkdeck/checklist/reset", "Reset the whole checklist", [] { session.restart(); }, nullptr},
     {"checkdeck/checklist/reload", "Read the checklist file again", [] { session.readAgain(); }, nullptr},
-    {"checkdeck/checklist/change", "Change to the checklist this livery uses, when CheckDeck asks", [] { if (!session.offer().empty()) session.changeChecklist(); }, nullptr},
-    {"checkdeck/checklist/stay", "Stay with this checklist, when CheckDeck asks", [] { if (!session.offer().empty()) session.stay(); }, nullptr},
+    {"checkdeck/checklist/change", "Change to the checklist this livery uses, when CheckDeck asks", [] { session.takeOffer(); }, nullptr},
+    {"checkdeck/checklist/stay", "Stay with this checklist, when CheckDeck asks", [] { session.stay(); }, nullptr},
     {"checkdeck/checklist/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
     {"checkdeck/checklist/auto_next", "Turn going on to the next section by itself on or off", [] { setSetting(kSettings[6], !settings.autoNext); }, nullptr},
     {"checkdeck/window/toggle", "Show the checklist window, or hide it when it shows", [] { showPage(!pageShown()); }, nullptr},
@@ -1248,8 +1248,8 @@ PLUGIN_API int XPluginEnable() {
         told = editing = false;
         watch = Watch();
         loading = 0;
-        startPhone();
         session.turnedOn();
+        startPhone();
     });
     return 1;
 }
