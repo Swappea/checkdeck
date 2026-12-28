@@ -5,13 +5,12 @@
 cd "$(dirname "$0")/.." || exit 1
 declare -A before=([src/xplane/plugin.cpp]=1905 [src/Checklist.cpp]=460 [tests/tests.cpp]=710)
 bad=0
-for f in $(git ls-files --cached --others --exclude-standard "src/*.h" "src/*.cpp" "tests/*.h" "tests/*.cpp"); do
-  [ -f "$f" ] || continue
+while IFS= read -r -d "" f; do
   lines=$(awk 'END { print NR }' "$f")
   most=${before[$f]:-400}
   if [ "$lines" -gt "$most" ]; then
     echo "$f has $lines lines, more than $most: split it by what its parts do"
     bad=1
   fi
-done
+done < <(find src tests -type f \( -name '*.h' -o -name '*.cpp' \) -print0)
 exit $bad

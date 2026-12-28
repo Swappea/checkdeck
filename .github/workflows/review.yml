@@ -35,7 +35,7 @@ jobs:
           build/careful && build/careful checklists/*.txt
       - name: clang-tidy
         if: always()
-        run: clang-tidy --version && find src -name '*.cpp' | xargs -P 4 -n 1 clang-tidy -p build --quiet
+        run: clang-tidy --version && find src -type f -name '*.cpp' -print0 | xargs -0 -P 4 -n 1 clang-tidy -p build --quiet
       - name: No file too long
         if: always()
         run: bash tools/check_size.sh

@@ -235,7 +235,8 @@ void placesAControl() {
     CHECK(f.pick.state() == Pick::State::First && f.pick.name() == "Battery");
     CHECK(!clickOn(f, control) && f.pick.state() == Pick::State::Aside);
     CHECK(!f.pick.click(10, 10, 1920, 1080));       // still on its way: this one does not count
-    CHECK(f.news == 0);
+    f.run(0.2);
+    CHECK(f.pick.state() == Pick::State::Aside && f.news == 0);
     f.run(1);
     CHECK(f.news == 1);                             // that it waits for the second click
     CHECK(f.pick.state() == Pick::State::Second && !alike(f.cockpit.head, f.seat));
@@ -273,6 +274,7 @@ void looksAtWhatWasPlaced() {
     clickOn(f, control);
     f.run(1);
     CHECK(clickOn(f, control) && !alike(f.cockpit.head, f.seat));
+    CHECK(f.pick.found().find("\"at\":\"-0.200 0.900 -1.700\"") == 0);
     Profile p;
     std::string error;
     CHECK(parseProfile("checkdeck 1\naircraft: a.acf\n[A]\nOne | ON\n  at: -0.200 0.900 -1.700\n", p, error));       // as it was found
