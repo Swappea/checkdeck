@@ -51,7 +51,7 @@ constexpr int kWrongCodes = 10;                 // a minute, from one address
 double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 const char *const kNumbers[] = {"current", "look_at", "section", "choice", "toggle", "reset_section", "settings/self_tick", "settings/look_back_seconds", "settings/auto_next"};
-const char *const kKeys[] = {"next", "next_and_look", "back", "look", "item/next", "item/previous", "item/look_back", "section/next", "section/previous", "section/reset", "checklist/reset"};
+const char *const kKeys[] = {"next", "next_and_look", "back", "look", "item/next", "item/previous", "item/look_back", "section/next", "section/previous", "section/reset", "checklist/reset", "checklist/change", "checklist/stay"};
 
 std::string reply(const char *status, const std::string &type, const std::string &body, bool goesOn = false) {
     std::string out = std::string("HTTP/1.1 ") + status + "\r\nContent-Type: " + type + "\r\n";

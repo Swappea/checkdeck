@@ -1,14 +1,16 @@
 // Throws broken files and broken changes at everything that reads what somebody else wrote.
 // Built with clang's fuzzer by the Review workflow:
-//   clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -Isrc tests/fuzz.cpp src/Checklist.cpp src/Edit.cpp src/Import.cpp src/Phone.cpp src/Settings.cpp
+//   clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -Isrc tests/fuzz.cpp src/Checklist.cpp src/Edit.cpp src/Import.cpp src/Livery.cpp src/Phone.cpp src/Settings.cpp
 #include "Checklist.h"
 #include "Edit.h"
 #include "Import.h"
+#include "Livery.h"
 #include "Phone.h"
 #include "Settings.h"
 
 #include <cstdint>
 #include <cstdlib>
+#include <sstream>
 
 namespace {
 void must(bool ok) { if (!ok) std::abort(); }
@@ -25,6 +27,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     Settings again;
     again.read(s.text());
     must(again == s);
+
+    std::vector<std::string> names;                      // of liveries
+    std::istringstream lines(all.substr(0, 4000));
+    for (std::string n; std::getline(lines, n);) names.push_back(n.substr(0, 255));
+    const auto near = alike({names.empty() ? "" : names[0]}, names);
+    must(near.size() <= names.size());
 
     Profile p;
     std::string error;

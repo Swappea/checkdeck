@@ -15,9 +15,9 @@ var CheckDeck = (function () {
   "use strict";
   var READS = ["revision", "json", "name", "file", "note", "ticks", "met", "items", "items_done", "current", "current_has_view",
     "section", "choice", "look_at", "settings/self_tick", "settings/look_back_seconds", "settings/text_size",
-    "settings/open_with_aircraft", "settings/aircraft_folder_first", "settings/own_frame", "settings/auto_next", "window_own_frame", "window_popped_out", "edit_state", "keyboard"];
-  var OTHERS = ["toggle", "reset_section", "links", "edit", "window_drag"];
-  var TEXTS = ["json", "name", "file", "note", "links", "edit_state"], PARSED = { json: "profile", links: "links", edit_state: "edit_state" };
+    "settings/open_with_aircraft", "settings/aircraft_folder_first", "settings/own_frame", "settings/auto_next", "window_own_frame", "window_popped_out", "edit_state", "keyboard", "livery_info", "livery_offer"];
+  var OTHERS = ["toggle", "reset_section", "links", "edit", "window_drag", "editing"];
+  var TEXTS = ["json", "name", "file", "note", "links", "edit_state", "livery_info", "livery_offer"], PARSED = { json: "profile", links: "links", edit_state: "edit_state", livery_info: "livery" };
 
   function text(base64) {
     var raw = atob(base64), bytes = new Uint8Array(raw.length);
