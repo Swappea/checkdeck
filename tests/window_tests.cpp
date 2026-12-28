@@ -159,6 +159,8 @@ void pulledByItsCorner() {
     pull.start(Right, 600, 500, kWindow);
     pull.move(650, 500, kScreen);
     pull.drop(30);
+    pull.everyFrame(30.69);
+    CHECK(pull.covering());
     pull.everyFrame(30.71);
     CHECK(!pull.covering());                                                        // a page that says nothing
     pull.start(Bottom, 300, 200, kWindow);
@@ -174,11 +176,10 @@ void pulledByItsCorner() {
 // ---- which of the two ----
 
 int saves = 0, closings = 0;
-bool savedInTime = true;                  // while the window still showed, or its place would be lost
 
 struct Both {
-    Both() { saves = closings = 0; savedInTime = true; one = this; }
-    static void save() { ++saves; savedInTime = savedInTime && one->window.shown(); }
+    Both() { saves = closings = 0; one = this; }
+    static void save() { ++saves; one->window.remember(); }
     void later(double seconds) { cockpit.time += seconds; window.everyFrame(); }
 
     static inline Both *one = nullptr;
@@ -216,7 +217,7 @@ void shownAndHidden() {
     b.window.showSoon();
     b.window.notSoon();
     b.later(5);
-    CHECK(!b.window.shown() && savedInTime);
+    CHECK(!b.window.shown() && b.inside.remembered == saves);                        // each time while it still showed, or its place would be lost
 
     b.inside.close();
     b.inside.works = false;                                                         // X-Plane could not make one
@@ -234,7 +235,13 @@ void outsideAndBack() {
     b.window.moveOutOrIn();
     CHECK(b.inside.shown() && !b.settings.outside);                                 // it was hidden: only shown
     b.window.takeKeys(true);
+    b.outside.works = false;
     b.window.moveOutOrIn();
+    CHECK(b.inside.shown() && b.inside.keys && !b.settings.outside);                // X-Plane could not: whoever typed goes on
+    b.outside.works = true;
+    saves = b.inside.remembered = 0;
+    b.window.moveOutOrIn();
+    CHECK(b.inside.remembered == 1);
     CHECK(b.inside.given == 1);                                                     // moved while somebody typed: X-Plane has its keys again
     CHECK(!b.inside.shown() && b.outside.shown() && b.settings.outside && saves == 1);
     b.outside.in = true;                                                            // X-Plane needs a moment to move it out
@@ -264,7 +271,7 @@ void outsideAndBack() {
     b.window.takeKeys(true);
     b.inside.given = 0;
     b.window.moveOutOrIn();
-    CHECK(b.inside.shown() && !b.outside.shown() && !b.settings.outside && b.inside.given == 1 && savedInTime);
+    CHECK(b.inside.shown() && !b.outside.shown() && !b.settings.outside && b.inside.given == 1);
 
     b.later(2);
     b.inside.own = false;
@@ -308,6 +315,8 @@ void withTheHeadset() {
     b.later(2);
     b.window.moveOutOrIn();
     b.cockpit.inVr = true;
+    b.window.moveOutOrIn();
+    CHECK(b.inside.shown() && !b.outside.shown());                                  // in the moment it goes on
     saves = 0;
     b.later(1);
     CHECK(b.inside.windows == 2 && b.inside.shown() && b.inside.vr && !b.inside.own && saves == 1);        // its place on the screen is kept

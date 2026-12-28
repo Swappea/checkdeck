@@ -30,7 +30,8 @@ void ChecklistWindow::moveOutOrIn() {
     if (inside_.inVr()) return;
     if (!shown()) { show(true); return; }
     hooks_.save();
-    if (outside_.shown()) goIn(); else goOut();          // not what the settings say: with the headset on it was inside all the same
+    if (outside_.shown()) goIn();              // not what the settings say: with the headset on it was inside all the same
+    else if (!cockpit_.headset()) goOut();
 }
 
 // X-Plane's keys go to the page only while a text field there wants them. Afterwards its own

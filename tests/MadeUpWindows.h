@@ -22,7 +22,7 @@ public:
     void takeBack() override { out = false; }
     bool dragged() const override { return drag; }
     void fit() override { ++fits; }
-    void remember() override { ++remembered; }
+    void remember() override { if (shown()) ++remembered; }
     void takeKeys() override { keys = true; }
     void giveKeysBack() override { keys = false; ++given; }
     bool hasKeys() const override { return shown() && keys; }
@@ -40,7 +40,7 @@ public:
     bool movedIn() const override { return in; }
     bool closeAsked() override { return std::exchange(pressed, false); }
     void fit() override { ++fits; }
-    void remember() override { ++remembered; }
+    void remember() override { if (shown()) ++remembered; }
     void takeKeys() override { keys = true; }
     bool hasKeys() const override { return shown() && keys; }
 
