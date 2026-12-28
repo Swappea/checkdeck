@@ -46,7 +46,8 @@ set_target_properties(CheckDeck PROPERTIES PREFIX "" SUFFIX ".xpl" CXX_VISIBILIT
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/CheckDeck/${platform}")
 
 enable_testing()
-add_executable(checkdeck_tests tests/tests.cpp tests/action_tests.cpp tests/editor_tests.cpp tests/file_tests.cpp tests/livery_tests.cpp tests/phone_tests.cpp tests/session_tests.cpp tests/view_tests.cpp tests/window_tests.cpp ${PLAIN})
+add_executable(checkdeck_tests tests/tests.cpp tests/action_tests.cpp tests/change_tests.cpp tests/editor_tests.cpp tests/eye_tests.cpp tests/import_tests.cpp tests/livery_tests.cpp
+  tests/phone_tests.cpp tests/reading_tests.cpp tests/session_tests.cpp tests/settings_tests.cpp tests/ticking_tests.cpp tests/view_tests.cpp tests/window_tests.cpp ${PLAIN})
 target_include_directories(checkdeck_tests PRIVATE src)
 if(MINGW)
   target_link_options(checkdeck_tests PRIVATE -static)

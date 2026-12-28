@@ -196,9 +196,59 @@ void twoAircraftInOneFolder() {
     CHECK(s.session.file() == kFolder + "b_checkdeck.txt");              // checkdeck.txt would be for both, also when there is none
 }
 
+// An empty name is the aircraft's own paint.
+void linksOfAFolder() {
+    Settings mine, again;
+    mine.used["my jet.acf"] = "Aircraft/My Jet/my jet_checkdeck_2.txt";
+    Links &ls = mine.links;
+    const std::vector<std::string> cfm = {"a321.acf", "a321_iae.acf"}, iae = {"a321_iae.acf", "a321.acf"};
+    const std::set<std::string> there = {"Output/a.txt", "Output/b.txt"}, forIae = {"Output/b.txt"};
+    for (const char *l : {"RYR winglets", "Ryanair EI-DHZ", ""}) link(ls, cfm, l, "Output/a.txt", there);
+    CHECK(ls.size() == 3 && linkOf(ls, cfm, "RYR winglets", there) == "Output/a.txt" && linkOf(ls, cfm, "", there) == "Output/a.txt");
+    CHECK(linkOf(ls, cfm, "Delta", there).empty() && linkOf(ls, {"other.acf"}, "RYR winglets", there).empty() && linkOf(ls, {}, "", there).empty());
+    CHECK(linkOf(ls, iae, "RYR winglets", there) == "Output/a.txt");                            // liveries are shared, so are their links
+    CHECK(linkOf(ls, cfm, "RYR winglets", forIae).empty());                                     // that checklist is gone
+    again = Settings();
+    again.read(mine.text() + "livery\t\tx\ty\nlivery\ta.acf\tx\t\nlivery\ta.acf\tx\nlivery\t\nlivery 1\n");
+    CHECK(again.links == ls && again == mine);
+    link(ls, iae, "RYR winglets", "Output/b.txt", there);                                       // changed from the other aircraft: for both
+    CHECK(ls.size() == 3 && linkOf(ls, cfm, "RYR winglets", there) == "Output/b.txt");
+    link(ls, cfm, "RYR winglets", "", there);
+    CHECK(ls.size() == 2 && linkOf(ls, iae, "RYR winglets", there).empty());
+    link(ls, iae, "", "Output/b.txt", forIae);                                                  // a.txt is not for this one, and stays with the other
+    CHECK(linkOf(ls, cfm, "", there) == "Output/a.txt" && linkOf(ls, iae, "", there) == "Output/b.txt");
+    link(ls, {}, "x", "Output/a.txt", there);
+    CHECK(ls.size() == 3);
+}
+
+// Whoever painted them
+void namesThatBelongTogether() {
+    using Names = std::vector<std::string>;
+    using Some = std::set<std::string>;
+    const Names some = {"Ryanair", "ryanair_2019_HD", "RYR winglets EI-DCL", "AXP Ryanair EI-GJK 737-8AS", "AXP Delta N3737C", "AXP KLM PH-BXW 737-800", "Delta", "KLM", "AXP Copa HP-1821CMP 737-800", "AXP Tuifly D-ATUK 737-800"};
+    CHECK(alike({"737 Ryanair"}, some) == (Some{"Ryanair", "ryanair_2019_HD", "AXP Ryanair EI-GJK 737-8AS"}));
+    CHECK(alike({"AXP Delta N3737C"}, some) == (Some{"AXP Delta N3737C", "Delta"}));             // most have AXP: it says nothing
+    CHECK(alike({"RYR winglets EI-DCL"}, some) == (Some{"RYR winglets EI-DCL"}) && alike({"Boeing 737-800"}, some).empty() && alike({}, some).empty() && alike({"x"}, {}).empty());
+    const Names a321 = {"(IAE) Spirit (N657NK)", "(IAE) Spirit (N658NK)", "Bamboo (CFM56 - clean version - VN-A227) 4K", "Bamboo Airways (LEAP - VN-A589) 8K", "IndiGo (VT-ILN) [NEO - LEAP)", "IndiGo (VT-IUA) [NEO - PW]",
+        "Jet2 (Krakow - LEAP - G-SUNO) 4K", "Jet2 Holidays plain blue (LEAP - G-SUNx) 8K", "[IAE] Air Astana EI-KDA by alikhan (ulquiorra443)", "(PW+NEO) Air Astana (EI-KDD)", "[IAE] Other EI-KDX by alikhan (ulquiorra443)", "Durantula_jetBlue - N2016J", "JetBlue Balloons N957JB"};
+    CHECK(alike({a321[0]}, a321) == (Some{a321[0], a321[1]}) && alike({a321[2]}, a321) == (Some{a321[2], a321[3]}) && alike({a321[4]}, a321) == (Some{a321[4], a321[5]}));
+    CHECK(alike({a321[6]}, a321) == (Some{a321[6], a321[7]}) && alike({a321[8]}, a321) == (Some{a321[8], a321[9]}) && alike({a321[11]}, a321) == (Some{a321[11], a321[12]}));
+    CHECK(alike({"(open", "[]", "- -", "\xc3\x9c", "()"}, {"(open", "[]", "- -", "\xc3\x9c", "()"}) == Some{"(open"});
+}
+
+void wordsInTheNamesOfLiveries() {
+    using Some = std::set<std::string>;
+    CHECK(alike({"ABC12D"}, {"ABC12D", "ABC"}).empty() && alike({"Jet2"}, {"Jet2", "Jet2 old"}) == (Some{"Jet2", "Jet2 old"}));
+    CHECK(alike({"Red_EI-DCL"}, {"Red_EI-DCL", "Pan_EI-DCL"}) == Some{"Red_EI-DCL"});
+    CHECK(alike({"Red By Somebody"}, {"Red By Somebody", "Pan By Somebody"}) == Some{"Red By Somebody"});
+}
+
 } // namespace
 
 void testLiveries() {
+    linksOfAFolder();
+    namesThatBelongTogether();
+    wordsInTheNamesOfLiveries();
     changingTheShippedOneOfALivery();
     ticksStayWithAnotherLivery();
     anAirlinesIsNotForTheOthers();

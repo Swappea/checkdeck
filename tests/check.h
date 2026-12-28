@@ -12,4 +12,9 @@ void testWindow();      // window_tests.cpp
 void testActions();     // action_tests.cpp
 void testEditor();      // editor_tests.cpp
 void testPhone();       // phone_tests.cpp
-void testFiles();       // file_tests.cpp
+void testReading();     // reading_tests.cpp
+void testChanges();     // change_tests.cpp
+void testImport();      // import_tests.cpp
+void testTicking();     // ticking_tests.cpp
+void testEye();         // eye_tests.cpp
+void testSettings();    // settings_tests.cpp
