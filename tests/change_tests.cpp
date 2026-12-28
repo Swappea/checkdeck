@@ -70,6 +70,15 @@ void changedSections() {
     CHECK(c.after("about\naircraft: a.acf, b.acf") != "refused" && isFor(c.e.profile, "B.acf") && !isFor(c.e.profile, "c.acf") && c.e.profile.name == "N");
 }
 
+void nothingIsLeftOfTheChangeBefore() {
+    for (const char *next : {"list 0\nA2", "move 0 1", "remove 1", "add_list 0\nB"}) {
+        Changed fresh, c;
+        const std::string before = c.after("move 2 -99"), now = c.after(next);
+        CHECK(before == "[A]c.a.b.[I?ILS]i.[F/G]f." && now == fresh.after(next) && c.was() == fresh.was());
+        CHECK(c.e.text == fresh.e.text && c.e.item == fresh.e.item && c.e.section == fresh.e.section);
+    }
+}
+
 void otherFiles() {
     Edited e;
     std::string err;
@@ -176,6 +185,7 @@ void testChanges() {
     theLinesOfAFile();
     changedItems();
     changedSections();
+    nothingIsLeftOfTheChangeBefore();
     otherFiles();
     ticksStay();
     aHeadingTakenOut();

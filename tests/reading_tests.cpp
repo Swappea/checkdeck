@@ -68,6 +68,18 @@ void madeForANewerOne() {
     CHECK(toJson(p).find("\"lines\":[\"note: new\",\"when: a/b = 1\"],\"problem\":\"line 4: expected when") != std::string::npos && toJson(p).find("],\"problems\":[\"line 1: this checklist is made for a newer CheckDeck") != std::string::npos);
 }
 
+void nothingIsLeftOfTheFileBefore() {
+    const std::string before = "checkdeck 2\nname: Old\naircraft: old.acf\nchoices: X | Y\nseat: 1 2 3\nwhile looking: a/b = 0\n[Old]\nonly for: X\nold\n  note: new\n";
+    for (const std::string &next : {std::string(kSample), std::string("checkdeck 1\n[A]\na\n"), file("", "  nonsense")}) {
+        Profile p = read(before);
+        CHECK(p.problemCount == 2 && p.hasSeat && p.looking.size() == 1 && isFor(p, "old.acf"));
+        const Profile fresh = read(next);
+        std::string err;
+        CHECK(parseProfile(next, p, err) && toJson(p) == toJson(fresh) && p.problemCount == fresh.problemCount);
+        CHECK(!p.hasSeat && p.looking.empty() && isFor(p, "other.acf") == isFor(fresh, "other.acf") && !isFor(p, "old.acf") == !isFor(fresh, "old.acf"));
+    }
+}
+
 void aboutASectionOnlyAboveItsItems() {
     const Profile p = read("checkdeck 1\nchoices: ILS\n[A]\n-- First --\nonly for: ILS\na\nonly for: ILS\ngroup: G | ON\n");
     CHECK(p.sections[0].choice == "ILS" && p.sections[0].group.empty() && p.items.size() == 3);
@@ -132,6 +144,7 @@ void testReading() {
     whatIsNoChecklist();
     oneBadLine();
     madeForANewerOne();
+    nothingIsLeftOfTheFileBefore();
     aboutASectionOnlyAboveItsItems();
     aProblemIsShownWhereItBelongs();
     whereThePilotSits();
