@@ -32,9 +32,13 @@ var CheckDeckEditor = function (app) {
   // "of" is the section and the item it is for.
   function ask(words, then, of) { queue.push({ words: words, then: then, of: of || { section: section, item: item } }); pump(); }
   // One after which the numbers mean something else. Until its answer is in, nothing can be pressed.
-  function shift(words, then) { queue.push({ words: words, then: then, of: { section: section, item: item }, shifts: true }); pump(); }
+  function shift(words, then) { queue.push({ words: words, then: then, of: { section: section, item: item }, shifts: true }); still(); pump(); }
+  function still() { document.querySelectorAll("#view input").forEach(function (i) { i.disabled = true; }); }
   function shifting() { return !!(busy && busy.shifts) || queue.some(function (q) { return q.shifts; }); }
-  function forget() { if (busy) { clearTimeout(busy.timer); } busy = null; queue = []; }
+  // What has to end in the plugin is asked for whatever went wrong before it.
+  function end(what) { queue.push({ words: function () { return what; }, of: {}, ends: true }); pump(); }
+  function clear() { queue = queue.filter(function (q) { return q.ends; }); }
+  function forget() { if (busy) { clearTimeout(busy.timer); } busy = null; clear(); }
   function pump() {
     if (busy || !queue.length) { return; }
     var next = busy = queue.shift(), text = next.words(next.of);
@@ -47,11 +51,12 @@ var CheckDeckEditor = function (app) {
     if (!app.deck().edit(id, text)) { giveUp("X-Plane is not there. That was not saved."); return; }
     next.timer = setTimeout(function () { if (busy === next) { giveUp("X-Plane did not answer. Look whether that was saved."); } }, 10000);
   }
-  function giveUp(why) { forget(); refused++; word(why, true); setTimeout(app.draw); }
+  function giveUp(why) { forget(); refused++; word(why, true); setTimeout(app.draw); pump(); }
   // The checklist is another one than the one the numbers here were for: read again, or changed
   // somewhere else. What is typed or waiting belonged to the old one.
   function strange(why) {
     forget();
+    drag = null;
     rev = state().revision;
     var view = app.view(), f = document.activeElement;
     if (view === "edit-files" || view === "edit-new" || view === "edit-liveries") { return; }
@@ -68,6 +73,7 @@ var CheckDeckEditor = function (app) {
     if (state().status !== "live") {
       if (queue.length || (busy && busy.edits)) { word("X-Plane went away. Your last change may not be saved: look at it when X-Plane is back.", true, false, true); }
       forget();
+      queue = [];
       rev = null;
       return;
     }
@@ -78,7 +84,8 @@ var CheckDeckEditor = function (app) {
       busy = null;
       if (done.brings || (done.edits && !e.error)) { rev = e.revision; }                // that was us
       if (now !== rev) { strange(e.error); return; }
-      if (e.error) { queue = []; word(e.error, true); refused++; }        // the page shows what is saved again
+      if (done.shifts) { builtOf = ""; }          // a field there now may be another item's
+      if (e.error) { clear(); word(e.error, true); refused++; }        // the page shows what is saved again
       else {
         if (done.shifts && e.section >= 0) { section = e.section; }
         if (done.shifts && e.item >= 0) { item = e.item; }
@@ -302,7 +309,7 @@ var CheckDeckEditor = function (app) {
     if (!linked.length || relinking) {
       c = card(relinking ? "Link it again" : "Not linked to the aircraft", (relinking ? "The link it has stays until a new one is found. " : "Linked, CheckDeck sees when it is done: the ring turns green and, if you want, the item ticks itself. ") + "First put the switch the other way" + (it.action ? ", not on " + goal : "") + ".");
       if (typing) { c.appendChild(field("when", "Dataref", "", "sim/cockpit2/switches/beacon_on = 1", "Its name, then =, !=, <, > and a number.")); }
-      row(c, [button("It is the other way", "watch", "go"), !typing && button("I know the dataref", "typing"), relinking && button("Cancel", "relink_end")]);
+      row(c, [button("It is the other way", "watch", "go"), !typing && button("I know the dataref", "typing"), relinking && typing && button("Use this", "typed", "go"), relinking && button("Cancel", "relink_end")]);
       return c;
     }
     c = card("Linked to the aircraft", "");
@@ -513,6 +520,7 @@ var CheckDeckEditor = function (app) {
   function build(main, view) {
     var of = [view, section, item].join(), f = document.activeElement, was = f && f.dataset && f.dataset.field && of === builtOf ? { name: f.dataset.field, text: f.value, a: f.selectionStart, b: f.selectionEnd } : null, top = main.scrollTop;
     builtOf = of;
+    drag = null;
     building = true;            // a field that goes away is not one that was left
     main.textContent = "";
     building = false;
@@ -527,6 +535,7 @@ var CheckDeckEditor = function (app) {
     shown = step;
     if (wanted) { was = null; f = main.querySelector('[data-field="' + wanted + '"]'); wanted = ""; if (f) { f.focus(); f.select(); } }
     if (was && (f = main.querySelector('[data-field="' + was.name + '"]'))) { if (f.value !== was.text) { f.dataset.dirty = 1; f.value = was.text; } f.focus(); f.setSelectionRange(was.a, was.b); }
+    if (shifting()) { still(); }
   }
   var builtOf = "", building = false;
   var shownView = "", shown = "", wanted = "";            // the step the page stood at, and the field to type in on the next page
@@ -544,7 +553,7 @@ var CheckDeckEditor = function (app) {
 
   function save(f) {
     var name = f.dataset.field, text = clean(f.value);
-    if (name === "find") { return; }
+    if (name === "find" || (name === "when" && relinking)) { return; }          // the link it has goes when "Use this" is pressed
     if (name === "new_name") { called = text; return; }
     if (name === "text" || name === "action" || name === "panel") {
       ask(function (of) {
@@ -563,7 +572,7 @@ var CheckDeckEditor = function (app) {
       ask(function (of) { var s = here(of); return s && listText(s, name === "list_name" ? text : s.name, name === "group" ? "group: " + (text || "Emergencies") : null); });
       if (name === "group") { use = null; }
     } else if (name === "file_name" || name.indexOf("choice") === 0) {
-      ask(function () {
+      (name === "file_name" || text ? ask : shift)(function () {          // without one, those after it move up
         var p = state().profile, all = p.choices.slice();
         if (name === "file_name") { return "about\nname: " + text; }
         all[+name.slice(6)] = text;
@@ -701,10 +710,10 @@ var CheckDeckEditor = function (app) {
     choice: function (v) { use = null; ask(function (of) { var s = here(of); return s && listText(s, s.name, "only for: " + v); }); },
     pick: function () { shelf = null; askPlace(); },
     pick_more: function () { shelf = { more: true }; askPlace(); },
-    pick_end: function () { picking = null; ask(function () { return "pick_end"; }); },
+    pick_end: function () { picking = null; end("pick_end"); },
     tour: function () { tour = true; onward(item); },
     tour_all: function () { tour = true; onward(0); },
-    tour_skip: function () { ask(function () { return "pick_end"; }, function (of) { onward(of.item + 1); }); },
+    tour_skip: function () { ask(function () { return "pick_end"; }, function (of) { if (tour) { onward(of.item + 1); } }); },
     tour_end: function () { tour = false; DO.pick_end(); },
     tour_from: function (v) { mine = v; app.draw(); },
     try: function () { app.deck().set("look_at", state().look_at === item ? -1 : item); },
@@ -720,8 +729,9 @@ var CheckDeckEditor = function (app) {
     watch: function () { typing = false; watching = true; ask(function (of) { var it = thing(of); return it && "watch " + it.text + " " + it.action; }); },
     watch_set: function () { ask(function () { return "watch_set"; }); },
     watch_back: function () { ask(function () { return "watch_back"; }); },
-    watch_end: function () { watching = relinking = false; ask(function () { return "watch_end"; }); },
+    watch_end: function () { watching = relinking = false; end("watch_end"); },
     relink: function () { relinking = true; app.draw(); },
+    typed: function () { var f = document.querySelector('[data-field="when"]'); if (f && clean(f.value)) { relinking = false; save(f); } },
     relink_end: function () { relinking = typing = false; app.draw(); },
     no_link: function () { saveLines(function (it) { return without(it, ["when"]); }); },
     typing: function () { typing = true; wanted = "when"; app.draw(); }
@@ -746,6 +756,7 @@ var CheckDeckEditor = function (app) {
     if (f && e.key === "Enter") {
       var all = Array.prototype.slice.call(document.querySelectorAll("#view [data-field]")), next = all[all.indexOf(e.target) + 1];
       e.preventDefault();
+      if (f === "when") { DO.typed(); return; }
       if (f === "panel" || !next) { e.target.blur(); } else { next.focus(); next.select(); }
     }
     if (e.target.classList && e.target.classList.contains("grip") && (e.key === "ArrowUp" || e.key === "ArrowDown")) {

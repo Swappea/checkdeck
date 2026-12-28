@@ -28,7 +28,7 @@ function open(profile) {
   p.tell = () => { p.change({ ...s, edit_state: { ...s.edit_state } }); };
   p.load = (q) => { load(q); s.revision++; p.tell(); };                    // read again, or another aircraft
   p.step = (what, more) => { s.edit_state[what] = { step: "", ...more }; p.tell(); };
-  p.answer = () => {                                                       // the oldest request that waits
+  p.answer = (after) => {                                                       // the oldest request that waits
     const { id, words, of } = p.waiting.shift(), [first, ...rest] = words.split("\n"), [verb, a, b] = first.split(" ");
     const e = Object.assign(s.edit_state, { id, error: "", section: -1, item: -1 }), q = copy(s.profile), [k, n] = at(+a);
     if (!/^(pick|watch|files)/.test(verb)) {
@@ -37,13 +37,14 @@ function open(profile) {
       else if (verb === "remove") { q.sections[k].items.splice(n, 1); e.section = k; }
       else if (verb === "add") { q.sections[+a].items.push(item(rest[0])); e.section = +a; e.item = +b + 1; }
       else if (verb === "remove_list") { q.sections.splice(+a, 1); e.section = Math.min(+a, q.sections.length - 1); }
-      else if (verb === "about") { q.choices = rest[0].slice(9).split(" | "); }
+      else if (verb === "move") { const x = q.sections[k].items; x.splice(n + +b, 0, ...x.splice(n, 1)); e.section = k; e.item = +a + +b; }
+      else if (verb === "about") { q.choices = rest[0].slice(9).split(" | ").filter(Boolean); }
       else { assert.fail("the stand-in does not know " + verb); }
       load(q);
       s.revision++;
     }
     e.revision = s.revision;
-    p.tell();
+    if (after) { after(); } else { p.tell(); }
   };
   p.all = () => { while (p.waiting.length) { p.answer(); } };
   w.eval(`var CheckDeck = {}; ${read("edit.js")}; window.CheckDeckEditor = CheckDeckEditor; window.CheckDeck = CheckDeck;`);
@@ -177,4 +178,76 @@ run("X-Plane going away with something unsaved is told", THREE, (p) => {
 run("choices are those of this checklist", checklist(["ILS", "Visual"], ["One", [item("A")], { choice: "ILS" }]), (p) => {
   p.load(checklist(["VOR", "RNAV"], ["One", [item("A")], { choice: "VOR" }]));
   assert.deepEqual([...p.d.querySelectorAll("#choices button")].map((b) => b.textContent), ["VOR", "RNAV"]);
+});
+
+run("a saved change is no licence for the next one when another checklist came right after", THREE, (p) => {
+  p.edit(0);
+  p.leave(p.type("text", "A2"));
+  p.leave(p.type("action", "ON"));
+  p.answer(() => p.load(checklist([], ["Other", [item("Y")]])));
+  p.all();
+  assert.deepEqual(p.names(), ["Y"]);
+});
+
+run("nothing can be typed while the numbers change", THREE, (p) => {
+  p.edit(0);
+  p.press('[data-edit="remove"]');
+  assert.ok([...p.d.querySelectorAll("#view input")].every((i) => i.disabled));
+  p.all();
+  assert.deepEqual(p.names(), ["B", "C", "D", "E"]);
+  p.press('.row [data-edit="item"]', 0);
+  assert.ok([...p.d.querySelectorAll("#view input")].every((i) => !i.disabled));
+});
+
+run("a row held while another checklist comes moves nothing in it", THREE, (p) => {
+  p.press("#edit"); p.press('[data-open="edit"]');
+  const w = p.d.defaultView, grip = p.d.querySelector(".grip");
+  grip.setPointerCapture = () => {};
+  grip.dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true, clientY: 0 }));
+  p.load(checklist([], ["X", [item("1")]], ["Y", [item("2")]], ["Z", [item("3")]]));
+  p.d.dispatchEvent(new w.MouseEvent("pointerup", { bubbles: true, clientY: 300 }));
+  assert.ok(!p.sent.some((x) => x.startsWith("move")));
+});
+
+run("taking out a choice does not rename the one after the next", checklist(["Old", "ILS", "RNAV"], ["One", [item("A")]]), (p) => {
+  p.press("#edit"); p.press('[data-open="edit-lists"]'); p.press('[data-edit="about"]');
+  p.leave(p.type("choice0", ""));
+  assert.ok(p.d.querySelector('[data-field="choice1"]').disabled);
+  p.all();
+  p.leave(p.type("choice0", "LOC"));
+  p.all();
+  assert.deepEqual(p.state.profile.choices, ["LOC", "RNAV"]);
+});
+
+run("Cancel keeps the link, also after typing another", checklist([], ["One", [item("A", "ON", "when: a/b = 1")]]), (p) => {
+  const link = () => p.state.profile.sections[0].items[0].lines;
+  p.edit(0);
+  p.press('[data-edit="relink"]'); p.press('[data-edit="typing"]');
+  p.leave(p.type("when", "c/d = 1"));
+  p.press('[data-edit="relink_end"]');
+  p.all();
+  assert.deepEqual(link(), ["when: a/b = 1"]);
+  p.press('[data-edit="relink"]'); p.press('[data-edit="typing"]');
+  p.leave(p.type("when", "c/d = 1"));
+  p.press('[data-edit="typed"]');
+  p.all();
+  assert.deepEqual(link(), ["when: c/d = 1"]);
+});
+
+run("the plugin is told to stop placing, whatever went wrong before", THREE, (p) => {
+  p.edit(0);
+  p.press('[data-edit="pick"]');
+  p.all();
+  p.step("pick", { step: "first" });
+  p.leave(p.type("action", "x".repeat(70000)));
+  p.press('[data-edit="pick_end"]');
+  p.all();
+  assert.equal(p.sent.at(-1), "pick_end");
+  p.step("pick", { step: "" });
+  p.press('[data-edit="tour"]');
+  p.all();
+  p.step("pick", { step: "first" });
+  p.press('[data-edit="tour_skip"]'); p.press('[data-edit="tour_end"]');
+  p.all();
+  assert.equal(p.sent.at(-1), "pick_end");
 });

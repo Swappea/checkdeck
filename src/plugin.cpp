@@ -1350,7 +1350,7 @@ bool writeOwn(const fs::path &to, const std::string &text, std::string &error) {
     return false;
 }
 
-struct { int id = 0, section = -1, item = -1; std::string error; } answer;
+struct { int id = 0, of = 0, section = -1, item = -1; std::string error; } answer;      // of: the revision it left
 std::set<fs::path> backedUp;     // as they were before the first change since X-Plane started, in <file>.bak
 std::string files = "[]";        // the checklists there are for this aircraft, for the page that lists them
 std::string others = "[]";       // and those for Xchecklist, which can be made into one
@@ -1375,7 +1375,9 @@ bool putInPlace(Edited &e) {
         return false;
     }
     std::error_code same;
-    if (fs::equivalent(filePath.parent_path(), shippedFolder(), same)) {         // came with CheckDeck: from here on the pilot has their own
+    fs::path real = fs::canonical(filePath, same);           // a link may lead there too
+    if (same) real = filePath;
+    if (fs::equivalent(real.parent_path(), shippedFolder(), same)) {         // came with CheckDeck: from here on the pilot has their own
         std::error_code ec;
         fs::create_directories(ownFolder(), ec);
         to = freeName(ownFolder(), filePath.stem().u8string());
@@ -1797,7 +1799,10 @@ void startPhone() {
     if (!phone.start(settings.phone == 2, code, std::move(p))) { say("could not start the page for a phone"); return; }
     say(settings.phone == 2 ? "the checklist can be opened in the home network" : "the checklist can be opened in a browser on this PC");
 }
+bool oldCode = false;      // a new code could not be saved: the file still has the one before
 void setPhone(int v) {
+    if (v && oldCode) oldCode = !saveKey();
+    if (oldCode) v = 0;
     settings.phone = v;
     saveSettings();
     startPhone();
@@ -1865,7 +1870,8 @@ void onEdit(const std::string &asked) {
     else if (word == "phone") setPhone(rest == "2" ? 2 : rest == "1");
     else if (word == "phone_code") {
         code = newCode();
-        if (saveKey()) { startPhone(); tellPages(); }
+        oldCode = !saveKey();
+        if (!oldCode) { startPhone(); tellPages(); }
         else setPhone(0);                      // the old code would be good again after a restart: so nobody gets in
     }
     else if (word == "files") listFiles();
@@ -1883,6 +1889,7 @@ void onEdit(const std::string &asked) {
     else if (of != revision) answer.error = "The checklist changed in the meantime. Please do that once more.";
     else if (word == "undo") takeBack();
     else change(what);
+    answer.of = revision;
     ++editTurn;
 }
 
@@ -1892,7 +1899,7 @@ const std::string &editState() {
     if (made == editTurn) return text;
     made = editTurn;
     static const char *const picks[] = {"", "first", "aside", "second", "done", "missed"}, *const watches[] = {"", "quiet", "ready", "reading", "found"};
-    return text = "{\"id\":" + std::to_string(answer.id) + ",\"revision\":" + std::to_string(revision) + ",\"error\":" + ::quoted(answer.error) + ",\"section\":" + std::to_string(answer.section) +
+    return text = "{\"id\":" + std::to_string(answer.id) + ",\"revision\":" + std::to_string(answer.of) + ",\"error\":" + ::quoted(answer.error) + ",\"section\":" + std::to_string(answer.section) +
         ",\"item\":" + std::to_string(answer.item) + ",\"undo\":" + std::to_string(undo.size()) +
         ",\"pick\":{\"step\":\"" + picks[pick.state] + "\"" + (pick.found.empty() ? "" : "," + pick.found) + "},\"watch\":{\"step\":\"" + watches[watch.state] +
         "\",\"again\":" + (watch.knowOn ? "true" : "false") + (watch.found.empty() ? "" : "," + watch.found) + "},\"files\":" + files + ",\"others\":" + others + ",\"liveries\":" + liveries + ",\"undo_links\":" + std::to_string(linkedBefore.size()) +
@@ -2365,5 +2372,6 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
         kept.clear();
         otherName.clear();
         list.restart();
+        ++revision;                            // nothing pressed or typed before counts in this one
     });
 }
