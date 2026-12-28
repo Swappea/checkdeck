@@ -1,6 +1,6 @@
 // What our windows in X-Plane have in common.
 #pragma once
-#include "Settings.h"
+#include "Box.h"
 
 #include <XPLMDisplay.h>
 
@@ -10,5 +10,6 @@ XPLMCreateWindow_t plainWindow();
 XPLMCreateWindow_t overCockpit(XPLMDrawWindow_f draw, void *refcon);
 
 Box screenBox();                              // several full-screen monitors: the first one X-Plane names
+Box xplaneBox();                              // all of X-Plane, its other windows on several monitors too
 Box boxOf(XPLMWindowID w);
 void destroy(XPLMWindowID &w);                // if there is one, and forget it

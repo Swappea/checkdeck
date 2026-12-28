@@ -21,8 +21,9 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/Look.*`: looking at a control and back, `src/Pick.*`: placing one with two clicks. Their states, and what leads from one to the other.
 - `src/Head.*`: the pilot's head without the sway. `src/Cockpit.h`: all that these three need from X-Plane; `tests/MadeUpCockpit.h` is a made-up one.
+- `src/ChecklistWindow.*`: the checklist's window for all the rest: shown or not, inside X-Plane or outside, with which frame. `src/WindowPlace.*`: where it goes. `src/Pull.*`: moving it and pulling it larger. `src/Box.*`: the sums. `src/TwoWindows.h`: all that it needs from the two real windows; `tests/MadeUpWindows.h` has two made-up ones.
 - `src/xplane/plugin.cpp`: start and stop, messages, the frame, and what has not been moved out of it yet (issue 3).
-- `src/xplane/RealCockpit.*`: the view's datarefs. `RealHangar.*`: the aircraft, its livery, the folders. `Ring.*`, `PickWindow.*`, `Banner.*`: what is drawn over the cockpit. `WhileLooking.*`: the yoke out of the way and back.
+- `src/xplane/RealCockpit.*`: the view's datarefs. `RealHangar.*`: the aircraft, its livery, the folders. `Ring.*`, `PickWindow.*`, `Banner.*`: what is drawn over the cockpit. `WhileLooking.*`: the yoke out of the way and back. `RealInside.*`, `RealOutside.*`: the checklist's two windows, with `Outline.*`, what shows of a pull, and `CloseBox.*`, the close button Windows gives the one outside.
 - `src/xplane/PlainWindow.*`, `Basics.*`: what all windows and all parts there share. Whatever owns a window or gives X-Plane its address is `OnlyOne`.
 - `page/`: the page in the window. It keeps no state of its own: it shows the plugin's datarefs and writes them. `edit.js` is the editor, `remote.js` stands in for `link.js` on a phone, `typing.js` puts in the letters X-Plane does not deliver.
 

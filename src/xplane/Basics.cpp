@@ -22,4 +22,6 @@ std::filesystem::path pluginFolder() {
     return std::filesystem::u8path(p).parent_path().parent_path();
 }
 
+std::filesystem::path pageFolder() { return pluginFolder() / "page"; }
+
 double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }

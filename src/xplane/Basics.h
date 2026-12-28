@@ -17,6 +17,7 @@ bool save(const std::filesystem::path &to, const std::string &text);      // the
 
 std::string systemPath();
 std::filesystem::path pluginFolder();
+std::filesystem::path pageFolder();         // with what the windows show
 
 // Seconds. X-Plane's own count stops while it is paused and starts again with a flight, so
 // it cannot be waited on.

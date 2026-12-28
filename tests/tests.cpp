@@ -232,30 +232,6 @@ sw_checklist:Nothing here
     CHECK(!importXchecklist("sw_item:x|y:" + std::string(100000, '(') + "a/b:1", "N", "a", r, err) || r.linked == 0);
 }
 
-static void placing() {
-    const Box usual{60, 1350, 560, 550};                     // in a 2560 x 1440 X-Plane
-    CHECK((placeOn(usual, 1440, 2560, 1440) == usual));
-    CHECK(windowWord("\"drag\"\n") == Drag);           // as X-Plane 12.4.5 sends it
-    CHECK(windowWord("\"drag\"") == Drag && windowWord("\"drop\"\n") == Drop && windowWord("\"corner\"\n") == Corner);
-    CHECK(windowWord("\"right\"\n") == Right && windowWord("\"bottom\"\n") == Bottom && windowWord("\"left\"\n") == Left && windowWord("\"fits\"\n") == Fits);
-    CHECK(windowWord("") == -1 && windowWord("\n") == -1 && windowWord("null") == -1 && windowWord("\"dragged\"") == -1);
-    CHECK((pulled(usual, Corner, 150, -60) == Box{60, 1350, 710, 490}));       // the upper left corner stays
-    CHECK((pulled(usual, Right, 150, -60) == Box{60, 1350, 710, 550}));
-    CHECK((pulled(usual, Bottom, 150, -60) == Box{60, 1350, 560, 490}));
-    CHECK((pulled(usual, Left, -40, -60) == Box{20, 1350, 560, 550}));         // the right edge stays
-    CHECK((pulled(usual, Corner, -900, 900) == Box{60, 1350, 460, 1030}));
-    CHECK((pulled(usual, Corner, 9000, -9000) == Box{60, 1350, 1160, -250}));
-    CHECK((pulled(usual, Left, 900, 0) == Box{160, 1350, 560, 550}));
-    CHECK((pulled(usual, Drag, 90, 90) == usual));
-    CHECK((placeOn(usual, 1440, 3840, 2160) == Box{60, 2070, 560, 1270}));      // as far from the top
-    CHECK((placeOn(usual, 1440, 1280, 720) == Box{60, 630, 560, 10}));          // lower edge cut to fit
-    CHECK((placeOn({1900, 700, 2500, 100}, 1440, 1920, 1080) == Box{1310, 490, 1910, 10}));
-    for (int w : {640, 1280, 1920, 5120}) for (int h : {360, 720, 1080, 1440}) for (int x : {-400, 60, 2400}) for (int t : {90, 700, 1440}) {
-        const Box o = placeOn({x, t, x + 700, t - 900}, 1440, w, h);
-        CHECK(o.l >= 0 && o.r <= w && o.t <= h && o.b >= 0 && o.r - o.l >= 400 && o.t - o.b >= 320);
-    }
-}
-
 static void ringing() {
     CHECK(ringShape(0.021, false) == 0 && ringShape(0.03, false) == 1 && ringShape(9, false) == 3 && ringShape(0.06, true) == 6);
     const Pose ahead = ringAt({0, 0, -2}, {0, 0, -1}, 0.02), below = ringAt({0, -1, 0}, {0, 0, 0}, 0.02), right = ringAt({1, 0, 0}, {0, 0, 0}, 0.02);
@@ -400,7 +376,6 @@ int main(int argc, char **argv) {
     importing();
     phoning();
     ringing();
-    placing();
     Condition c;
     CHECK(parseCondition("sim/a/b[3] >= 1.5", c) && c.a.name == "sim/a/b" && c.a.index == 3 && c.op == 'g' && c.b.number == 1.5);
     CHECK(parseCondition("a/b=c/d", c) && c.b.name == "c/d");
@@ -675,6 +650,7 @@ int main(int argc, char **argv) {
     CHECK(std::fabs(rest + 3) < 1e-6 && unswayed(5, 2, 2) == 5 && unswayed(5, 2, 8) == 5 && unswayed(5, 2, 90) == 5 && unswayed(5, 2, NAN) == 5);
 
     testView();
+    testWindow();
     testSession();
     testLiveries();
 

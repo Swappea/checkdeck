@@ -1,7 +1,7 @@
 // Rounded panels, and the line of text over the cockpit while looking and placing.
 #pragma once
 #include "OnlyOne.h"
-#include "Settings.h"
+#include "Box.h"
 
 #include <XPLMPanelGraphics.h>
 

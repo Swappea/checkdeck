@@ -12,10 +12,10 @@ if(NOT DEFINED XPLANE_SDK_DIR)
 endif()
 
 # What knows nothing about X-Plane, so that the tests can run all of it, and what talks to X-Plane
-set(PLAIN src/AircraftFolder.cpp src/Checklist.cpp src/Create.cpp src/Edit.cpp src/Eye.cpp src/Files.cpp src/Head.cpp src/Import.cpp src/Link.cpp src/Livery.cpp
-  src/Look.cpp src/Overview.cpp src/Phone.cpp src/Pick.cpp src/Session.cpp src/Settings.cpp src/Shelf.cpp src/Uses.cpp)
-set(XPLANE src/xplane/Banner.cpp src/xplane/Basics.cpp src/xplane/PickWindow.cpp src/xplane/PlainWindow.cpp src/xplane/plugin.cpp
-  src/xplane/RealCockpit.cpp src/xplane/RealHangar.cpp src/xplane/Ring.cpp src/xplane/WhileLooking.cpp)
+set(PLAIN src/AircraftFolder.cpp src/Box.cpp src/Checklist.cpp src/ChecklistWindow.cpp src/Create.cpp src/Edit.cpp src/Eye.cpp src/Files.cpp src/Head.cpp src/Import.cpp src/Link.cpp src/Livery.cpp
+  src/Look.cpp src/Overview.cpp src/Phone.cpp src/Pick.cpp src/Pull.cpp src/Session.cpp src/Settings.cpp src/Shelf.cpp src/Uses.cpp src/WindowPlace.cpp)
+set(XPLANE src/xplane/Banner.cpp src/xplane/Basics.cpp src/xplane/CloseBox.cpp src/xplane/Outline.cpp src/xplane/PickWindow.cpp src/xplane/PlainWindow.cpp src/xplane/plugin.cpp
+  src/xplane/RealCockpit.cpp src/xplane/RealHangar.cpp src/xplane/RealInside.cpp src/xplane/RealOutside.cpp src/xplane/Ring.cpp src/xplane/WhileLooking.cpp)
 
 add_library(CheckDeck MODULE ${XPLANE} ${PLAIN})
 target_include_directories(CheckDeck PRIVATE src "${XPLANE_SDK_DIR}/CHeaders/XPLM")
@@ -44,7 +44,7 @@ set_target_properties(CheckDeck PROPERTIES PREFIX "" SUFFIX ".xpl" CXX_VISIBILIT
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/CheckDeck/${platform}")
 
 enable_testing()
-add_executable(checkdeck_tests tests/tests.cpp tests/livery_tests.cpp tests/session_tests.cpp tests/view_tests.cpp ${PLAIN})
+add_executable(checkdeck_tests tests/tests.cpp tests/livery_tests.cpp tests/session_tests.cpp tests/view_tests.cpp tests/window_tests.cpp ${PLAIN})
 target_include_directories(checkdeck_tests PRIVATE src)
 if(MINGW)
   target_link_options(checkdeck_tests PRIVATE -static)
