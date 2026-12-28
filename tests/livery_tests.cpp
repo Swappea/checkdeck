@@ -144,6 +144,9 @@ void linksTakenBack() {
     CHECK(s.hangar.saves == 9);                                         // each of these is in the settings file
     s.session.use(s.settings.links.at({"a.acf", ""}), true);             // a name out of the links themselves
     CHECK(s.linkOfLivery("") == airline && s.session.file() == airline);
+    s.session.link(airline, "=Air One\n=Blue", true);
+    s.session.link(s.settings.links.at({"a.acf", ""}), "=\n=Air One\n=Blue", false);      // and it goes with the first of them
+    CHECK(s.settings.links.empty());
 }
 
 void whatThePageLists() {
@@ -166,6 +169,10 @@ void whatThePageLists() {
     CHECK(o.liveries().find("{\"name\":\"Air One EI-KDG\",\"picture\":\"\",\"file\":\"\",\"near\":true}") != std::string::npos);
     CHECK(o.liveries().find("{\"name\":\"Blue\",\"picture\":\"Aircraft/F/liveries/Blue/a_icon11_thumb.png\",\"file\":\"\",\"near\":false}") != std::string::npos);
     CHECK(s.session.liveryInfo() == "{\"name\":\"Blue\",\"picture\":\"Aircraft/F/liveries/Blue/a_icon11_thumb.png\",\"liveries\":4}");
+    const Shelf shelf(s.hangar, s.settings);
+    Overview two(s.hangar, shelf, s.settings);
+    const std::string blue = two.livery("Blue");
+    CHECK(blue != two.livery("Air One") && two.livery("").find("{\"name\":\"\"") == 0);
     s.paint("");
     CHECK(s.session.liveryInfo() == "{\"name\":\"\",\"picture\":\"\",\"liveries\":4}");
 }
