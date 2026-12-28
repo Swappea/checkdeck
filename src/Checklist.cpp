@@ -104,6 +104,7 @@ bool parseCondition(const std::string &text, Condition &out) {
     return parseSide(text.substr(0, at), out.a) && parseSide(text.substr(at + len), out.b);
 }
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 bool parseProfile(const std::string &file, Profile &out, std::string &error) {
     Profile p;
     std::string raw, key, value, heading;
@@ -234,6 +235,7 @@ std::string quoted(const std::string &s) {
     return out + '"';
 }
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 std::string toJson(const Profile &p) {
     std::string o = "{\"name\":" + quoted(p.name) + ",\"choices\":[";
     for (size_t i = 0; i < p.choices.size(); ++i) o += (i ? "," : "") + quoted(p.choices[i]);
@@ -422,6 +424,7 @@ void Checklist::resetSection(int s) {
 
 // Only the section being worked on ticks itself. "Flaps 0" is true in half the
 // flight, and an item three sections ahead must not be done before its time.
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 void Checklist::update(const Reader &read, double seconds, bool selfTick) {
     const int here = sectionOf(current_);
     for (int i = 0; i < int(profile_.items.size()); ++i) {

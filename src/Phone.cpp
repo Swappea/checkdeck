@@ -255,9 +255,11 @@ std::vector<Pressed> Phone::pressed() {
     return out;
 }
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 void Phone::run(Work &w) {
     const std::string text = "text/plain; charset=utf-8";
 
+    // NOLINTNEXTLINE(readability-function-*): from before the limits
     auto answer = [&](Guest &g, const Asked &a) {
         const double t = now();
         g.last = true;

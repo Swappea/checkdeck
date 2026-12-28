@@ -19,6 +19,7 @@ std::string lower(std::string s) { for (auto &c : s) c = char(std::tolower((unsi
 bool wordy(unsigned char c) { return std::isalnum(c) || c > 127; }
 
 // Without colours ("\red\Red item"), rows of dots and rulers around it, and spaces in it to line things up.
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 std::string plain(const std::string &raw) {
     std::string s, out;
     for (size_t i = 0; i < raw.size(); ++i) {
@@ -48,6 +49,7 @@ bool side(const std::string &s, std::string &out) {
     if (out.size() > 2 && out[0] == '{' && out.back() == '}') out = trim(out.substr(1, out.size() - 2));
     return !out.empty() && out.find_first_of("{}()*+|&,: ") == std::string::npos && (out.find('/') == std::string::npos || out.find("//") == std::string::npos);
 }
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 bool comparison(const std::string &text, std::vector<std::string> &when) {
     const std::string s = trim(text);
     std::string a, b, op = "=";
@@ -139,6 +141,7 @@ bool apart(const std::string &section) {          // for when it goes wrong, not
 
 } // namespace
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 bool importXchecklist(const std::string &clist, const std::string &name, const std::string &acf, Imported &out, std::string &error) {
     Imported r;
     r.text = "checkdeck 1\n# Made from a checklist for Xchecklist. What CheckDeck could not ask the aircraft is in the comments.\nname: " + name + "\naircraft: " + acf + "\n";

@@ -1,4 +1,4 @@
-# What a reviewer would look for in the C++: bugs and unsafe calls, not taste.
+# What a reviewer would look for in the C++: bugs, unsafe calls and functions that grew too long, not taste.
 Checks: >
   -*,
   bugprone-*,
@@ -11,6 +11,8 @@ Checks: >
   performance-noexcept-*,
   performance-unnecessary-*,
   performance-for-range-copy,
+  readability-function-cognitive-complexity,
+  readability-function-size,
   portability-*,
   -bugprone-assignment-in-if-condition,
   -bugprone-branch-clone,
@@ -25,4 +27,10 @@ Checks: >
   -cert-err33-c,
   -cert-err58-cpp
 WarningsAsErrors: '*'
+# A function fits on a screen and does one thing: C++ Core Guidelines F.2 and F.3. The complexity
+# counts branches and loops, and more for each one inside another. The few functions from before
+# these limits say so with NOLINT.
+CheckOptions:
+  readability-function-size.LineThreshold: 60
+  readability-function-cognitive-complexity.Threshold: 25
 HeaderFilterRegex: '.*[/\\]src[/\\].*'

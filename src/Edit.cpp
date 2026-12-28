@@ -38,6 +38,7 @@ std::vector<Line> takeLead(std::vector<Line> &loose) {
 }
 void append(std::vector<Line> &to, const std::vector<Line> &from) { to.insert(to.end(), from.begin(), from.end()); }
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 Doc read(const std::vector<std::string> &lines) {
     Doc d;
     std::vector<Line> loose;           // comments and blank lines: whose they are shows later
@@ -163,6 +164,7 @@ void setTop(std::vector<Line> &top, const std::string &key, const std::string &v
     if (!value.empty()) top.insert(top.begin() + long(after), Line{key + ": " + value});
 }
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 bool setAbout(Doc &d, const std::vector<std::string> &text, std::string &error) {
     std::vector<std::string> old, now;
     for (const auto &l : d.top) if (isKey(trim(l.text), "choices")) old = splitChoices(valueOf(l.text));
@@ -193,6 +195,7 @@ bool setAbout(Doc &d, const std::vector<std::string> &text, std::string &error) 
 
 } // namespace
 
+// NOLINTNEXTLINE(readability-function-*): from before the limits
 bool edit(const std::string &file, const std::string &change, Edited &out, std::string &error) {
     std::vector<std::string> lines, text;
     const bool crlf = file.find("\r\n") != std::string::npos;

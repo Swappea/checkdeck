@@ -6,6 +6,7 @@
 #include "Link.h"
 #include "Livery.h"
 #include "Settings.h"
+#include "check.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -22,9 +23,6 @@
 #include <fstream>
 #include <map>
 #include <sstream>
-
-static int bad = 0, all = 0;
-#define CHECK(x) do { ++all; if (!(x)) { ++bad; std::printf("FAILED line %d: %s\n", __LINE__, #x); } } while (0)
 
 static const char *kSample = "\xEF\xBB\xBF# made up\r\n" R"(checkdeck 1
 name: Tést "x"
@@ -675,6 +673,8 @@ int main(int argc, char **argv) {
     double rest = -3;
     for (int i = 0; i < 100; ++i) { const double sway = i % 2 ? 0.058 : -1.5, shown = rest + sway; rest = unswayed(shown, shown, shown + sway); }
     CHECK(std::fabs(rest + 3) < 1e-6 && unswayed(5, 2, 2) == 5 && unswayed(5, 2, 8) == 5 && unswayed(5, 2, 90) == 5 && unswayed(5, 2, NAN) == 5);
+
+    testView();
 
     for (int i = 1; i < argc; ++i) {                     // real checklists named on the command line
         std::ifstream f(argv[i], std::ios::binary);

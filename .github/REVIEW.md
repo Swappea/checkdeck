@@ -5,12 +5,13 @@ The **Review** workflow builds, tests and looks for what tools can find. This is
 ## Does it do what it says
 
 - Only what the description says, and the description says all of it, also what was not tried and why.
-- New logic that needs no X-Plane is outside `plugin.cpp` and has a test. A fixed bug has a test that failed before, where that is possible.
+- New logic that needs no X-Plane is in `src/`, not in `src/xplane/`, and has a test. A fixed bug has a test that failed before, where that is possible.
 - Tried in X-Plane when it changes what the pilot sees or presses. A click made by a script is not a click.
 - The other aircraft, the other window (inside, outside) and a checklist without eyes or links still work.
 
 ## C++
 
+- A function does one thing and a class holds what belongs together. A `NOLINT` for its length is for code from before that rule, not for new code.
 - Nothing throws into X-Plane: whatever it calls (a command, a flight loop, a dataref, a window) catches.
 - Numbers from outside are checked before they are used: offsets and lengths in dataref callbacks can be negative or huge; item and section numbers can be stale.
 - Item numbers kept across a change of the checklist are renumbered or dropped.

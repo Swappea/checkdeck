@@ -11,8 +11,13 @@ if(NOT DEFINED XPLANE_SDK_DIR)
   set(XPLANE_SDK_DIR "${CMAKE_SOURCE_DIR}/SDK")
 endif()
 
-add_library(CheckDeck MODULE src/plugin.cpp src/Checklist.cpp src/Edit.cpp src/Eye.cpp src/Import.cpp src/Link.cpp src/Livery.cpp src/Phone.cpp src/Settings.cpp)
-target_include_directories(CheckDeck PRIVATE "${XPLANE_SDK_DIR}/CHeaders/XPLM")
+# What knows nothing about X-Plane, so that the tests can run all of it, and what talks to X-Plane
+set(PLAIN src/Checklist.cpp src/Edit.cpp src/Eye.cpp src/Head.cpp src/Import.cpp src/Link.cpp src/Livery.cpp src/Look.cpp src/Phone.cpp src/Pick.cpp src/Settings.cpp)
+set(XPLANE src/xplane/Banner.cpp src/xplane/Basics.cpp src/xplane/PickWindow.cpp src/xplane/PlainWindow.cpp src/xplane/plugin.cpp
+  src/xplane/RealCockpit.cpp src/xplane/Ring.cpp src/xplane/WhileLooking.cpp)
+
+add_library(CheckDeck MODULE ${XPLANE} ${PLAIN})
+target_include_directories(CheckDeck PRIVATE src "${XPLANE_SDK_DIR}/CHeaders/XPLM")
 target_compile_definitions(CheckDeck PRIVATE XPLM200 XPLM210 XPLM300 XPLM301 XPLM303 XPLM400 XPLM410 XPLM411 XPLM420 XPLM430 XPLM440)
 set(CHECKDECK_VERSION "own build" CACHE STRING "Shown in Settings and in X-Plane's Log.txt; the Build workflow gives the release's")
 target_compile_definitions(CheckDeck PRIVATE CHECKDECK_VERSION="${CHECKDECK_VERSION}")
@@ -38,7 +43,7 @@ set_target_properties(CheckDeck PROPERTIES PREFIX "" SUFFIX ".xpl" CXX_VISIBILIT
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/CheckDeck/${platform}")
 
 enable_testing()
-add_executable(checkdeck_tests tests/tests.cpp src/Checklist.cpp src/Edit.cpp src/Eye.cpp src/Import.cpp src/Link.cpp src/Livery.cpp src/Phone.cpp src/Settings.cpp)
+add_executable(checkdeck_tests tests/tests.cpp tests/view_tests.cpp ${PLAIN})
 target_include_directories(checkdeck_tests PRIVATE src)
 if(MINGW)
   target_link_options(checkdeck_tests PRIVATE -static)
