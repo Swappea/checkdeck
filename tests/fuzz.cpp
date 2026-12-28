@@ -1,6 +1,6 @@
 // Throws broken files and broken changes at everything that reads what somebody else wrote.
 // Built with clang's fuzzer by the Review workflow:
-//   clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -Isrc tests/fuzz.cpp src/Checklist.cpp src/Edit.cpp src/Import.cpp src/Livery.cpp src/Phone.cpp src/Settings.cpp
+//   clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -Isrc tests/fuzz.cpp src/*.cpp
 #include "Checklist.h"
 #include "Edit.h"
 #include "Import.h"

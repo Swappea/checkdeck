@@ -12,8 +12,8 @@ if(NOT DEFINED XPLANE_SDK_DIR)
 endif()
 
 # What knows nothing about X-Plane, so that the tests can run all of it, and what talks to X-Plane
-set(PLAIN src/Actions.cpp src/AircraftFolder.cpp src/Box.cpp src/Checker.cpp src/Checklist.cpp src/ChecklistWindow.cpp src/Create.cpp src/Edit.cpp src/Editor.cpp src/Eye.cpp
-  src/Files.cpp src/Finder.cpp src/Head.cpp src/Import.cpp src/Keys.cpp src/Link.cpp src/Livery.cpp src/Look.cpp src/Offers.cpp src/Overview.cpp src/Phone.cpp src/Pick.cpp
+set(PLAIN src/Actions.cpp src/AircraftFolder.cpp src/Asked.cpp src/Box.cpp src/Checker.cpp src/Checklist.cpp src/ChecklistWindow.cpp src/Create.cpp src/Edit.cpp src/Editor.cpp src/Eye.cpp
+  src/Files.cpp src/Finder.cpp src/Head.cpp src/Import.cpp src/Keys.cpp src/Lines.cpp src/Link.cpp src/Livery.cpp src/Look.cpp src/Offers.cpp src/Overview.cpp src/Phone.cpp src/Pick.cpp src/Profile.cpp
   src/Pull.cpp src/Remote.cpp src/Session.cpp src/Settings.cpp src/Shelf.cpp src/Uses.cpp src/WindowPlace.cpp)
 set(XPLANE src/xplane/AircraftReader.cpp src/xplane/AllDatarefs.cpp src/xplane/Banner.cpp src/xplane/Basics.cpp src/xplane/CloseBox.cpp src/xplane/Outline.cpp
   src/xplane/PickWindow.cpp src/xplane/PlainWindow.cpp src/xplane/plugin.cpp src/xplane/RealCockpit.cpp src/xplane/RealCommands.cpp src/xplane/RealHangar.cpp
@@ -46,7 +46,7 @@ set_target_properties(CheckDeck PROPERTIES PREFIX "" SUFFIX ".xpl" CXX_VISIBILIT
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/CheckDeck/${platform}")
 
 enable_testing()
-add_executable(checkdeck_tests tests/tests.cpp tests/action_tests.cpp tests/editor_tests.cpp tests/livery_tests.cpp tests/phone_tests.cpp tests/session_tests.cpp tests/view_tests.cpp tests/window_tests.cpp ${PLAIN})
+add_executable(checkdeck_tests tests/tests.cpp tests/action_tests.cpp tests/editor_tests.cpp tests/file_tests.cpp tests/livery_tests.cpp tests/phone_tests.cpp tests/session_tests.cpp tests/view_tests.cpp tests/window_tests.cpp ${PLAIN})
 target_include_directories(checkdeck_tests PRIVATE src)
 if(MINGW)
   target_link_options(checkdeck_tests PRIVATE -static)

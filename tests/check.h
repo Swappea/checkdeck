@@ -12,3 +12,4 @@ void testWindow();      // window_tests.cpp
 void testActions();     // action_tests.cpp
 void testEditor();      // editor_tests.cpp
 void testPhone();       // phone_tests.cpp
+void testFiles();       // file_tests.cpp

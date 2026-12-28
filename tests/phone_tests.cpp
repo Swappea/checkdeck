@@ -5,6 +5,10 @@
 #include "Remote.h"
 #include "check.h"
 
+#include <algorithm>
+#include <chrono>
+#include <functional>
+
 #ifdef _WIN32
 #include <winsock2.h>
 #else
@@ -21,25 +25,31 @@ bool has(const std::string &text, const std::string &part) { return text.find(pa
 #ifdef _WIN32
 using Wire = SOCKET;
 void hangUp(Wire s) { closesocket(s); }
+void waitAtMost(Wire s, int seconds) { const DWORD ms = DWORD(seconds) * 1000; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&ms), sizeof ms); }
 #else
 using Wire = int;
 void hangUp(Wire s) { close(s); }
+void waitAtMost(Wire s, int seconds) { timeval t{}; t.tv_sec = seconds; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); }
 #endif
 // Says it to a running server and gives what comes back: all of it, or until "enough" is in it.
-std::string talk(const std::string &address, const std::string &words, const std::string &enough = "") {
+// "heard" sees what there is so far, each time more has come. Not for ever: some twenty seconds.
+std::string talk(const std::string &address, const std::string &words, const std::string &enough = "", const std::function<void(const std::string &)> &heard = {}) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     sockaddr_in at{};
     at.sin_family = AF_INET;
     at.sin_port = htons(uint16_t(std::stoi(address.substr(address.find(':') + 1))));
     at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     const Wire s = socket(AF_INET, SOCK_STREAM, 0);
+    waitAtMost(s, 10);
     std::string back;
     if (connect(s, reinterpret_cast<sockaddr *>(&at), sizeof at) == 0) {
         send(s, words.data(), int(words.size()), 0);
         char some[2048];
-        while (enough.empty() || back.find(enough) == std::string::npos) {
+        while ((enough.empty() || back.find(enough) == std::string::npos) && std::chrono::steady_clock::now() < until) {
             const auto n = recv(s, some, sizeof some, 0);
             if (n <= 0) break;
             back.append(some, size_t(n));
+            if (heard) heard(back);
         }
     }
     hangUp(s);
@@ -131,6 +141,28 @@ void thePhone() {
     CHECK(!r.on() && d.settings.phone == 0);
 }
 
+// More than it keeps, a code forgotten again and again, and somebody who follows.
+void muchAtOnce() {
+    Phone phone;
+    CHECK(phone.start(false, "ABCD-EF23", {{"/", {"text/html", "hello"}}}));
+    if (!phone.on()) return;
+    const std::string at = phone.address(), host = "Host: " + at + "\r\n", mine = host + "X-CheckDeck-Code: ABCD-EF23\r\n";
+    CHECK(has(talk(at, "GET / HTTP/1.1\r\nHost: localhost" + at.substr(at.find(':')) + "\r\n\r\n"), "hello"));
+    for (int i = 0; i < 12; ++i) CHECK(has(talk(at, "GET /live HTTP/1.1\r\n" + host + "X-CheckDeck-Code: \r\n\r\n"), "HTTP/1.1 401"));        // no guess, so never too many
+    for (int i = 0; i < 70; ++i) talk(at, "POST /do HTTP/1.1\r\n" + mine + "X-CheckDeck-Revision: 1\r\nContent-Length: 9\r\n\r\ntoggle " + std::to_string(10 + i));
+    const auto kept = phone.pressed();
+    CHECK(kept.size() == 64);
+    for (size_t i = 0; i < kept.size(); ++i) CHECK(kept[i].value == 10 + int(i));          // the first ones
+    phone.tell("state", "1");
+    const std::string live = talk(at, "GET /live HTTP/1.1\r\n" + mine + "\r\n", "{\"state\":3}\n", [&](const std::string &back) {
+        if (has(back, "{\"state\":1}\n")) phone.tell("list", "2");
+        if (has(back, "{\"list\":2}\n")) phone.tell("state", "3");
+    });
+    std::string said;                                                        // without the empty lines that only say "still here"
+    for (char c : live.substr(std::min(live.size(), live.find("\r\n\r\n") + 4))) if (c != '\n' || (!said.empty() && said.back() != '\n')) said += c;
+    CHECK(said == "{\"state\":1}\n{\"list\":2}\n{\"state\":3}\n");              // each change once
+}
+
 // All the way: from a request to the hook, and from the checklist to who listens.
 void overTheWire() {
     Desk d;
@@ -195,6 +227,7 @@ void thePage() {
 void testPhone() {
     phoning();
     thePhone();
+    muchAtOnce();
     overTheWire();
     pressedOutThere();
     thePage();

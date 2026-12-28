@@ -10,8 +10,8 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 
 `src/` knows nothing about X-Plane, so the tests can run all of it. `src/xplane/` is what talks to X-Plane. What decides something belongs in the first, what draws, reads or writes in the second.
 
-- `src/Checklist.*`: reading files, ticks, moving on. No X-Plane in it, so the tests run it.
-- `src/Edit.*`: changes to a checklist file, line by line, so that comments and everything else in it stay.
+- `src/Profile.*`: what is in a checklist file, reading it, and its JSON for the page. A new key in the file goes there. `src/Checklist.*`: ticks, moving on.
+- `src/Edit.*`: changes to a checklist file, one function for each. `src/Lines.*`: the file as its lines, so that comments and everything else in it stay.
 - `src/Import.*`: makes a checklist out of one for Xchecklist.
 - `src/Actions.*`: all that the pilot can do, and the list of commands for it. `src/Offers.*`: the list of datarefs others can read and write. A new command or dataref goes there; `tests/action_tests.cpp` presses all of them.
 - `src/Editor.*`: what the page's editor asks for, and the answer. `src/Keys.*`: the key it needs, and the code for a phone.
@@ -20,7 +20,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `src/Livery.*`: which checklist a livery uses, and which liveries have a similar name.
 - `src/Session.*`: the checklist that is open: its file, its revision, undo, and what happens when the livery or the aircraft changes. It asks these: `src/Shelf.*`, where checklists are looked for and which one counts; `src/Uses.*`, which livery uses what, and taking that back; `src/Overview.*`, the lists for the page; `src/Create.*`, a new checklist's text; `src/AircraftFolder.*` and `src/Files.*`.
 - `src/Hangar.h`: all that the session needs from X-Plane; `tests/MadeUpHangar.h` is a made-up one, with real files in a folder of its own.
-- `src/Phone.*`: the small web server for a phone or a browser, with its own thread. Off until the pilot turns it on. No X-Plane in it: its thread must never call X-Plane. `src/Remote.*`: what the phone is told, and what becomes of a press there.
+- `src/Asked.*`: what a phone or a browser asks for, and what is let through. `src/Phone.*`: the small web server for them, with its own thread. Off until the pilot turns it on. No X-Plane in it: its thread must never call X-Plane. `src/Remote.*`: what the phone is told, and what becomes of a press there.
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/Look.*`: looking at a control and back, `src/Pick.*`: placing one with two clicks. Their states, and what leads from one to the other.
 - `src/Head.*`: the pilot's head without the sway. `src/Cockpit.h`: all that these three need from X-Plane; `tests/MadeUpCockpit.h` is a made-up one.
@@ -35,7 +35,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 
 - This repository is meant to be public. Nothing personal in it: no names, paths, logs or screenshots from somebody's PC. Look at `git diff --cached` before every commit.
 - Checklists for bought aircraft are welcome in `checklists/`, in our own words and with our own measurements. No text or tables out of their manuals, no pictures, none of their files.
-- The C++ follows the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines). Most of all: a function does one thing and fits on a screen (F.2, F.3), what belongs together is a class with private members (C.8, C.9), and it is handed what it needs instead of reaching for a global (I.2). Limits, checked with every pull request: a function 60 lines and a complexity of 25 (`.clang-tidy`), a file 400 lines (`tools/check_size.sh`). What is older and longer is marked there; make it shorter when you work on it.
+- The C++ follows the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines). Most of all: a function does one thing and fits on a screen (F.2, F.3), what belongs together is a class with private members (C.8, C.9), and it is handed what it needs instead of reaching for a global (I.2). Limits, checked with every pull request: a function 60 lines and a complexity of 25 (`.clang-tidy`), a file 400 lines (`tools/check_size.sh`, which names the one that is older and longer).
 - One bad line or one missing dataref costs its own item, never the checklist (`problems`, met -2). An item with a line that could not be read must not tick itself: that line may have been a condition.
 - A dataref whose plugin has gone reads as 0: `lost()` in `src/xplane/AircraftReader.cpp` tells that from a real 0.
 - To try a new build, restart X-Plane. A "reload plugins" command can crash it, through other plugins.
