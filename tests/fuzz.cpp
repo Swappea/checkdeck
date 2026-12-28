@@ -55,6 +55,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
     Edited e;
     if (!edit(file, change, e, error)) return 0;
+    for (int w : e.was) must(w >= -1 && w < int(p.items.size()));
     must(e.was.size() == e.profile.items.size());       // whatever it wrote reads back, and every tick finds its item
     must(parseProfile(e.text, p, error));
     list.replace(e.profile, e.was);

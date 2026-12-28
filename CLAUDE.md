@@ -4,7 +4,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 
 ## Build and test
 
-`bash build.sh` builds `build/CheckDeck/` and runs the tests. `build/checkdeck_tests <checklist.txt>` also checks a checklist file. On Windows it needs MSYS2 MinGW-w64.
+`bash build.sh` builds `build/CheckDeck/` and runs the tests. `build/checkdeck_tests <checklist.txt>` also checks a checklist file. `npm ci --ignore-scripts && npm run check` looks at the page and runs `tests/page.test.mjs`: the real page against a stand-in for the plugin that answers late. On Windows it needs MSYS2 MinGW-w64.
 
 ## Where things are
 
@@ -39,4 +39,5 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `XPLM_MSG_LIVERY_LOADED` comes once for each change, after the aircraft and after a new flight, some seconds after the command for a livery X-Plane has not shown yet. `acf_livery_path` is empty for the own paint, and slow: read it only then.
 - Aircraft in one folder share their liveries: links are kept per `.acf` and looked up for all of them.
 - Nothing secret in a dataref: X-Plane's web server shows all of them to every web page open on the PC. The windows get the key and the code in their address.
+- Numbers of items and sections change with every edit, and answers come late. In `edit.js` a request keeps the item it was made for (`of`), one that moves numbers goes through `shift()`, and a revision that went on without us throws away what was typed (`strange`). The phone sends the revision it shows, and the plugin drops presses for another one.
 - The editor writes somebody's own file. Never write one that does not read back, and never over a file that changed since it was read.

@@ -67,8 +67,9 @@ bool keyed(const std::string &line, const std::vector<std::string> &keys, std::s
 
 // "while looking" writes, and the file may be somebody else's. Of X-Plane's own datarefs only
 // those about the picture: not the engines, not the failures. An aircraft names its yoke as it likes.
+// Ours are no switches: writing them unticks, or reads another file.
 bool mayWrite(const std::string &dataref) {
-    return dataref.compare(0, 4, "sim/") != 0 || dataref.compare(0, 13, "sim/graphics/") == 0;
+    return dataref.compare(0, 10, "checkdeck/") != 0 && (dataref.compare(0, 4, "sim/") != 0 || dataref.compare(0, 13, "sim/graphics/") == 0);
 }
 
 bool holds(const Condition &c, const Reader &read, bool &known) {
@@ -274,7 +275,12 @@ void Checklist::replace(Profile p, const std::vector<int> &was) {
     for (size_t i = 0; i < was.size() && i < profile_.items.size(); ++i) {
         if (!old.valid(was[i])) continue;
         const size_t o = size_t(was[i]);
-        ticks_[i] = old.ticks_[o]; met_[i] = old.met_[o]; since_[i] = old.since_[o]; silent_[i] = old.silent_[o]; refused_[i] = old.refused_[o];
+        ticks_[i] = old.ticks_[o];
+        // What the aircraft said was about the old condition
+        const Item &a = old.profile_.items[o], &b = profile_.items[i];
+        if (a.unsure == b.unsure && std::equal(a.when.begin(), a.when.end(), b.when.begin(), b.when.end(), [](const Condition &x, const Condition &y) { return x.text == y.text; })) {
+            met_[i] = old.met_[o]; since_[i] = old.since_[o]; silent_[i] = old.silent_[o]; refused_[i] = old.refused_[o];
+        }
         if (was[i] <= old.current_) current_ = int(i);      // or, when that one is gone, one before it
     }
     for (size_t i = 0; i < was.size() && i < profile_.items.size(); ++i) if (was[i] == old.current_ && old.current_ >= 0) current_ = int(i);
@@ -290,6 +296,7 @@ void Checklist::restart() {
     current_ = -1;
     for (int s = 0; s < int(profile_.sections.size()) && current_ < 0; ++s)
         if (inFlow(s) && profile_.sections[s].count) current_ = profile_.sections[s].first;
+    if (current_ < 0 && n) current_ = 0;       // only emergencies, or only the other choice's: still something to show
 }
 
 int Checklist::sectionOf(int item) const {

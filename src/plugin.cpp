@@ -36,6 +36,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <cwchar>
 #include <deque>
 #include <exception>
@@ -58,7 +59,7 @@ constexpr double kMove = 0.6, kMoveFar = 0.9;  // seconds for the view to travel
 
 Checklist list;
 Settings settings, saved;
-int revision = 0;
+int revision = int(std::time(nullptr) % 1000000000);       // goes up with every change of the checklist. Not from 0: a phone may still show what was there before X-Plane started again
 int editTurn = 0;       // goes up when the editor has something new to show
 int liveryTurn = 0;     // and this for the livery
 std::string json;        // the checklist, for the page
@@ -102,11 +103,19 @@ double clockNow() { return std::chrono::duration<double>(std::chrono::steady_clo
 struct Ref { XPLMDataRef ref = nullptr; int type = 0; double asked = -1e9, last = 0, checked = -1e9; bool there = false; };
 std::map<std::string, Ref> refs;
 
+bool answered(XPLMDataRef r) {             // by a plugin that is there and turned on
+    XPLMDataRefInfo_t info{};
+    info.structSize = sizeof info;
+    if (!XPLMIsDataRefGood(r)) return false;
+    XPLMGetDataRefInfo(r, &info);
+    return info.owner <= XPLM_PLUGIN_XPLANE || XPLMIsPluginEnabled(info.owner);
+}
+
 // When the plugin behind a dataref goes away, X-Plane gives 0 for it from then on, and
 // "Generator OFF" would tick itself. Asking is slow, so only at a new 0, and then now and then.
 bool lost(Ref &r, double value) {
     const double now = clockNow();
-    if (value == 0 && (r.last != 0 || now - r.checked > 2)) { r.there = XPLMIsDataRefGood(r.ref); r.checked = now; }
+    if (value == 0 && (r.last != 0 || now - r.checked > 2)) { r.there = answered(r.ref); r.checked = now; }
     else if (value != 0) r.there = true;
     r.last = value;
     return !r.there;
@@ -218,11 +227,11 @@ XPLMFlightLoopID loop = nullptr;
 XPLMFontHandle font = nullptr;
 int fontTries = 0;
 
-XPLMFlightLoopID ringLoop = nullptr;       // for the ring in VR: X-Plane wants objects made and gone before its flight model
+XPLMFlightLoopID makeLoop = nullptr;       // for windows, the font and the ring in VR: the SDK wants such things made and gone before the flight model
 
 void wake() {
     if (loop) XPLMScheduleFlightLoop(loop, -1, 1);
-    if (ringLoop) XPLMScheduleFlightLoop(ringLoop, -1, 1);
+    if (makeLoop) XPLMScheduleFlightLoop(makeLoop, -1, 1);
 }
 
 // Finding out where a control is: the pilot clicks it, the view steps aside, they click it
@@ -474,11 +483,6 @@ void showRings() {
     }
 }
 
-float ringTick(float, float, int, void *) {
-    safely("the ring", showRings);
-    return rings.empty() ? 0 : -1;
-}
-
 int passClick(XPLMWindowID, int, int, XPLMMouseStatus, void *) { return 0; }
 void passKey(XPLMWindowID w, char key, XPLMKeyFlags flags, char, void *browser, int losing) {
     if (losing || !browser || !(flags & xplm_DownFlag)) return;       // the page types it, if the browser did not
@@ -549,6 +553,7 @@ void startPick(const std::string &name) {
 }
 
 void drawPick(XPLMWindowID w, void *) {
+    if (!pick.on()) return;
     int l, t, r, b;
     XPLMGetWindowGeometry(w, &l, &t, &r, &b);
     const bool again = pick.state != Pick::First;
@@ -574,6 +579,9 @@ void runPick() {
         view.write(blend(pick.one, pick.two, t));
         if (t >= 1) { pick.state = Pick::Second; ++editTurn; }
     }
+}
+
+void showPick() {
     if (pick.on() && !pickWindow) {
         XPLMCreateWindow_t p = windowParams();
         screen(p.left, p.top, p.right, p.bottom);
@@ -638,6 +646,34 @@ void showRing() {
 
 // ---- the key ----
 
+std::string shortPath(const fs::path &p) {
+    const std::string full = p.generic_u8string(), root = fs::u8path(systemPath()).generic_u8string();
+    return full.compare(0, root.size(), root) == 0 ? full.substr(root.size()) : full;
+}
+
+// Never half a file: written beside it, under a name nobody else gives a file, then put in its place.
+bool writeFile(const fs::path &to, const std::string &text) {
+    std::error_code ec, none;
+    const fs::path real = fs::is_symlink(to, none) ? fs::canonical(to, ec) : to;      // the file itself, not the link to it
+    const fs::file_status had = fs::status(real, none);
+    if (fs::exists(had) && (had.permissions() & fs::perms::owner_write) == fs::perms::none) ec = std::make_error_code(std::errc::permission_denied);
+    fs::path half = real;
+    half += ".checkdeck-new";
+    if (!ec) {
+        std::ofstream f(half, std::ios::binary | std::ios::trunc);
+        f << text;
+        f.close();
+        if (!f) ec = std::make_error_code(std::errc::io_error);
+        else if (fs::exists(had)) fs::permissions(half, had.permissions(), none);
+    }
+    if (!ec) fs::rename(half, real, ec);
+    if (!ec) return true;
+    std::error_code gone;
+    fs::remove(half, gone);
+    say("could not write " + shortPath(to) + ": " + ec.message());
+    return false;
+}
+
 // Any web page open on this PC can write datarefs: X-Plane's web server does not ask who it is.
 // The rest of ours only does what the pilot could in a moment undo, but a change is written to
 // a file. So a change needs the key, which our own windows get and which lies in a file, where
@@ -646,11 +682,7 @@ std::string key;
 std::string code;          // and the one for a phone, which lets it tick and look: see Phone.h
 
 fs::path keyFile() { return fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.key"; }
-void saveKey() {
-    std::ofstream f(keyFile(), std::ios::binary | std::ios::trunc);
-    f << key << "\n" << code << "\n";
-    if (!f.flush()) say("could not write " + keyFile().u8string());       // then they are new ones next time
-}
+bool saveKey() { return writeFile(keyFile(), key + "\n" + code + "\n"); }
 
 void findKey() {
     std::istringstream had(slurp(keyFile()));
@@ -666,7 +698,7 @@ void findKey() {
         key.clear();
         for (int i = 0; i < 32; ++i) key += "0123456789abcdef"[chance() & 15];
     }
-    saveKey();
+    saveKey();              // or they are new ones next time
 }
 
 // ---- the checklist window ----
@@ -777,10 +809,7 @@ void saveSettings() {
         }
     }
     if (settings == saved) return;
-    std::ofstream f(settingsFile(), std::ios::binary | std::ios::trunc);
-    f << settings.text();
-    if (f.flush()) saved = settings;
-    else say("could not write " + settingsFile().u8string());
+    if (writeFile(settingsFile(), settings.text())) saved = settings;
 }
 
 // Without X-Plane's frame nothing moves the window for us: from the page's "drag" to its
@@ -950,6 +979,8 @@ Box placeOutside() {
 }
 
 void showInside();
+void takeKeys(bool on);
+bool haveKeys();
 
 int awayWide = 0, awayHigh = 0;       // the device
 int fitWide = 0, fitHigh = 0;         // the size its page was last told
@@ -1016,6 +1047,8 @@ void showPage(bool show) {
     if (show == pageShown()) return;
     if (show) { if (settings.outside && !view.headset()) goOut(); else showInside(); return; }
     saveSettings();
+    if (pick.on()) endPick(true);              // or clicks in the cockpit would still go to it
+    if (haveKeys()) takeKeys(false);
     if (page) XPLMSetWindowIsVisible(page, 0);
     hideAway();
 }
@@ -1111,11 +1144,6 @@ void watchPage() {
 }
 
 // ---- finding the checklist for this aircraft ----
-
-std::string shortPath(const fs::path &p) {
-    const std::string full = p.generic_u8string(), root = fs::u8path(systemPath()).generic_u8string();
-    return full.compare(0, root.size(), root) == 0 ? full.substr(root.size()) : full;
-}
 
 // Empty for one of those names that are not text, which Windows allows.
 std::string nameOf(const fs::path &p) {
@@ -1240,8 +1268,8 @@ Found findChecklist(bool forLivery = true) {
 }
 
 void loadForAircraft() {
-    letGo();
-    setLooking(false);
+    // A view on its way home gets there: it needs nothing of the old checklist.
+    if (look.state != Look::Returning) { letGo(); setLooking(false); }
     refs.clear();
     list.clear();
     json.clear();
@@ -1292,7 +1320,8 @@ void checkLivery(bool fresh) {
     const Found f = findChecklist();
     const auto &t = list.ticks();
     if (list.loaded() && !f.file.empty() && shortPath(f.file) == file) {}
-    else if (fresh || !list.loaded() || std::none_of(t.begin(), t.end(), [](int x) { return x != 0; })) { changeChecklist(); return; }
+    // With a new flight, what has ticked itself in these few seconds does not count.
+    else if (!list.loaded() || std::none_of(t.begin(), t.end(), [&](int x) { return x == Checklist::ByHand || (x && !fresh); })) { changeChecklist(); return; }
     else {
         kept = file;
         if (!f.file.empty()) otherName = f.profile.name.empty() ? shortPath(f.file) : f.profile.name;
@@ -1315,22 +1344,9 @@ void readAgain() {
 
 // ---- editing: the page asks for one change at a time ----
 
-// Never half a file: written beside it, then put in its place.
-bool writeFile(const fs::path &to, const std::string &text, std::string &error) {
-    fs::path half = to;
-    half += ".new";
-    std::error_code ec;
-    {
-        std::ofstream f(half, std::ios::binary | std::ios::trunc);
-        f << text;
-        if (!f.flush()) ec = std::make_error_code(std::errc::io_error);
-    }
-    if (!ec) fs::rename(half, to, ec);
-    if (!ec) return true;
-    std::error_code gone;
-    fs::remove(half, gone);
+bool writeOwn(const fs::path &to, const std::string &text, std::string &error) {
+    if (writeFile(to, text)) return true;
     error = "X-Plane may not write in " + shortPath(to.parent_path()) + ".";
-    say("could not write " + shortPath(to) + ": " + ec.message());
     return false;
 }
 
@@ -1376,7 +1392,7 @@ bool putInPlace(Edited &e) {
         backedUp.insert(filePath);
     }
     const bool aircrafts = to != filePath && findChecklist(false).file == filePath;      // before the copy is there to be found
-    if (!writeFile(to, e.text, answer.error)) return false;
+    if (!writeOwn(to, e.text, answer.error)) return false;
     if (to != filePath) {
         backedUp.insert(to);
         // Whoever used the one that came with CheckDeck goes along: the other liveries, and the
@@ -1409,7 +1425,7 @@ void change(const std::string &what) {
     if (!edit(fileText, what, e, answer.error)) return;
     if (e.text == fileText) { answer.section = e.section; answer.item = e.item; return; }
     Undo u{fileText, std::vector<int>(list.profile().items.size(), -1)};
-    for (size_t i = 0; i < e.was.size(); ++i) if (e.was[i] >= 0) u.was[size_t(e.was[i])] = int(i);
+    for (size_t i = 0; i < e.was.size(); ++i) if (e.was[i] >= 0 && size_t(e.was[i]) < u.was.size()) u.was[size_t(e.was[i])] = int(i);
     if (!putInPlace(e)) return;
     undo.push_back(std::move(u));
     if (undo.size() > 100) undo.erase(undo.begin());
@@ -1642,7 +1658,7 @@ void createFile(const std::string &where, const std::string &from, std::string n
         text = e.text;
     }
     if (forLivery) settleOthers();             // before there is another file to find
-    if (!writeFile(to, text, answer.error)) return;
+    if (!writeOwn(to, text, answer.error)) return;
     backedUp.insert(to);
     useFile(shortPath(to), forLivery);
     answer.section = 0;
@@ -1801,6 +1817,7 @@ bool runCommand(const std::string &name);
 void runPhone() {
     if (!phone.on()) return;
     for (const auto &p : phone.pressed()) {
+        if (p.of != revision && p.name.compare(0, 9, "settings/") != 0) continue;       // pressed in a checklist that is gone: it would tick something else
         if (!p.number) runCommand("checkdeck/" + p.name);
         else if (XPLMDataRef r = XPLMFindDataRef(("checkdeck/" + p.name).c_str())) XPLMSetDatai(r, p.value);
     }
@@ -1846,7 +1863,11 @@ void onEdit(const std::string &asked) {
     else if (word == "watch_back") readWatch(false);
     else if (word == "watch_end") watch = Watch();
     else if (word == "phone") setPhone(rest == "2" ? 2 : rest == "1");
-    else if (word == "phone_code") { code = newCode(); saveKey(); startPhone(); tellPages(); }
+    else if (word == "phone_code") {
+        code = newCode();
+        if (saveKey()) { startPhone(); tellPages(); }
+        else setPhone(0);                      // the old code would be good again after a restart: so nobody gets in
+    }
     else if (word == "files") listFiles();
     else if (word == "use") useFile(rest);
     else if (word == "liveries") askLiveries(rest);
@@ -1903,6 +1924,11 @@ void setSetting(const Setting &s, int v) {
 }
 
 int section() { return list.sectionOf(list.current()); }
+void pickChoice(int c) {
+    const int before = list.current();
+    list.setChoice(c);
+    if (list.current() != before) follow(false);         // it went to the other approach: the eye does not stay at this one
+}
 void lookToggle() { if (look.on()) goHome(); else goLook(list.current()); }
 
 // X-Plane's lists of commands for keys and joysticks make headings out of what comes before the
@@ -1921,7 +1947,7 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
     {"checkdeck/section/previous", "Go to the previous section", [] { list.moveSection(-1); follow(false); }, nullptr},
     {"checkdeck/section/next_choice", "Pick the next choice, such as the approach", [] {
         const int n = int(list.profile().choices.size());
-        if (n) list.setChoice((list.choice() + 1) % n);
+        if (n) pickChoice((list.choice() + 1) % n);
     }, nullptr},
     {"checkdeck/section/reset", "Reset this section", [] { list.resetSection(section()); follow(false); }, nullptr},
     {"checkdeck/checklist/reset", "Reset the whole checklist", restartChecklist, nullptr},
@@ -2064,7 +2090,7 @@ void offerAll() {
     offerInt("checkdeck/section_done", [](void *) { return list.ticked(section()); });
     offerInt("checkdeck/sections", [](void *) { return int(list.profile().sections.size()); });
 
-    offerInt("checkdeck/choice", [](void *) { return list.choice(); }, [](void *, int i) { list.setChoice(i); });
+    offerInt("checkdeck/choice", [](void *) { return list.choice(); }, [](void *, int i) { pickChoice(i); });
     offerText("checkdeck/choice_name", []() -> const std::string & {
         return list.choice() < int(list.profile().choices.size()) ? list.profile().choices[list.choice()] : kNone;
     });
@@ -2153,9 +2179,11 @@ void tellSilent() {
 }
 double loading = 0;        // since when the old aircraft is gone and the new one not there yet; 0: it is there
 
+bool between() { return loading && clockNow() - loading < 180; }        // two aircraft
+
+// After the flight model: the checklist and the view.
 void everyFrame() {
-    if (loading && clockNow() - loading < 180) return;
-    loadFont();
+    if (between()) return;
     if (!told) { told = true; tellDatarefTools(); }
     const double now = clockNow();
     if (list.loaded() && now - lastCheck >= 0.2) {
@@ -2173,15 +2201,28 @@ void everyFrame() {
     moveView();
     runPick();
     runWatch();
+}
+
+// Before it: whatever makes or removes a window or an object.
+void everyWindow() {
+    if (between()) return;
+    loadFont();
+    showPick();
     showRing();
+    showRings();
     movePage();
     showOutline();
     watchPage();
 }
 
+float pace() { return look.state == Look::Off && !drag.hold && !cover.since && !pick.on() && rings.empty() ? (phone.on() ? 0.05f : 0.2f) : -1.0f; }
 float tick(float, float, int, void *) {
     safely("a frame", everyFrame);
-    return look.state == Look::Off && !drag.hold && !cover.since && !pick.on() ? (phone.on() ? 0.05f : 0.2f) : -1.0f;
+    return pace();
+}
+float makeTick(float, float, int, void *) {
+    safely("the windows", everyWindow);
+    return pace();
 }
 
 void lookBackNow() {
@@ -2225,14 +2266,22 @@ PLUGIN_API int XPluginEnable() {
     p.callbackFunc = tick;
     loop = XPLMCreateFlightLoop(&p);
     p.phase = xplm_FlightLoop_Phase_BeforeFlightModel;
-    p.callbackFunc = ringTick;
-    ringLoop = XPLMCreateFlightLoop(&p);
+    p.callbackFunc = makeTick;
+    makeLoop = XPLMCreateFlightLoop(&p);
     XPLMScheduleFlightLoop(loop, 0.2f, 1);
+    XPLMScheduleFlightLoop(makeLoop, 0.2f, 1);
     safely("starting", [] {
         findKey();
+        settings = Settings();                 // nothing of the time before we were turned off
         settings.read(slurp(settingsFile()));
         saved = settings;
-        told = false;
+        told = newLivery = freshLivery = editing = false;
+        kept.clear();
+        otherName.clear();
+        similar.clear();
+        linkedBefore.clear();
+        watch = Watch();
+        loading = 0;
         startPhone();
         loadForAircraft();
     });
@@ -2242,7 +2291,7 @@ PLUGIN_API int XPluginEnable() {
 PLUGIN_API void XPluginDisable() {
     phone.stop();
     lookBackNow();
-    runPick();
+    showPick();
     saveSettings();
     if (outline) { XPLMDestroyWindow(outline); outline = nullptr; }
     drag.hold = Drop;
@@ -2251,7 +2300,7 @@ PLUGIN_API void XPluginDisable() {
     letCloseBox();
     if (away) { XPLMDestroyAvionics(away); away = nullptr; }
     if (loop) { XPLMDestroyFlightLoop(loop); loop = nullptr; }
-    if (ringLoop) { XPLMDestroyFlightLoop(ringLoop); ringLoop = nullptr; }
+    if (makeLoop) { XPLMDestroyFlightLoop(makeLoop); makeLoop = nullptr; }
     dropRings();
     for (auto &c : commands) XPLMUnregisterCommandHandler(c.ref, onCommand, 1, &c);
 }
@@ -2270,7 +2319,7 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
     if (message == XPLM_MSG_PLANE_UNLOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) safely("leaving an aircraft", [] {
         letGo();
         endPick(false);
-        runPick();
+        showPick();
         showRing();
         dropRings();
         setLooking(false);
@@ -2301,6 +2350,8 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
         if (clockNow() - liveryDue < 180) freshLivery = true;
         liveryDue = -1e9;
     }
+    // The head is the pilot's from here on: whatever was moving the view is over.
+    if (message == XPLM_MSG_ENTERED_VR) safely("going into VR", [] { lookBackNow(); showPick(); });
     // X-Plane keeps the zoom in its preferences: ours must not be the one it finds there.
     if (message == XPLM_MSG_WILL_WRITE_PREFS) safely("saving", [] { lookBackNow(); saveSettings(); });
     // A new flight. With a new aircraft this comes some seconds after it: whoever pressed an eye
