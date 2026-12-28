@@ -63,9 +63,9 @@ bool Editor::place(const Request &r) {
 }
 
 bool Editor::find(const Request &r) {
-    if (r.word == "watch") finder_.start(r.rest, cockpit_.now());
-    else if (r.word == "watch_set") finder_.read(true, cockpit_.now());
-    else if (r.word == "watch_back") finder_.read(false, cockpit_.now());
+    if (r.word == "watch") finder_.start(r.rest);
+    else if (r.word == "watch_set") finder_.read(true);
+    else if (r.word == "watch_back") finder_.read(false);
     else if (r.word == "watch_end") finder_.stop();
     else return false;
     return true;

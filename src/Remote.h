@@ -29,14 +29,13 @@ public:
     void set(int v);                   // see Settings::phone
     void newCode();
     void everyFrame();
+    void take(const Pressed &p);       // something was pressed out there
+    std::string state() const;         // what the page shows, as JSON
 
     bool on() const { return phone_.on(); }
     const std::string &address() const { return phone_.address(); }
 
 private:
-    void take(const Pressed &p);
-    std::string state() const;
-
     const Checklist &list_;
     const Look &look_;
     const Session &session_;

@@ -13,12 +13,14 @@
 class MadeUpNumbers final : public Numbers {
 public:
     size_t list() override { ++lists; return now.size(); }
-    void look(std::vector<double> &out) const override { out = now; }
+    void look(std::vector<double> &out) const override { ++looked; out = now; if (clock) *clock += slow; }
     std::string name(size_t i) const override { return "x/" + std::to_string(i); }
     void forget() override { ++forgotten; }
 
     std::vector<double> now;
     int lists = 0, forgotten = 0;
+    mutable int looked = 0;
+    double *clock = nullptr, slow = 0;          // how long a look takes
 };
 
 class MadeUpOffers final : public Offers {
@@ -75,7 +77,7 @@ struct Desk : Sim {
     ChecklistWindow window{inside, outside, cockpit, settings, {[] {}, [] {}}};
     Pick pick{cockpit, head, look};
     MadeUpNumbers numbers;
-    Finder finder{numbers};
+    Finder finder{numbers, cockpit};
     Keys keys{saveKeys};
     Checker checker{list, look, settings, hangar, [this](const Side &s, double &out) {
         const auto a = aircraft.find(s.name);

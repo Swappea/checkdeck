@@ -7,7 +7,7 @@
 #include <cmath>
 #include <utility>
 
-void Finder::start(const std::string &words, double now) {
+void Finder::start(const std::string &words) {
     stop();
     const size_t n = numbers_.list();
     words_ = words;
@@ -15,13 +15,13 @@ void Finder::start(const std::string &words, double now) {
     set_ = last_ = back_;
     in_.assign(n, 1);
     state_ = State::Quiet;
-    next_ = now;
+    next_ = cockpit_.now();
 }
 
 void Finder::stop() {
     state_ = State::Off;
-    back_ = set_ = last_ = {};
-    in_ = {};
+    back_ = set_ = last_ = std::vector<double>();       // some hundred thousand numbers: not kept, as {} would
+    in_ = std::vector<char>();
     words_.clear();
     found_.clear();
     looks_ = 0;
@@ -29,22 +29,22 @@ void Finder::stop() {
     numbers_.forget();
 }
 
-void Finder::read(bool set, double now) {
+void Finder::read(bool set) {
     if (state_ != State::Ready && state_ != State::Found) return;
     state_ = State::Reading;
     reading_ = set;
     looks_ = 0;
-    next_ = now + 0.3;
+    next_ = cockpit_.now() + 0.3;
 }
 
 // A few looks, a moment apart: what changes between them changes by itself.
-bool Finder::everyFrame(double time) {
-    if ((state_ != State::Quiet && state_ != State::Reading) || time < next_) return false;
+bool Finder::everyFrame() {
+    if ((state_ != State::Quiet && state_ != State::Reading) || cockpit_.now() < next_) return false;
     std::vector<double> now = last_;
     numbers_.look(now);
     if (looks_) dropRestless(now);
     last_ = std::move(now);
-    next_ = time + 0.4;
+    next_ = cockpit_.now() + 0.4;         // after the look: some aircraft take a while to read
     if (++looks_ < 3) return false;
     if (state_ == State::Quiet) { back_ = last_; state_ = State::Ready; return true; }
     compare();

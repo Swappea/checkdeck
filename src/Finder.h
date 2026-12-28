@@ -2,7 +2,7 @@
 // before and after the pilot moves the switch. What moved with it, and with nothing else, is what
 // we are after. No X-Plane in here.
 #pragma once
-#include "OnlyOne.h"
+#include "Cockpit.h"
 
 #include <cstddef>
 #include <string>
@@ -22,12 +22,12 @@ class Finder : OnlyOne {
 public:
     enum class State { Off, Quiet, Ready, Reading, Found };        // Quiet: nobody touches anything. Ready: for the pilot to move it
 
-    explicit Finder(Numbers &numbers) : numbers_(numbers) {}
+    Finder(Numbers &numbers, const Cockpit &cockpit) : numbers_(numbers), cockpit_(cockpit) {}
 
-    void start(const std::string &words, double now);              // the item's, to tell what sounds like it
-    void read(bool set, double now);                               // it was moved: set, or back
+    void start(const std::string &words);                          // the item's, to tell what sounds like it
+    void read(bool set);                                           // it was moved: set, or back
     void stop();
-    bool everyFrame(double now);                                   // true when there is something new to tell the page
+    bool everyFrame();                                             // true when there is something new to tell the page
 
     State state() const { return state_; }
     bool again() const { return knowSet_; }                        // it was seen set once: another round leaves fewer
@@ -39,6 +39,7 @@ private:
     void listFound();
 
     Numbers &numbers_;
+    const Cockpit &cockpit_;
     State state_ = State::Off;
     std::vector<double> back_, set_, last_;                        // the switch not set, set, and the last look
     std::vector<char> in_;                                         // still a candidate

@@ -82,7 +82,7 @@ AllDatarefs allDatarefs;
 RealHangar hangar({saveSettings, checklistGoes, [] { reader.forget(); }});
 Session session(hangar, list, look, settings);
 Checker checker(list, look, settings, hangar, [](const Side &s, double &out) { return reader.read(s, out); });
-Finder finder(allDatarefs);
+Finder finder(allDatarefs, cockpit);
 
 fs::path preferences(const char *file) { return fs::u8path(systemPath()) / "Output" / "preferences" / file; }
 
@@ -180,7 +180,7 @@ void everyFrame() {
     remote.everyFrame();
     look.everyFrame(settings.lookBack);
     if (pick.everyFrame()) editor.touch();
-    if (finder.everyFrame(clockNow())) editor.touch();
+    if (finder.everyFrame()) editor.touch();
 }
 
 // Before it: whatever makes or removes a window or an object.

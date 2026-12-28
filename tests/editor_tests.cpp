@@ -64,6 +64,7 @@ void whoMayAsk() {
     CHECK(has(d.ask("item 1\nNew two | OFF\nring: 0.02"), "\"item\":1") && d.list.profile().items[1].text == "New two" && has(d.hangar.get(kFolder + "checkdeck.txt"), "ring: 0.02"));
     d.ask(std::string("heading 1\nAbove\n") + '\0');                 // X-Plane's web server puts a 0 behind it
     CHECK(d.list.profile().items[1].heading == "Above");
+    CHECK(has(d.ask(std::string("undo") + '\0'), "\"error\":\"\"") && d.list.profile().items[1].heading.empty());
 }
 
 void whatItAsks() {
@@ -90,8 +91,10 @@ void whatItAsks() {
     CHECK(d.linkOfLivery("Blue").empty());
     d.ask("undo_links");
     CHECK(d.linkOfLivery("Blue") == kOwn + "a.txt");
-    CHECK(has(d.ask("liveries " + kOwn + "a.txt"), "Blue"));
-    CHECK(has(d.ask("others " + kOwn + "a.txt"), "\"error\":\"\""));
+    CHECK(!has(d.text("edit_state"), "\"alike\":true") && has(d.ask("liveries " + kOwn + "a.txt"), "\"liveries\":[{"));
+    CHECK(d.settings.used["a.acf"] == kOwn + "a.txt");
+    d.ask("others " + kFolder + "checkdeck.txt");
+    CHECK(d.settings.used["a.acf"] != kOwn + "a.txt" && d.text("name") == "Desk");
     CHECK(has(d.ask("create checkdeck copy\nMine"), "\"error\":\"\"") && d.text("name") == "Mine");
 }
 
@@ -104,10 +107,13 @@ void theAnswerIsNew() {
     CHECK(d.editor.state() == was);                                   // read with every frame: made only when somebody says so
     d.editor.touch();
     CHECK(has(d.editor.state(), "\"pick\":{\"step\":\"first\""));
+    CHECK(has(d.ask("remove 0"), "\"undo\":1"));
+    d.press("checklist/reload");                                       // new in the session, and nobody told the editor
+    CHECK(has(d.editor.state(), "\"undo\":0"));
 }
 
 // Three looks each time, a moment apart.
-void looks(Desk &d) { for (int i = 0; i < 12; ++i) { d.cockpit.time += 0.2; if (d.finder.everyFrame(d.cockpit.time)) d.editor.touch(); } }
+void looks(Desk &d) { for (int i = 0; i < 12; ++i) { d.cockpit.time += 0.2; if (d.finder.everyFrame()) d.editor.touch(); } }
 
 void findingASwitch() {
     Desk d;
@@ -118,11 +124,10 @@ void findingASwitch() {
     CHECK(has(d.ask("watch Battery ON"), "\"step\":\"quiet\"") && d.numbers.lists == 1);
     d.ask("watch_set");
     CHECK(d.finder.state() == Finder::State::Quiet);                   // not before it has seen everything at rest
-    for (int i = 0; i < 12; ++i) { n[2] += 1; d.cockpit.time += 0.2; d.finder.everyFrame(d.cockpit.time); }
+    for (int i = 0; i < 12; ++i) { n[2] += 1; d.cockpit.time += 0.2; d.finder.everyFrame(); }
     CHECK(d.finder.state() == Finder::State::Ready);
     n[0] = 1; n[1] = 0.8; n[4] = 1; n[2] += 1;
     CHECK(has(d.ask("watch_set"), "\"step\":\"reading\""));
-    CHECK(!d.finder.everyFrame(d.cockpit.time + 0.2));                 // a moment for the switch to get there
     looks(d);
     std::string s = d.text("edit_state");
     CHECK(has(s, "\"step\":\"found\",\"again\":true,\"count\":3") && has(s, "{\"name\":\"x/0\",\"was\":0,\"now\":1,\"when\":\"x/0 = 1\"}") && has(s, "\"when\":\"x/1 > 0.4\"") && !has(s, "x/2") && !has(s, "x/3"));
@@ -135,7 +140,7 @@ void findingASwitch() {
     looks(d);
     s = d.text("edit_state");
     CHECK(has(s, "\"count\":1,") && has(s, "x/0") && !has(s, "x/1") && !has(s, "x/4"));
-    CHECK(has(d.ask("watch_end"), "\"watch\":{\"step\":\"\",\"again\":false}") && d.finder.found().empty() && !d.finder.everyFrame(1e9));
+    CHECK(has(d.ask("watch_end"), "\"watch\":{\"step\":\"\",\"again\":false}") && d.finder.found().empty());
 }
 
 void itsName() {
@@ -146,16 +151,44 @@ void itsName() {
     CHECK(worthWatching("a/b") && worthWatching("sim/cockpit2/x") && !worthWatching("sim/time/x") && !worthWatching("checkdeck/current"));
 }
 
+// It looks three times, 0.4 s apart, and only 0.3 s after the switch was moved.
+void takingItsTime() {
+    MadeUpNumbers numbers;
+    MadeUpCockpit cockpit;
+    Finder f(numbers, cockpit);
+    const auto at = [&](double time) { cockpit.time = time; return f.everyFrame(); };
+    numbers.now = {0, 0};
+    cockpit.time = 10;
+    f.start("");
+    CHECK(!at(9.9) && !numbers.looked && !at(10) && numbers.looked == 1 && !at(10.3) && numbers.looked == 1);
+    CHECK(!at(10.41) && numbers.looked == 2 && at(10.82) && numbers.looked == 3 && f.state() == Finder::State::Ready);
+    CHECK(!at(12) && numbers.looked == 3);
+    cockpit.time = 20;
+    f.read(true);
+    CHECK(!at(20.29) && numbers.looked == 3);
+    numbers.now = {1, 1};
+    CHECK(!at(20.31) && !at(20.72));
+    numbers.now = {1, 2};                                               // goes on by itself: only the third look shows it
+    CHECK(at(21.13) && numbers.looked == 6 && has(f.found(), "\"count\":1,") && has(f.found(), "x/0"));
+    cockpit.time = 30;
+    f.start("");
+    numbers.clock = &cockpit.time;
+    numbers.slow = 0.35;                                                // the pause comes after the look
+    CHECK(!at(30) && !at(30.7) && numbers.looked == 7 && !at(30.76) && numbers.looked == 8);
+}
+
 void notANumber() {
     MadeUpNumbers numbers;
-    Finder f(numbers);
+    MadeUpCockpit cockpit;
+    Finder f(numbers, cockpit);
+    const auto wait = [&] { for (int i = 0; i < 9; ++i) { cockpit.time += 1; f.everyFrame(); } };
     numbers.now.assign(20, 0);
-    f.start("", 0);
-    for (int i = 1; i < 9; ++i) f.everyFrame(i);
+    f.start("");
+    wait();
     numbers.now.assign(20, 1);
     numbers.now[3] = NAN;
-    f.read(true, 9);
-    for (int i = 10; i < 19; ++i) f.everyFrame(i);
+    f.read(true);
+    wait();
     size_t rows = 0;
     for (size_t at = 0; (at = f.found().find("\"name\"", at)) != std::string::npos; ++at) ++rows;
     CHECK(has(f.found(), "\"count\":19,") && rows == 12 && !has(f.found(), "x/3\""));       // the page shows the first dozen
@@ -232,11 +265,42 @@ void thePhone() {
     CHECK(!r.on() && d.settings.phone == 0 && addresses == 3);         // the old code would be good again after a restart: nobody gets in
     r.set(1);
     CHECK(!r.on() && d.settings.phone == 0);
+    d.settings.phone = 1;                                               // read again from a file that could not be written either
+    r.start();
+    CHECK(!r.on());
     canSave = true;
     r.set(1);
     CHECK(r.on() && d.settings.phone == 1 && has(keyFile, d.keys.code()));
     r.set(0);
     CHECK(!r.on() && d.settings.phone == 0);
+}
+
+std::string pressed;
+
+void pressedOutThere() {
+    Desk d;
+    pressed.clear();
+    const Remote::Hooks hooks{[] { return Page(); }, [] {}, [](const std::string &n) { pressed += n + ";"; }, [](const std::string &n, int v) { pressed += n + "=" + std::to_string(v) + ";"; }};
+    Remote r(d.list, d.look, d.session, d.settings, d.keys, d.hangar, hooks);
+    const int now = d.session.revision();
+    r.take({"next", 0, false, now});
+    r.take({"toggle", 1, true, now});
+    CHECK(pressed == "next;toggle=1;");
+    r.take({"next", 0, false, now - 1});                                // in a checklist that is gone
+    r.take({"toggle", 1, true, -1});
+    r.take({"settings/auto_next", 1, true, now - 1});                   // these are not about one
+    CHECK(pressed == "next;toggle=1;settings/auto_next=1;");
+    d.set("look_at", 0);
+    d.set("toggle", 1);
+    std::string s = r.state();
+    CHECK(has(s, "{\"revision\":" + std::to_string(now) + ",\"name\":\"Desk\",\"note\":\"\",\"ticks\":[0,1,0,0,0,0],\"met\":[-1,-1,-1,-1,-1,-1],\"current\":0,\"current_has_view\":1,\"section\":0,\"choice\":0,\"look_at\":0,"));
+    CHECK(has(s, "\"settings/self_tick\":0,\"settings/look_back_seconds\":5,\"settings/auto_next\":0,\"livery_offer\":\"\"}"));
+    d.set("look_at", -1);
+    CHECK(has(r.state(), "\"look_at\":-1,"));
+    d.hangar.acf.clear();
+    d.begin();
+    s = r.state();
+    CHECK(has(s, "\"note\":\"No aircraft yet\",\"ticks\":[],\"met\":[],\"current\":-1,\"current_has_view\":0,\"section\":-1,"));
 }
 
 void thePage() {
@@ -257,10 +321,12 @@ void testEditor() {
     theAnswerIsNew();
     findingASwitch();
     itsName();
+    takingItsTime();
     notANumber();
     itemsCheckThemselves();
     lastOfASection();
     whatTheAircraftSays();
     thePhone();
+    pressedOutThere();
     thePage();
 }
