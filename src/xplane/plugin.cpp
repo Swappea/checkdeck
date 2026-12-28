@@ -170,8 +170,9 @@ void endPick(bool home) {
 // Until the view is home: the yoke must not come back in front of a camera on its way. And while
 // a control is being placed, which may be behind it.
 void showRing() {
-    whileLooking.set(look.onScreen() || look.returning() || pick.on(), list.profile());
-    ringWindow.show();
+    const bool ring = look.onScreen();        // first: an aircraft may answer a change of its datarefs with a command of ours
+    whileLooking.set(ring || look.returning() || pick.on(), list.profile());
+    ringWindow.show(ring);
 }
 
 // ---- the key ----

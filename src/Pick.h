@@ -5,7 +5,7 @@
 
 #include <string>
 
-class Pick {
+class Pick : OnlyOne {
 public:
     enum class State { Off, First, Aside, Second, Done, Missed };       // First and Second: waiting for that click
 

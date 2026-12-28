@@ -1,5 +1,6 @@
 // Rounded panels, and the line of text over the cockpit while looking and placing.
 #pragma once
+#include "OnlyOne.h"
 #include "Settings.h"
 
 #include <XPLMPanelGraphics.h>
@@ -13,7 +14,7 @@ using RoundedOutline = std::array<XPLMVertex_t, 36>;
 RoundedOutline rounded(float l, float b, float r, float t, float radius);
 void fillRounded(float l, float b, float r, float t, float radius, uint32_t colour);
 
-class Banner {
+class Banner : OnlyOne {
 public:
     explicit Banner(std::optional<Box> (*checklist)()) : checklist_(checklist) {}      // where the checklist's window is, if inside X-Plane
     void loadFont();                 // not there yet when X-Plane starts: try again, but not for ever

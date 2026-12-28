@@ -2,12 +2,10 @@
 // them the real one (xplane/RealCockpit), the tests one of their own.
 #pragma once
 #include "Eye.h"
+#include "OnlyOne.h"
 
-class Cockpit {
+class Cockpit : OnlyOne {
 public:
-    Cockpit() = default;
-    Cockpit(const Cockpit &) = delete;
-    Cockpit &operator=(const Cockpit &) = delete;
     virtual ~Cockpit() = default;
 
     virtual bool headset() const = 0;      // in VR the view is the pilot's own head: nothing of ours may move it

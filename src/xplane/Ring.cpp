@@ -19,18 +19,18 @@ void drawCircle(double x, double y, double radius, uint32_t colour) {
 }
 }
 
-void RingWindow::show() {
-    if (!look_.onScreen()) { destroy(window_); return; }
+void RingWindow::show(bool want) {
+    if (!want) { destroy(window_); return; }
     if (window_) return;
-    XPLMCreateWindow_t p = overCockpit([](XPLMWindowID, void *me) {
-        safely("drawing the ring", [&] { static_cast<const RingWindow *>(me)->draw(); });
+    XPLMCreateWindow_t p = overCockpit([](XPLMWindowID w, void *me) {
+        safely("drawing the ring", [&] { static_cast<const RingWindow *>(me)->draw(w); });
     }, this);
     window_ = XPLMCreateWindowEx(&p);
 }
 
-void RingWindow::draw() const {
+void RingWindow::draw(XPLMWindowID w) const {
     if (!look_.onScreen() || !cockpit_.inside()) return;
-    const Box all = boxOf(window_);
+    const Box all = boxOf(w);
     const double width = all.r - all.l, height = all.t - all.b;
     const size_t n = size_t(look_.item());
     const Item &item = list_.profile().items[n];

@@ -5,7 +5,7 @@
 // Where the view has to come back to. steady: its pitch is without the sway.
 struct Home { Pose pose; bool steady = false; };
 
-class Head {
+class Head : OnlyOne {
 public:
     explicit Head(Cockpit &cockpit) : cockpit_(cockpit) {}
     Pose read() const { return cockpit_.pose(); }

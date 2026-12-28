@@ -14,19 +14,19 @@ public:
     bool onGround() const override { return ground; }
     Pose pose() const override {
         Pose p = head;
-        if (in) p.the += sway; else { p.psi = 222; p.the = 33; }        // the camera out there
+        if (in) p.the += frames > turnedAt ? sway : 0; else { p.psi = 222; p.the = 33; }        // the camera out there
         return p;
     }
-    void moveTo(const Pose &p) override { head.x = p.x; head.y = p.y; head.z = p.z; head.fov = p.fov; }
-    void turnTo(double psi, double the) override { turnedOutside |= !in; head.psi = psi; head.the = the; }
-    void zoomTo(double fov) override { head.fov = fov; }
+    void moveTo(const Pose &p) override { ++moves; head.x = p.x; head.y = p.y; head.z = p.z; head.fov = p.fov; }
+    void turnTo(double psi, double the) override { ++moves; turnedOutside |= !in; head.psi = psi; head.the = the; turnedAt = frames; }
+    void zoomTo(double fov) override { ++moves; head.fov = fov; }
     double now() const override { return time; }
     int frame() const override { return frames; }
-    void wake() override {}
+    void wake() override { ++wakes; }
 
     Pose head{-0.3, 1.2, -1, 0, -5, 70};
-    double time = 100, sway = 0;
-    int frames = 100;
+    double time = 100, sway = 0;              // the sway shows from the frame after a write on, as in X-Plane
+    int frames = 100, turnedAt = 0, moves = 0, wakes = 0;
     bool in = true, inVr = false, ground = true, opensAtOnce = false, asked = false, turnedOutside = false;
 };
 
@@ -42,7 +42,7 @@ struct Flight {
     Look look{cockpit, head, list};
     Pick pick{cockpit, head, look};
     const Pose seat = cockpit.head;
-    int lookBack = 5;
+    int lookBack = 5, news = 0;               // news: how often there was something to tell the page
 
     Flight() {
         Profile p;
@@ -54,8 +54,10 @@ struct Flight {
         cockpit.time += seconds;
         ++cockpit.frames;
         look.everyFrame(lookBack);
-        pick.everyFrame();
+        news += pick.everyFrame();
     }
+    // Without a wake-up the plugin sleeps on, and nothing moves in time.
+    bool woke() { const bool w = cockpit.wakes > 0; cockpit.wakes = 0; return w; }
     void run(double seconds) { for (double t = 0; t < seconds; t += 0.02) frame(); }
     void lookAndArrive(int item) { look.lookAt(item); run(1); }
 };
@@ -68,13 +70,15 @@ void looksAndComesBack() {
     f.look.lookAt(99);
     CHECK(f.look.idle());
     f.look.lookAt(0);
-    CHECK(f.look.on() && f.look.onScreen() && f.look.item() == 0 && f.look.arriving() == 0);
+    CHECK(f.look.on() && f.look.onScreen() && f.look.item() == 0 && f.look.arriving() == 0 && f.woke());
     f.run(0.3);
-    CHECK(!alike(f.cockpit.head, f.seat));          // on its way, not there at once
+    const Pose half = f.cockpit.head;
     f.run(1);
-    CHECK(f.look.arriving() == 1 && f.cockpit.head.fov < 70);
+    const Pose there = f.cockpit.head;
+    CHECK(!alike(half, f.seat) && !alike(half, there) && !alike(there, f.seat));       // on its way, not there at once
+    CHECK(f.look.arriving() == 1 && there.fov < 70);
     f.look.goHome();
-    CHECK(f.look.returning() && !f.look.on() && !f.look.onScreen());
+    CHECK(f.woke() && f.look.returning() && !f.look.on() && !f.look.onScreen());
     f.run(1);
     CHECK(f.look.idle() && alike(f.cockpit.head, f.seat));
 }
@@ -153,7 +157,7 @@ void startsOutside() {
     f.frame();                                      // seen from inside once: the seat is known
     f.cockpit.in = false;
     f.look.lookAt(0);
-    CHECK(f.cockpit.asked && f.look.on() && !f.look.onScreen());
+    CHECK(f.cockpit.asked && f.look.on() && !f.look.onScreen() && f.woke());
     f.frame();
     f.cockpit.in = true;
     f.run(1);
@@ -192,7 +196,7 @@ void neverMovesAHeadInVr() {
     f.cockpit.inVr = true;
     f.look.lookAt(0);
     f.run(10);
-    CHECK(f.look.on() && f.look.inVr() && !f.look.onScreen() && !f.look.home());
+    CHECK(f.look.on() && f.look.inVr() && !f.look.onScreen() && !f.look.home() && f.woke());
     f.cockpit.inVr = false;
     f.frame();
     CHECK(f.look.idle() && alike(f.cockpit.head, f.seat));
@@ -200,6 +204,7 @@ void neverMovesAHeadInVr() {
     f.look.lookAt(0);
     f.look.goHome();
     CHECK(f.look.idle() && !f.look.inVr() && alike(f.cockpit.head, f.seat));
+    CHECK(f.cockpit.moves == 0);                    // not once, not only in the end
 }
 
 // The sway is in every pitch that is read: a hundred looks later the view has to be where it was.
@@ -225,11 +230,14 @@ void placesAControl() {
     const Vec3 control{-0.2, 0.9, -1.7};
     Flight f;
     f.pick.start("Battery");
+    CHECK(f.woke());
     f.run(0.2);
     CHECK(f.pick.state() == Pick::State::First && f.pick.name() == "Battery");
     CHECK(!clickOn(f, control) && f.pick.state() == Pick::State::Aside);
     CHECK(!f.pick.click(10, 10, 1920, 1080));       // still on its way: this one does not count
+    CHECK(f.news == 0);
     f.run(1);
+    CHECK(f.news == 1);                             // that it waits for the second click
     CHECK(f.pick.state() == Pick::State::Second && !alike(f.cockpit.head, f.seat));
     CHECK(clickOn(f, control) && f.pick.state() == Pick::State::Done);
     CHECK(f.pick.found() == "\"at\":\"-0.200 0.900 -1.700\",\"eye\":\"-0.300 1.200 -1.000\",\"zoom\":70");
@@ -265,7 +273,13 @@ void looksAtWhatWasPlaced() {
     clickOn(f, control);
     f.run(1);
     CHECK(clickOn(f, control) && !alike(f.cockpit.head, f.seat));
+    Profile p;
+    std::string error;
+    CHECK(parseProfile("checkdeck 1\naircraft: a.acf\n[A]\nOne | ON\n  at: -0.200 0.900 -1.700\n", p, error));       // as it was found
+    f.list.replace(p, {0});
     f.lookAndArrive(0);
+    double x = 0, y = 0, scale = 0;
+    CHECK(project(f.cockpit.pose(), control, 1920, 1080, x, y, scale) && std::fabs(x - 960) < 1 && std::fabs(y - 540) < 60);
     f.look.goHome();
     f.run(1);
     CHECK(alike(f.cockpit.head, f.seat));

@@ -11,14 +11,14 @@
 #include <vector>
 
 // Its window covers the screen but takes no clicks, and is only there while there is a ring in it.
-class RingWindow {
+class RingWindow : OnlyOne {
 public:
     RingWindow(const Cockpit &cockpit, const Look &look, const Checklist &list, const Banner &banner)
         : cockpit_(cockpit), look_(look), list_(list), banner_(banner) {}
-    void show();                    // or take it away, whichever is right now
+    void show(bool want);           // or take it away
 
 private:
-    void draw() const;
+    void draw(XPLMWindowID w) const;
 
     const Cockpit &cockpit_;
     const Look &look_;
@@ -27,7 +27,7 @@ private:
     XPLMWindowID window_ = nullptr;
 };
 
-class RingInVr {
+class RingInVr : OnlyOne {
 public:
     RingInVr(const Cockpit &cockpit, const Look &look, const Checklist &list) : cockpit_(cockpit), look_(look), list_(list) {}
     void show();

@@ -6,15 +6,15 @@
 
 #include <XPLMDisplay.h>
 
-class PickWindow {
+class PickWindow : OnlyOne {
 public:
     PickWindow(const Pick &pick, const Banner &banner, void (*clicked)(double x, double y, double width, double height))
         : pick_(pick), banner_(banner), clicked_(clicked) {}
     void show();                    // or take it away, whichever is right now
 
 private:
-    void draw() const;
-    void click(int x, int y) const;
+    void draw(XPLMWindowID w) const;
+    void click(XPLMWindowID w, int x, int y) const;
 
     const Pick &pick_;
     const Banner &banner_;

@@ -6,7 +6,7 @@
 
 #include <optional>
 
-class Look {
+class Look : OnlyOne {
 public:
     Look(Cockpit &cockpit, Head &head, const Checklist &list) : cockpit_(cockpit), head_(head), list_(list) {}
 
