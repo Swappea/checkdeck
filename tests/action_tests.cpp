@@ -12,6 +12,8 @@ void theItems() {
     Desk d;
     d.press("next");
     CHECK(d.get("current") == 1 && d.list.ticks()[0] == Checklist::ByHand && looksAt(d, -1));
+    d.second();
+    CHECK(d.offers.lists.at("checkdeck/ticks")() == std::vector<int>({1, 0, 0, 0, 0, 0}) && d.offers.lists.at("checkdeck/met")() == std::vector<int>({0, -1, -1, -1, -1, -1}));
     d.press("back");
     CHECK(d.get("current") == 0 && d.list.ticks()[0] == Checklist::Open);
     d.press("item/next");
@@ -22,7 +24,6 @@ void theItems() {
     CHECK(d.list.ticks()[0] == Checklist::ByHand && d.get("current") == 1);
     d.set("toggle", 0);
     CHECK(d.list.ticks()[0] == Checklist::Open && d.get("toggle") == -1);
-    CHECK(d.offers.lists.at("checkdeck/ticks")() == std::vector<int>(6, 0) && d.offers.lists.at("checkdeck/met")() == std::vector<int>(6, -1));
     d.set("current", 0);
     CHECK(d.get("current") == 0 && d.text("current_text") == "One" && d.text("current_action") == "ON" && d.text("current_panel") == "Left" && d.get("current_has_view") == 1);
     d.set("current", 1);

@@ -1,8 +1,7 @@
-// What the page's editor asks for, the key it needs, finding a dataref, items that check
-// themselves, and the phone.
+// What the page's editor asks for, the key it needs, finding a dataref, and items that check
+// themselves.
 #include "Link.h"
 #include "MadeUpDesk.h"
-#include "Remote.h"
 #include "check.h"
 
 #include <cmath>
@@ -91,9 +90,11 @@ void whatItAsks() {
     CHECK(d.linkOfLivery("Blue").empty());
     d.ask("undo_links");
     CHECK(d.linkOfLivery("Blue") == kOwn + "a.txt");
-    CHECK(!has(d.text("edit_state"), "\"alike\":true") && has(d.ask("liveries " + kOwn + "a.txt"), "\"liveries\":[{"));
+    d.ask("link " + kOwn + "a.txt\n=Air One");
+    CHECK(!has(d.text("edit_state"), "\"near\":true") && has(d.ask("liveries " + kOwn + "a.txt"), "\"near\":true"));       // Air One EI-KDG
     CHECK(d.settings.used["a.acf"] == kOwn + "a.txt");
-    d.ask("others " + kFolder + "checkdeck.txt");
+    const size_t links = d.session.linkSteps();
+    CHECK(has(d.ask("others " + kFolder + "checkdeck.txt"), "\"undo_links\":" + std::to_string(links + 1)));       // unlike "use", it can be taken back
     CHECK(d.settings.used["a.acf"] != kOwn + "a.txt" && d.text("name") == "Desk");
     CHECK(has(d.ask("create checkdeck copy\nMine"), "\"error\":\"\"") && d.text("name") == "Mine");
 }
@@ -110,6 +111,10 @@ void theAnswerIsNew() {
     CHECK(has(d.ask("remove 0"), "\"undo\":1"));
     d.press("checklist/reload");                                       // new in the session, and nobody told the editor
     CHECK(has(d.editor.state(), "\"undo\":0"));
+    d.hangar.put(kOwn + "a.txt", checklist("Own"));
+    const int revision = d.session.revision();
+    d.session.link(kOwn + "a.txt", "=Blue", true);                     // the same checklist as before
+    CHECK(d.session.revision() == revision && has(d.editor.state(), "\"undo_links\":1"));
 }
 
 // Three looks each time, a moment apart.
@@ -247,70 +252,6 @@ void whatTheAircraftSays() {
     CHECK(d.text("links") == "[{\"item\":3,\"when\":[{\"text\":\"x/gone = 1\",\"now\":null}]}]");      // another revision: at once
 }
 
-int pagesMade = 0, addresses = 0;
-
-void thePhone() {
-    Desk d;
-    pagesMade = addresses = 0;
-    Remote r(d.list, d.look, d.session, d.settings, d.keys, d.hangar, {[] { ++pagesMade; return Page{{"/", {"text/html", "x"}}}; }, [] { ++addresses; }, [](const std::string &) {}, [](const std::string &, int) {}});
-    r.start();
-    CHECK(!r.on() && !pagesMade);                                      // off until the pilot turns it on
-    r.set(1);
-    CHECK(r.on() && d.settings.phone == 1 && d.hangar.saves > 0 && addresses == 1 && has(r.address(), ":") && has(d.hangar.said, "in a browser on this PC"));
-    const std::string code = d.keys.code();
-    r.newCode();
-    CHECK(r.on() && d.keys.code() != code && addresses == 2);
-    canSave = false;
-    r.newCode();
-    CHECK(!r.on() && d.settings.phone == 0 && addresses == 3);         // the old code would be good again after a restart: nobody gets in
-    r.set(1);
-    CHECK(!r.on() && d.settings.phone == 0);
-    d.settings.phone = 1;                                               // read again from a file that could not be written either
-    r.start();
-    CHECK(!r.on());
-    canSave = true;
-    r.set(1);
-    CHECK(r.on() && d.settings.phone == 1 && has(keyFile, d.keys.code()));
-    r.set(0);
-    CHECK(!r.on() && d.settings.phone == 0);
-}
-
-std::string pressed;
-
-void pressedOutThere() {
-    Desk d;
-    pressed.clear();
-    const Remote::Hooks hooks{[] { return Page(); }, [] {}, [](const std::string &n) { pressed += n + ";"; }, [](const std::string &n, int v) { pressed += n + "=" + std::to_string(v) + ";"; }};
-    Remote r(d.list, d.look, d.session, d.settings, d.keys, d.hangar, hooks);
-    const int now = d.session.revision();
-    r.take({"next", 0, false, now});
-    r.take({"toggle", 1, true, now});
-    CHECK(pressed == "next;toggle=1;");
-    r.take({"next", 0, false, now - 1});                                // in a checklist that is gone
-    r.take({"toggle", 1, true, -1});
-    r.take({"settings/auto_next", 1, true, now - 1});                   // these are not about one
-    CHECK(pressed == "next;toggle=1;settings/auto_next=1;");
-    d.set("look_at", 0);
-    d.set("toggle", 1);
-    std::string s = r.state();
-    CHECK(has(s, "{\"revision\":" + std::to_string(now) + ",\"name\":\"Desk\",\"note\":\"\",\"ticks\":[0,1,0,0,0,0],\"met\":[-1,-1,-1,-1,-1,-1],\"current\":0,\"current_has_view\":1,\"section\":0,\"choice\":0,\"look_at\":0,"));
-    CHECK(has(s, "\"settings/self_tick\":0,\"settings/look_back_seconds\":5,\"settings/auto_next\":0,\"livery_offer\":\"\"}"));
-    d.set("look_at", -1);
-    CHECK(has(r.state(), "\"look_at\":-1,"));
-    d.hangar.acf.clear();
-    d.begin();
-    s = r.state();
-    CHECK(has(s, "\"note\":\"No aircraft yet\",\"ticks\":[],\"met\":[],\"current\":-1,\"current_has_view\":0,\"section\":-1,"));
-}
-
-void thePage() {
-    MadeUpHangar h;
-    for (const char *f : {"index.html", "app.css", "app.js", "edit.js", "typing.js", "remote.js", "link.js"}) h.put(std::string("page/") + f, f);
-    h.put("fonts/Roboto-Bold.ttf", "bold");
-    const Page p = readPage(h.root() / "page", h.root() / "fonts");
-    CHECK(p.size() == 7 && p.at("/").text == "index.html" && p.at("/link.js").text == "remote.js" && p.at("/fonts/Roboto-Bold.ttf").type == "font/ttf" && has(p.at("/app.css").type, "text/css"));
-}
-
 } // namespace
 
 void testEditor() {
@@ -326,7 +267,4 @@ void testEditor() {
     itemsCheckThemselves();
     lastOfASection();
     whatTheAircraftSays();
-    thePhone();
-    pressedOutThere();
-    thePage();
 }

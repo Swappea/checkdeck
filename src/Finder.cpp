@@ -20,7 +20,7 @@ void Finder::start(const std::string &words) {
 
 void Finder::stop() {
     state_ = State::Off;
-    back_ = set_ = last_ = std::vector<double>();       // some hundred thousand numbers: not kept, as {} would
+    for (auto *v : {&back_, &set_, &last_}) *v = std::vector<double>();      // some hundred thousand numbers: {} would keep the room for them
     in_ = std::vector<char>();
     words_.clear();
     found_.clear();
