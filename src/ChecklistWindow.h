@@ -12,6 +12,7 @@ public:
         : inside_(inside), outside_(outside), cockpit_(cockpit), settings_(settings), hooks_(hooks) {}
 
     bool shown() const { return inside_.shown() || outside_.shown(); }
+    bool isOutside() const { return outside_.shown(); }
     void show(bool want);
     void showSoon() { openAt_ = cockpit_.now() + 2; }        // for the aircraft that was just loaded
     void notSoon() { openAt_ = 0; }

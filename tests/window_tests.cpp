@@ -291,10 +291,10 @@ void theFrameItShouldHave() {
     Both b;
     b.window.show(true);
     b.settings.ownFrame = 0;
-    b.inside.drag = true;
+    b.inside.held = Drag;
     b.later(1);
     CHECK(b.inside.windows == 1 && b.inside.fits == 0);                              // not out of the pilot's hand
-    b.inside.drag = false;
+    b.inside.held = Drop;
     b.later(1);
     CHECK(b.inside.windows == 2 && b.inside.shown() && !b.inside.own && saves == 1 && b.inside.fits == 1);
     b.later(1);

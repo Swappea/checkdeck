@@ -153,12 +153,6 @@ static void capturing() {
         CHECK(!meet(a, u, b, rayAt(b, x + 900, y, 2560, 1440), at, miss) || miss < 9);      // no crash, whatever is clicked
         CHECK(!meet(a, u, a, u, at, miss));
     }
-
-    CHECK(conditionFor("a/b[0]", 0, 1) == "a/b[0] = 1" && conditionFor("a/b", 1, 0) == "a/b = 0" && conditionFor("a/b", 0, 0.8) == "a/b > 0.4" && conditionFor("a/b", 0.8, 0.2) == "a/b < 0.5");
-    CHECK(same(1, 1.004) && !same(0, 0.01));
-    CHECK(likely("air/electrical/sw_batt1", "Batteries OFF", 1, 0) > likely("air/anim/light_x", "Batteries OFF", 1, 0));
-    CHECK(likely("sim/cockpit2/switches/beacon_on", "Beacon ON", 0, 1) > likely("sim/cockpit2/electrical/bus_volts[0]", "Beacon ON", 27.9, 27.6));
-    CHECK(worthWatching("a/b") && worthWatching("sim/cockpit2/x") && !worthWatching("sim/time/x") && !worthWatching("checkdeck/current"));
 }
 
 // Files and changes from somebody who means no good, or whose editor broke them.
@@ -651,6 +645,8 @@ int main(int argc, char **argv) {
 
     testView();
     testWindow();
+    testActions();
+    testEditor();
     testSession();
     testLiveries();
 
