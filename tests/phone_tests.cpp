@@ -5,6 +5,9 @@
 #include "Remote.h"
 #include "check.h"
 
+#include <chrono>
+#include <thread>
+
 #ifdef _WIN32
 #include <winsock2.h>
 #else
@@ -131,6 +134,23 @@ void thePhone() {
     CHECK(!r.on() && d.settings.phone == 0);
 }
 
+// More than it keeps, a code forgotten again and again, and somebody who follows.
+void muchAtOnce() {
+    Phone phone;
+    CHECK(phone.start(false, "ABCD-EF23", {{"/", {"text/html", "hello"}}}));
+    if (!phone.on()) return;
+    const std::string at = phone.address(), host = "Host: " + at + "\r\n", mine = host + "X-CheckDeck-Code: ABCD-EF23\r\n";
+    CHECK(has(talk(at, "GET / HTTP/1.1\r\nHost: localhost" + at.substr(at.find(':')) + "\r\n\r\n"), "hello"));
+    for (int i = 0; i < 12; ++i) CHECK(has(talk(at, "GET /live HTTP/1.1\r\n" + host + "X-CheckDeck-Code: \r\n\r\n"), "HTTP/1.1 401"));        // no guess, so never too many
+    for (int i = 0; i < 70; ++i) talk(at, "POST /do HTTP/1.1\r\n" + mine + "X-CheckDeck-Revision: 1\r\nContent-Length: 4\r\n\r\nnext");
+    CHECK(phone.pressed().size() == 64);
+    phone.tell("state", "1");
+    std::thread later([&] { std::this_thread::sleep_for(std::chrono::milliseconds(200)); phone.tell("list", "2"); });
+    const std::string live = talk(at, "GET /live HTTP/1.1\r\n" + mine + "\r\n", "{\"list\":2}\n");
+    later.join();
+    CHECK(has(live, "\r\n\r\n{\"state\":1}\n{\"list\":2}\n"));             // each change once
+}
+
 // All the way: from a request to the hook, and from the checklist to who listens.
 void overTheWire() {
     Desk d;
@@ -195,6 +215,7 @@ void thePage() {
 void testPhone() {
     phoning();
     thePhone();
+    muchAtOnce();
     overTheWire();
     pressedOutThere();
     thePage();

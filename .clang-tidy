@@ -28,8 +28,7 @@ Checks: >
   -cert-err58-cpp
 WarningsAsErrors: '*'
 # A function fits on a screen and does one thing: C++ Core Guidelines F.2 and F.3. The complexity
-# counts branches and loops, and more for each one inside another. The few functions from before
-# these limits say so with NOLINT.
+# counts branches and loops, and more for each one inside another.
 CheckOptions:
   readability-function-size.LineThreshold: 60
   readability-function-cognitive-complexity.Threshold: 25

@@ -53,26 +53,31 @@ const std::set<std::string> kNoAirline = {
     "color", "colors", "colour", "colours", "clean", "dirty", "dirt", "worn", "very", "version", "plain", "black", "white", "blue",
     "low", "high", "res", "def", "neo", "ceo", "leap", "cfm", "iae", "sharklets", "fences", "house", "prototype", "years"};
 
-// NOLINTNEXTLINE(readability-function-*): from before the limits
-std::set<std::string> wordsOf(const std::string &name) {
-    std::string text = withoutBrackets(name) + " ", part, word;
-    for (const char *by : {" by ", " By "}) if (const auto at = text.find(by); at != std::string::npos) text.replace(at, std::string::npos, " ");
-    std::set<std::string> out;
-    for (char c : text) {
-        if (c != ' ' && c != '_') { part += c; continue; }
-        if (!registration(part)) {
-            part += ' ';
-            bool number = false;               // N3737C, 8K and 737 are no words, but Jet2 is
-            for (char p : part) {
-                if (letter(p) && !number) { word += small(p); continue; }
-                if (digit(p) && !number) { number = true; continue; }
-                if (letter(p)) { word.clear(); continue; }
-                if (digit(p)) continue;
-                if (word.size() >= 3 && !kNoAirline.count(word)) out.insert(word);
-                word.clear();
-                number = false;
-            }
+// The words in one part of a name. With a number behind it one still counts (Jet2), with letters
+// behind that none does: N3737C, 8K and 737 are no words.
+void addWords(const std::string &part, std::set<std::string> &out) {
+    std::string word;
+    bool number = false;
+    for (char p : part + ' ') {
+        if (digit(p)) {
+            number = true;
+        } else if (letter(p)) {
+            if (number) word.clear(); else word += small(p);
+        } else {
+            if (word.size() >= 3 && !kNoAirline.count(word)) out.insert(word);
+            word.clear();
+            number = false;
         }
+    }
+}
+
+std::set<std::string> wordsOf(const std::string &name) {
+    std::string text = withoutBrackets(name), part;
+    for (const char *by : {" by ", " By "}) if (const auto at = text.find(by); at != std::string::npos) text.erase(at);
+    std::set<std::string> out;
+    for (char c : text + ' ') {
+        if (c != ' ' && c != '_') { part += c; continue; }
+        if (!registration(part)) addWords(part, out);
         part.clear();
     }
     return out;
