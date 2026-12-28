@@ -11,57 +11,106 @@ var CheckDeckEditor = function (app) {
   var use = null, typing = false, shelf = null, where = null;   // see listForm, linkCard, eyeCard, buildNew
   var from = "empty", called = "My checklist";                   // and these: buildNew
   var tour = false, mine = "mine";       // showing one place after the other, and where to look from then: see eyeCard
-  var queue = [], busy = null, id = Math.floor(Date.now() / 1000) % 1000000000;
+  var queue = [], busy = null, id = 1 + Math.floor(Math.random() * 1000000000);
+  var rev = null;                        // the revision all numbers here belong to; null: X-Plane is not there
+  var BRINGS = /^(use|link|unlink|others|undo_links|create)\b/, ASKS = /^(files|liveries|pick|pick_end|watch|watch_\w+)\b/;      // may bring another file; changes none. All else is a change to this one
   var about = "", query = "", only = false;                       // the checklist whose liveries are on show, what is searched, and buildNew: for this livery only
-  var refused = 0, picked = "", picking = false, wordTimer = 0;       // picking: it was this page that asked
+  var refused = 0, picked = "", picking = null, wordTimer = 0;        // picking: the item this page wants a place for
+  var watching = false, relinking = false;                        // this page asked to find a switch; for an item that has a link, which stays until then
 
   function state() { return app.state(); }
   function edited() { return state().edit_state || { pick: {}, watch: {}, undo: 0 }; }
   function lists() { return app.sections(); }
-  function here() { return lists()[section] || lists()[0]; }
-  function thing() { var s = here(); return s && s.items[item - s.first]; }
+  // The section and the item that are open, or those a request was made for: by the time it is
+  // sent, another one may be open.
+  function here(of) { return of ? lists()[of.section] : lists()[section] || lists()[0]; }
+  function thing(of) { var s = here(of); return s && s.items[(of || { item: item }).item - s.first]; }
 
   // ---- asking the plugin ----
 
-  // One at a time: the next change is worded when the last one is in, so its numbers are right.
-  function ask(words, then) { queue.push({ words: words, then: then }); pump(); }
+  // One at a time: the next change is worded when the last one is in, from what is saved by then.
+  // "of" is the section and the item it is for.
+  function ask(words, then, of) { queue.push({ words: words, then: then, of: of || { section: section, item: item } }); pump(); }
+  // One after which the numbers mean something else. Until its answer is in, nothing can be pressed.
+  function shift(words, then) { queue.push({ words: words, then: then, of: { section: section, item: item }, shifts: true }); still(); pump(); }
+  function still() { document.querySelectorAll("#view input").forEach(function (i) { i.disabled = true; }); }
+  function shifting() { return !!(busy && busy.shifts) || queue.some(function (q) { return q.shifts; }); }
+  // What has to end in the plugin is asked for whatever went wrong before it.
+  function end(what) { queue.push({ words: function () { return what; }, of: {}, ends: true }); pump(); }
+  function clear() { queue = queue.filter(function (q) { return q.ends; }); }
+  function forget() { if (busy) { clearTimeout(busy.timer); } busy = null; clear(); }
   function pump() {
     if (busy || !queue.length) { return; }
-    busy = queue.shift();
-    var text = busy.words();
+    var next = busy = queue.shift(), text = next.words(next.of);
     if (!text) { busy = null; pump(); return; }
-    busy.id = ++id;
-    busy.file = state().file;
-    busy.edits = !/^(use|link|unlink|others|undo_links|create|files|liveries)\b/.test(text);      // the others are meant to bring another file
-    if (!app.deck().edit(id, text)) { busy = null; queue = []; word("X-Plane is not there. That was not saved.", true); }
+    next.id = ++id;
+    next.file = state().file;
+    next.brings = BRINGS.test(text);
+    next.edits = !next.brings && !ASKS.test(text);
+    if (new TextEncoder().encode(text).length > 65000) { giveUp("That is too much for one change. Please use a text editor for this item."); return; }     // the plugin takes no more
+    if (!app.deck().edit(id, text)) { giveUp("X-Plane is not there. That was not saved."); return; }
+    next.timer = setTimeout(function () { if (busy === next) { giveUp("X-Plane did not answer. Look whether that was saved."); } }, 10000);
+  }
+  function giveUp(why) { forget(); refused++; word(why, true); setTimeout(app.draw); pump(); }
+  // The checklist is another one than the one the numbers here were for: read again, or changed
+  // somewhere else. What is typed or waiting belonged to the old one.
+  function strange(why) {
+    forget();
+    drag = null;
+    rev = state().revision;
+    pump();
+    var view = app.view(), f = document.activeElement;
+    if (view === "edit-files" || view === "edit-new" || view === "edit-liveries") { return; }
+    if (f && f.dataset && f.dataset.field) { delete f.dataset.field; delete f.dataset.dirty; }
+    if (!PAGES[view]) { return; }
+    DO.quiet();
+    section = Math.max(0, state().section); item = -1; use = null;
+    word(why || "The checklist was changed outside this window, or read again.", true);
+    app.show("edit-lists");
   }
   // Called whenever the plugin has something new.
   function heard() {
-    var e = edited();
-    if (state().status !== "live") { busy = null; queue = []; return; }
-    if (busy && e.id === busy.id && state().revision >= e.revision) {
+    var e = edited(), now = state().revision;
+    if (state().status !== "live") {
+      if (queue.length || (busy && busy.edits)) { word("X-Plane went away. Your last change may not be saved: look at it when X-Plane is back.", true, false, true); }
+      forget();
+      queue = [];
+      rev = null;
+      return;
+    }
+    if (rev === null) { rev = now; }
+    if (busy && e.id === busy.id && now >= e.revision) {
       var done = busy;
+      clearTimeout(done.timer);
       busy = null;
-      if (e.error) { queue = []; word(e.error, true); refused++; }        // the page shows what is saved again
+      if (done.brings || (done.edits && !e.error)) { rev = e.revision; }                // that was us
+      if (now !== rev) { strange(e.error); return; }
+      if (done.shifts) { builtOf = ""; }          // a field there now may be another item's
+      if (e.error) { clear(); word(e.error, true); refused++; }        // the page shows what is saved again
       else {
-        if (e.section >= 0) { section = e.section; }
-        if (e.item >= 0) { item = e.item; }
+        if (done.shifts && e.section >= 0) { section = e.section; }
+        if (done.shifts && e.item >= 0) { item = e.item; }
         if (state().file !== done.file && done.edits) { word("Saved as your own copy. The one that came with CheckDeck stays as it was."); }
-        if (done.then) { done.then(e); }
+        if (done.then) { done.then(done.of); }
       }
       pump();
     }
+    if (!busy && now !== rev) { strange(); return; }
     var step = (e.pick || {}).step || "";
     if (step !== picked) {
       picked = step;
-      if (step === "done" && picking) { picking = false; gotPlace(e.pick); }
-      if (step === "missed" && picking && tour) { word("Those two clicks were not at the same place. Once more, please.", true); ask(function () { return "pick " + (thing() ? thing().text : ""); }); }
-      else if (step === "missed" && picking) { picking = false; word("Those two clicks were not at the same place. Try again, a bit more exactly.", true); }
+      if (step === "done" && picking) { var place = picking; picking = null; gotPlace(e.pick, place); }
+      if (step === "missed" && picking && tour) { word("Those two clicks were not at the same place. Once more, please.", true); askPlace(); }
+      else if (step === "missed" && picking) { picking = null; word("Those two clicks were not at the same place. Try again, a bit more exactly.", true); }
     }
   }
 
-  function word(text, bad, undo) {
+  function askPlace() { picking = { section: section, item: item }; ask(function (of) { return "pick " + (thing(of) ? thing(of).text : ""); }); }
+
+  // keep: also where nothing is being edited
+  function word(text, bad, undo, keep) {
     var w = document.getElementById("word");
+    w.dataset.keep = keep ? "1" : "";
     w.textContent = "";
     w.className = bad ? "bad" : "";
     w.appendChild(make("span", "", text));
@@ -83,8 +132,8 @@ var CheckDeckEditor = function (app) {
     while (parts.length > 1 && !parts[parts.length - 1]) { parts.pop(); }
     return parts.join(" | ") + (more || it.lines || []).map(function (l) { return "\n" + l; }).join("");
   }
-  function saveLines(change, then) {
-    ask(function () { var it = thing(); return it && "item " + item + "\n" + itemText(it, change(it)); }, then);
+  function saveLines(change, then, of) {
+    ask(function (at) { var it = thing(at); return it && "item " + at.item + "\n" + itemText(it, change(it)); }, then, of);
   }
 
   // ---- pieces of a page ----
@@ -258,10 +307,10 @@ var CheckDeckEditor = function (app) {
       row(c, [w.count > 1 && button("It is back", "watch_back"), button("Cancel", "watch_end")]);
       return c;
     }
-    if (!linked.length) {
-      c = card("Not linked to the aircraft", "Linked, CheckDeck sees when it is done: the ring turns green and, if you want, the item ticks itself. First put the switch the other way" + (it.action ? ", not on " + goal : "") + ".");
+    if (!linked.length || relinking) {
+      c = card(relinking ? "Link it again" : "Not linked to the aircraft", (relinking ? "The link it has stays until a new one is found. " : "Linked, CheckDeck sees when it is done: the ring turns green and, if you want, the item ticks itself. ") + "First put the switch the other way" + (it.action ? ", not on " + goal : "") + ".");
       if (typing) { c.appendChild(field("when", "Dataref", "", "sim/cockpit2/switches/beacon_on = 1", "Its name, then =, !=, <, > and a number.")); }
-      row(c, [button("It is the other way", "watch", "go"), !typing && button("I know the dataref", "typing")]);
+      row(c, [button("It is the other way", "watch", "go"), !typing && button("I know the dataref", "typing"), relinking && typing && button("Use this", "typed", "go"), relinking && button("Cancel", "relink_end")]);
       return c;
     }
     c = card("Linked to the aircraft", "");
@@ -468,9 +517,14 @@ var CheckDeckEditor = function (app) {
   var TITLES = { "edit-lists": "Edit sections", "edit-item": "Item", "edit-list": "Section", "edit-about": "Name and choices", "edit-new": "New checklist", "edit-files": "Checklists" };
 
   // What is typed must survive a page that is built again under it.
+  // But only into the same field of the same item.
   function build(main, view) {
-    var f = document.activeElement, was = f && f.dataset && f.dataset.field ? { name: f.dataset.field, text: f.value, a: f.selectionStart, b: f.selectionEnd } : null, top = main.scrollTop;
+    var of = [view, section, item].join(), f = document.activeElement, was = f && f.dataset && f.dataset.field && of === builtOf ? { name: f.dataset.field, text: f.value, a: f.selectionStart, b: f.selectionEnd } : null, top = main.scrollTop;
+    builtOf = of;
+    drag = null;
+    building = true;            // a field that goes away is not one that was left
     main.textContent = "";
+    building = false;
     if ((view === "edit-files" || view === "edit-new") && shownView !== view) { ask(function () { return "files"; }); }
     if (view === "edit-liveries" && shownView !== view) { ask(function () { return "liveries " + about; }); }
     shownView = view;
@@ -482,10 +536,12 @@ var CheckDeckEditor = function (app) {
     shown = step;
     if (wanted) { was = null; f = main.querySelector('[data-field="' + wanted + '"]'); wanted = ""; if (f) { f.focus(); f.select(); } }
     if (was && (f = main.querySelector('[data-field="' + was.name + '"]'))) { if (f.value !== was.text) { f.dataset.dirty = 1; f.value = was.text; } f.focus(); f.setSelectionRange(was.a, was.b); }
+    if (shifting()) { still(); }
   }
+  var builtOf = "", building = false;
   var shownView = "", shown = "", wanted = "";            // the step the page stood at, and the field to type in on the next page
 
-  function key() { var e = edited(); return [refused, section, item, use, typing, where, from, tour, mine, JSON.stringify(e.others), app.view() === "edit-files" && JSON.stringify([e.files, state().livery]), app.view() === "edit-liveries" && about + JSON.stringify(liveries().map(function (l) { return [l.name, l.near]; })), only, own(), e.undo, e.pick.step, e.watch.step, e.watch.count, state()["settings/self_tick"]].join(); }
+  function key() { var e = edited(); return [refused, section, item, use, typing, relinking, where, from, tour, mine, JSON.stringify(e.others), app.view() === "edit-files" && JSON.stringify([e.files, state().livery]), app.view() === "edit-liveries" && about + JSON.stringify(liveries().map(function (l) { return [l.name, l.near]; })), only, own(), e.undo, e.pick.step, e.watch.step, e.watch.count, state()["settings/self_tick"]].join(); }
   function draw() {
     if (app.view() === "edit-liveries") { drawLiveries(); return; }
     var l = document.querySelector('[data-edit="try"]');
@@ -498,26 +554,26 @@ var CheckDeckEditor = function (app) {
 
   function save(f) {
     var name = f.dataset.field, text = clean(f.value);
-    if (name === "find") { return; }
+    if (name === "find" || (name === "when" && relinking)) { return; }          // the link it has goes when "Use this" is pressed
     if (name === "new_name") { called = text; return; }
     if (name === "text" || name === "action" || name === "panel") {
-      ask(function () {
-        var it = thing(), n;
+      ask(function (of) {
+        var it = thing(of), n;
         if (!it || it[name] === text) { return ""; }
         n = { text: it.text, action: it.action, panel: it.panel, lines: it.lines };
         n[name] = text;
-        return "item " + item + "\n" + itemText(n);
+        return "item " + of.item + "\n" + itemText(n);
       });
     } else if (name === "heading") {
-      ask(function () { var it = thing(); return it && it.heading !== text && "heading " + item + "\n" + text; });
+      ask(function (of) { var it = thing(of); return it && it.heading !== text && "heading " + of.item + "\n" + text; });
     } else if (name === "when" && text) {
-      typing = false;
+      typing = relinking = false;
       saveLines(function (it) { return without(it, ["when"]).concat("when: " + text); });
     } else if (name === "list_name" || name === "group") {
-      ask(function () { var s = here(); return listText(s, name === "list_name" ? text : s.name, name === "group" ? "group: " + (text || "Emergencies") : null); });
+      ask(function (of) { var s = here(of); return s && listText(s, name === "list_name" ? text : s.name, name === "group" ? "group: " + (text || "Emergencies") : null); });
       if (name === "group") { use = null; }
     } else if (name === "file_name" || name.indexOf("choice") === 0) {
-      ask(function () {
+      (name === "file_name" || text ? ask : shift)(function () {          // without one, those after it move up
         var p = state().profile, all = p.choices.slice();
         if (name === "file_name") { return "about\nname: " + text; }
         all[+name.slice(6)] = text;
@@ -531,29 +587,31 @@ var CheckDeckEditor = function (app) {
   // Whatever is still being typed counts before a button does something.
   function flush() { var f = document.activeElement; if (f && f.dataset && f.dataset.field) { f.blur(); } }
 
-  function gotPlace(p) {
+  function gotPlace(p, of) {
     var more = shelf && shelf.more, own = ["eye: " + p.eye, "zoom: " + p.zoom];
     saveLines(function (it) {
       var at = "at: " + p.at;
       if (more) { return it.lines.concat(at); }
       return [at].concat(tour && mine === "mine" ? own : [], without(it, ["at", "face", "eye", "zoom"]));
     }, function () {
-      if (tour) { onward(item + 1); return; }
+      if (tour) { onward(of.item + 1); return; }
+      if (app.view() !== "edit-item" || item !== of.item) { return; }
       var it = thing();
       shelf = { eye: ["eye: " + p.eye, "zoom: " + p.zoom], at: it ? lines(it, ["at"]).join() : "" };
       app.deck().set("look_at", item);
       word("That is where the eye goes now.", false, true);
-    });
+    }, of);
   }
 
   // The next item without an eye, from k on: shows it and asks for its place.
   function onward(k) {
+    flush();
     var next = null;
     lists().forEach(function (s) { s.items.forEach(function (it, n) { if (!next && s.first + n >= k && !it.view) { next = [s.index, s.first + n]; } }); });
     if (!next) { tour = false; word("That was the last one without an eye."); app.show("edit"); return; }
-    section = next[0]; item = next[1]; shelf = null; typing = false; picking = true;
+    section = next[0]; item = next[1]; shelf = null; typing = relinking = false;
     app.show("edit-item");
-    ask(function () { return "pick " + thing().text; });
+    askPlace();
   }
 
   // ---- what is pressed ----
@@ -561,7 +619,9 @@ var CheckDeckEditor = function (app) {
   var DO = {
     undo: function () {
       var many = [lists().length, state().met.length];
-      ask(function () { return "undo"; }, function () {
+      if (picking) { DO.tour_end(); }
+      relinking = false;
+      shift(function () { return "undo"; }, function () {
         document.getElementById("word").hidden = true;
         section = Math.min(section, state().profile.sections.length - 1);
         // What this page was about is gone, or back: its numbers now mean something else.
@@ -575,33 +635,33 @@ var CheckDeckEditor = function (app) {
     list: function () { use = null; app.show("edit-list"); },
     about: function () { app.show("edit-about"); },
     open: function (k) { section = k; app.show("edit"); },
-    item: function (k) { item = k; typing = false; shelf = null; app.show("edit-item"); },
+    item: function (k) { item = k; typing = relinking = false; shelf = null; app.show("edit-item"); },
     quiet: function () {           // nothing half done, and no view left behind
       tour = false;
-      if (picking) { picking = false; ask(function () { return "pick_end"; }); }
-      if (edited().watch.step) { ask(function () { return "watch_end"; }); }
+      if (picking) { DO.pick_end(); }
+      if (watching || edited().watch.step) { DO.watch_end(); }
       if (state().look_at >= 0) { app.deck().set("look_at", -1); }
-      typing = false;
+      typing = relinking = false;
     },
     add: function () {
       var after = app.view() === "edit-item" ? item : -1;
       DO.quiet();
-      ask(function () { return "add " + section + " " + after + "\nNew item"; }, function () { wanted = "text"; shelf = null; app.show("edit-item"); });
+      shift(function (of) { return "add " + of.section + " " + after + "\nNew item"; }, function () { wanted = "text"; shelf = null; app.show("edit-item"); });
     },
     remove: function () {
       var name = thing() ? thing().text : "";
       DO.quiet();
-      ask(function () { return "remove " + item; }, function () { item = -1; app.show("edit"); word("“" + name + "” is deleted.", false, true); });
+      shift(function (of) { return "remove " + of.item; }, function () { item = -1; app.show("edit"); word("“" + name + "” is deleted.", false, true); });
     },
     // After the one that is open, and under the same heading; from the list, after the flight's last one.
-    add_list: function () { ask(function () {
+    add_list: function () { shift(function () {
       var s = here(), after = lists().filter(function (x) { return !x.group; }).pop();
       if (app.view() === "edit-lists") { s = after; }
       return "add_list " + (s ? s.index : -1) + "\nNew section" + (s && s.group ? "\ngroup: " + s.group : "");
     }, function () { wanted = "list_name"; use = null; app.show("edit-list"); }); },
     remove_list: function () {
       var name = here().name;
-      ask(function () { return "remove_list " + section; }, function () { app.show("edit-lists"); word("“" + name + "” is deleted.", false, true); });
+      shift(function (of) { return "remove_list " + of.section; }, function () { app.show("edit-lists"); word("“" + name + "” is deleted.", false, true); });
     },
     files: function () { app.show("edit-files"); },
     "new": function () { from = state().profile ? from : "empty"; wanted = "new_name"; app.show("edit-new"); },
@@ -611,7 +671,7 @@ var CheckDeckEditor = function (app) {
       if (f.used) { return; }
       DO.quiet();
       var mine = !!own();
-      ask(function () { return "use " + f.file; }, function () { section = 0; item = -1; word("“" + nameOf(f) + "” is in use now" + (mine ? ", for this livery." : ".")); });
+      shift(function () { return "use " + f.file; }, function () { section = 0; item = -1; word("“" + nameOf(f) + "” is in use now" + (mine ? ", for this livery." : ".")); });
     },
     liveries: function (k) { about = edited().files[k].file; query = ""; app.show("edit-liveries"); },
     livery: function (k) { var l = liveries()[k]; linkThem([l], l.file !== about); },
@@ -628,7 +688,7 @@ var CheckDeckEditor = function (app) {
     only: function (v) { only = !!v; app.draw(); },
     create: function () {
       var one = only || !!own();
-      ask(function () { return "create " + where + " " + from + "\n" + called + (one ? "\nlivery" : ""); }, function () {
+      shift(function () { return "create " + where + " " + from + "\n" + called + (one ? "\nlivery" : ""); }, function () {
         section = 0; item = -1;
         var made = edited().made || [0, 0, 0], brought = from !== "copy" && from !== "empty";
         app.show(from === "empty" ? "edit" : "edit-lists");
@@ -640,21 +700,21 @@ var CheckDeckEditor = function (app) {
     use: function (v, b) {
       if (b.classList.contains("found")) {
         var f = edited().watch.found[+v];
-        ask(function () { return "watch_end"; });
+        DO.watch_end();
         saveLines(function (it) { return without(it, ["when"]).concat("when: " + f.when); });
         return;
       }
       use = v === "choice" ? v : null;
       if (v === "choice") { app.draw(); return; }
-      ask(function () { var s = here(); return listText(s, s.name, v === "group" ? "group: " + (s.group || "Emergencies") : ""); });
+      ask(function (of) { var s = here(of); return s && listText(s, s.name, v === "group" ? "group: " + (s.group || "Emergencies") : ""); });
     },
-    choice: function (v) { use = null; ask(function () { return listText(here(), here().name, "only for: " + v); }); },
-    pick: function () { shelf = null; picking = true; ask(function () { return "pick " + (thing() ? thing().text : ""); }); },
-    pick_more: function () { shelf = { more: true }; picking = true; ask(function () { return "pick " + (thing() ? thing().text : ""); }); },
-    pick_end: function () { picking = false; ask(function () { return "pick_end"; }); },
+    choice: function (v) { use = null; ask(function (of) { var s = here(of); return s && listText(s, s.name, "only for: " + v); }); },
+    pick: function () { shelf = null; askPlace(); },
+    pick_more: function () { shelf = { more: true }; askPlace(); },
+    pick_end: function () { picking = null; end("pick_end"); },
     tour: function () { tour = true; onward(item); },
     tour_all: function () { tour = true; onward(0); },
-    tour_skip: function () { ask(function () { return "pick_end"; }, function () { onward(item + 1); }); },
+    tour_skip: function () { ask(function () { return "pick_end"; }, function (of) { if (tour) { onward(of.item + 1); } }); },
     tour_end: function () { tour = false; DO.pick_end(); },
     tour_from: function (v) { mine = v; app.draw(); },
     try: function () { app.deck().set("look_at", state().look_at === item ? -1 : item); },
@@ -664,21 +724,23 @@ var CheckDeckEditor = function (app) {
         var own = lines(it, ["eye", "zoom"]);
         if (v === "near") { if (own.length) { shelf = { eye: own, at: lines(it, ["at"]).join() }; } return without(it, ["eye", "zoom"]); }
         return without(it, ["eye", "zoom"]).concat(shelf ? shelf.eye : own);
-      }, function () { app.deck().set("look_at", item); });
+      }, function (of) { app.deck().set("look_at", of.item); });
     },
     no_eye: function () { if (state().look_at >= 0) { app.deck().set("look_at", -1); } saveLines(function (it) { return without(it, ["at", "face", "eye", "ring", "zoom"]); }); },
-    watch: function () { typing = false; ask(function () { var it = thing(); return "watch " + it.text + " " + it.action; }); },
+    watch: function () { typing = false; watching = true; ask(function (of) { var it = thing(of); return it && "watch " + it.text + " " + it.action; }); },
     watch_set: function () { ask(function () { return "watch_set"; }); },
     watch_back: function () { ask(function () { return "watch_back"; }); },
-    watch_end: function () { ask(function () { return "watch_end"; }); },
-    relink: function () { DO.no_link(); },
+    watch_end: function () { watching = relinking = false; end("watch_end"); },
+    relink: function () { relinking = true; app.draw(); },
+    typed: function () { var f = document.querySelector('[data-field="when"]'); if (f && clean(f.value)) { relinking = false; save(f); } },
+    relink_end: function () { relinking = typing = false; app.draw(); },
     no_link: function () { saveLines(function (it) { return without(it, ["when"]); }); },
     typing: function () { typing = true; wanted = "when"; app.draw(); }
   };
 
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-edit]");
-    if (!b) { return; }
+    if (!b || shifting()) { return; }
     flush();
     var r = b.closest(".row"), v = b.dataset.value !== undefined ? b.dataset.value : r ? +r.dataset.k : undefined;
     DO[b.dataset.edit](v, b);
@@ -688,13 +750,14 @@ var CheckDeckEditor = function (app) {
     query = e.target.value;
     fillLiveries();
   });
-  document.addEventListener("change", function (e) { if (e.target.dataset.field) { save(e.target); } });
-  document.addEventListener("focusout", function (e) { if (e.target.dataset && e.target.dataset.dirty) { delete e.target.dataset.dirty; save(e.target); } });
+  document.addEventListener("change", function (e) { if (e.target.dataset.field && !building) { save(e.target); } });
+  document.addEventListener("focusout", function (e) { if (e.target.dataset && e.target.dataset.dirty && !building) { delete e.target.dataset.dirty; save(e.target); } });
   document.addEventListener("keydown", function (e) {
     var f = e.target.dataset && e.target.dataset.field;
     if (f && e.key === "Enter") {
       var all = Array.prototype.slice.call(document.querySelectorAll("#view [data-field]")), next = all[all.indexOf(e.target) + 1];
       e.preventDefault();
+      if (f === "when") { DO.typed(); return; }
       if (f === "panel" || !next) { e.target.blur(); } else { next.focus(); next.select(); }
     }
     if (e.target.classList && e.target.classList.contains("grip") && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
@@ -731,7 +794,7 @@ var CheckDeckEditor = function (app) {
 
   function move(k, by) {
     var list = app.view() === "edit-lists";
-    if (by) { ask(function () { return (list ? "move_list " : "move ") + k + " " + by; }); }
+    if (by && !shifting()) { shift(function () { return (list ? "move_list " : "move ") + k + " " + by; }); }
   }
   var drag = null;
   document.addEventListener("pointerdown", function (e) {
@@ -765,7 +828,7 @@ var CheckDeckEditor = function (app) {
     var d = drag;
     drag = null;
     d.row.classList.remove("held");
-    if (e.type === "pointercancel" || d.to === d.from) { d.parts.forEach(function (p) { p.style.transform = ""; }); return; }
+    if (e.type === "pointercancel" || d.to === d.from || shifting()) { d.parts.forEach(function (p) { p.style.transform = ""; }); return; }
     move(+d.row.dataset.k, d.to - d.from);
   }
   document.addEventListener("pointerup", drop);
@@ -777,6 +840,7 @@ var CheckDeckEditor = function (app) {
     addSection: function () { DO.add_list(); },
     begin: function () { section = Math.max(0, state().section); item = -1; },
     leave: function () { DO.leave(); },
+    quiet: function () { use = null; DO.quiet(); },
     build: build, draw: draw, key: key, heard: heard
   };
 };

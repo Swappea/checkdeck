@@ -53,9 +53,11 @@ var CheckDeck = (function () {
     document.addEventListener("visibilitychange", function () { if (!document.hidden) { awake(); } });
 
     // One after the other: "this item", then "look at it".
+    // With the revision of the checklist on show, so that nothing is ticked in one that came since.
     function press(body) {
+      var of = state.revision;
       order = order.then(function () {
-        return fetch("/do", { method: "POST", headers: { "X-CheckDeck-Code": code, "Content-Type": "text/plain" }, body: body });
+        return fetch("/do", { method: "POST", headers: { "X-CheckDeck-Code": code, "X-CheckDeck-Revision": String(of), "Content-Type": "text/plain" }, body: body });
       }).catch(function () { /* the line says so too */ });
       return true;
     }

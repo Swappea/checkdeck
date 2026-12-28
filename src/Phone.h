@@ -6,6 +6,7 @@
 // GET /live        what the checklist says now and every change of it, one line of JSON each
 // POST /do         something pressed: "toggle 12", "next_and_look"
 // The last two only with the code that CheckDeck's window shows, in the header X-CheckDeck-Code.
+// What is pressed says in X-CheckDeck-Revision which checklist it was pressed in: there may be another by now.
 #pragma once
 #include <atomic>
 #include <cstdint>
@@ -25,7 +26,7 @@ enum class Reading { More, Bad, Done };
 Reading readAsked(const std::string &in, Asked &out, size_t &used);
 
 // What may be pressed out there. Everything else CheckDeck can do is for its own windows.
-struct Pressed { std::string name; int value = 0; bool number = false; };
+struct Pressed { std::string name; int value = 0; bool number = false; int of = -1; };      // of: the revision of the checklist that was on show
 bool readPressed(const std::string &body, Pressed &out);
 
 bool isHome(uint32_t address);          // an address no one has on the internet

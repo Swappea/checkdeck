@@ -1,6 +1,7 @@
 #include "Link.h"
 #include "Number.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <initializer_list>
@@ -18,7 +19,14 @@ bool same(double a, double b) { return std::fabs(a - b) <= 0.005; }
 
 std::string conditionFor(const std::string &dataref, double was, double now) {
     if (whole(was) && whole(now)) return dataref + " = " + withPlaces(std::round(now) + 0.0, 0);
-    return dataref + (now > was ? " > " : " < ") + withDigits((was + now) / 2, 3);
+    // As short as it can be, but between the two: "> 29.9" would be true for 29.91 and for 29.92.
+    std::string middle;
+    for (int digits = 3; digits <= 12; ++digits) {
+        double m = 0;
+        middle = withDigits((was + now) / 2, digits);
+        if (toNumber(middle, m) && std::min(was, now) < m && m < std::max(was, now)) break;
+    }
+    return dataref + (now > was ? " > " : " < ") + middle;
 }
 
 int likely(const std::string &dataref, const std::string &words, double was, double now) {

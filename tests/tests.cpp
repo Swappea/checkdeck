@@ -16,6 +16,7 @@
 #include <unistd.h>
 #endif
 #include <clocale>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -174,6 +175,7 @@ static void hostile() {
         for (const auto &i : p.items) CHECK(i.ring == 0 && i.fov == 0 && i.at.size() < 2);
     }
     CHECK(parseProfile(file("while looking: sim/operation/failures/rel_engfai0 = 6"), p, err) && p.looking.empty() && p.problems[0].text.find("sim/graphics/") != std::string::npos);
+    CHECK(parseProfile(file("while looking: checkdeck/reset_section = 0"), p, err) && p.looking.empty() && p.problemCount == 1);      // would untick
     CHECK(parseProfile(file("while looking: sim/graphicsx = 1"), p, err) && p.looking.empty() && parseProfile(file("while looking: sim/graphics/view/hide_yoke = 1"), p, err) && p.looking.size() == 1 && !p.problemCount);
     CHECK(parseProfile(file("") + [] { std::string s; for (int i = 0; i < 5000; ++i) s += "  nonsense\n"; return s; }(), p, err) && p.problems.size() == 100 && p.problemCount == 5000);
     CHECK(!parseProfile(file("") + std::string(3 << 20, '#'), p, err) && err.find("too large") != std::string::npos);
@@ -186,6 +188,7 @@ static void hostile() {
 
     // Another plugin may switch the program to a comma.
     for (const char *german : {"de_DE.UTF-8", "de-DE", "German"}) if (std::setlocale(LC_ALL, german)) break;
+    CHECK(conditionFor("a/b", 29.91, 29.92) == "a/b > 29.915" && conditionFor("a/b", 1013.2, 1012.9) == "a/b < 1013");
     CHECK(parseCondition("a/b > 0.5", c) && c.b.number == 0.5 && conditionFor("a/b", 0, 0.5) == "a/b > 0.25");
     std::setlocale(LC_ALL, "C");
 }
@@ -330,10 +333,13 @@ static void phoning() {
     CHECK(starts(talk(at, "GET /live HTTP/1.1\r\n" + host + "\r\n"), "HTTP/1.1 401") && starts(talk(at, "OPTIONS /do HTTP/1.1\r\n" + host + "\r\n"), "HTTP/1.1 404"));
     CHECK(starts(talk(at, "rubbish\r\n\r\n"), "HTTP/1.1 400"));
     CHECK(phone.pressed().empty());
-    CHECK(starts(talk(at, "POST /do HTTP/1.1\r\n" + mine + "Origin: http://" + at + "\r\nContent-Length: 8\r\n\r\ntoggle 3"), "HTTP/1.1 200"));
-    CHECK(starts(talk(at, "POST /do HTTP/1.1\r\n" + mine + "Content-Length: 6\r\n\r\nreload"), "HTTP/1.1 400"));
+    const std::string of = "X-CheckDeck-Revision: 7\r\n";
+    CHECK(starts(talk(at, "POST /do HTTP/1.1\r\n" + mine + of + "Origin: http://" + at + "\r\nContent-Length: 8\r\n\r\ntoggle 3"), "HTTP/1.1 200"));
+    CHECK(starts(talk(at, "POST /do HTTP/1.1\r\n" + mine + of + "Content-Length: 6\r\n\r\nreload"), "HTTP/1.1 400"));
+    for (const char *no : {"", "X-CheckDeck-Revision: \r\n", "X-CheckDeck-Revision: -7\r\n", "X-CheckDeck-Revision: 9999999999\r\n"})       // pressed in which checklist?
+        CHECK(starts(talk(at, "POST /do HTTP/1.1\r\n" + mine + no + "Content-Length: 8\r\n\r\ntoggle 4"), "HTTP/1.1 400"));
     const auto heard = phone.pressed();
-    CHECK(heard.size() == 1 && heard[0].name == "toggle" && heard[0].value == 3 && phone.pressed().empty());
+    CHECK(heard.size() == 1 && heard[0].name == "toggle" && heard[0].value == 3 && heard[0].of == 7 && phone.pressed().empty());
     phone.tell("state", "{\"a\":1}");
     phone.tell("list", "null");
     CHECK(talk(at, "GET /live HTTP/1.1\r\n" + mine + "\r\n", "\"a\":1}}\n").find("{\"list\":null}\n{\"state\":{\"a\":1}}\n") != std::string::npos);
@@ -345,8 +351,52 @@ static void phoning() {
     CHECK(phone.start(false, "ABCD-EF23", page));          // and again, on the same port
 }
 
+// The editor and the reader have to mean the same item by the same number, or the wrong line goes.
+void agreeing() {
+    Edited e;
+    std::string err;
+    const std::string f = "checkdeck 1\nchoices: ILS\n[Approach]\n-- Electrical --\n# why\nonly for: ILS\nBattery\nBeacon\n";
+    CHECK(edit(f, "remove 0", e, err) && e.profile.items.size() == 1 && e.profile.items[0].text == "Beacon" && e.profile.sections[0].choice == "ILS" && e.was == std::vector<int>{1});
+    CHECK(edit(f, "item 1\nStrobe", e, err) && e.profile.items[0].text == "Battery" && e.profile.items[1].text == "Strobe" && e.text.find("# why") != std::string::npos);
+    CHECK(edit(f, "list 0\nLanding\ngroup: Later", e, err) && e.profile.sections[0].group == "Later" && e.profile.sections[0].choice.empty() && e.text.find("only for") == std::string::npos);
+    CHECK(edit(f, "remove 0", e, err) && edit(e.text, "remove 0\n", e, err) == false);               // a file needs one item
+    CHECK(!edit("checkdeck 1\n[A]\n\r\r\na\nb\n", "remove 0", e, err) && err.find("text editor") != std::string::npos);      // the reader sees an item there, the editor a blank line
+
+    // What the aircraft said about an item goes with its condition.
+    Profile p;
+    Checklist l;
+    const auto yes = [](const Side &, double &v) { v = 1; return true; };
+    const std::string linked = "checkdeck 1\n[A]\na\n  when: x/y = 1\nb\n";
+    CHECK(parseProfile(linked, p, err));
+    l.load(p);
+    l.update(yes, 1, false);
+    CHECK(l.met()[0] == 1 && edit(linked, "item 0\na", e, err));
+    l.replace(e.profile, e.was);
+    l.update(yes, 1, true);
+    CHECK(l.met()[0] == -1 && !l.ticks()[0]);
+    l.load(p);
+    l.update(yes, 1, false);
+    CHECK(edit(linked, "item 0\na | ON\nwhen: x/y = 1", e, err));
+    l.replace(e.profile, e.was);
+    CHECK(l.met()[0] == 1);
+
+    // Nothing that is part of every flight: it still opens somewhere.
+    CHECK(parseProfile("checkdeck 1\n[Fire]\ngroup: Emergencies\na\n", p, err));
+    l.load(p);
+    CHECK(l.current() == 0 && l.sectionOf(l.current()) == 0);
+
+    Imported r;
+    CHECK(importXchecklist("sw_item:Trim|-2\nsw_item:Speed|<=100\nsw_item:QNH|.5\nsw_item:- 3 -|...4\nsw_item:Flaps|--5--\nsw_item:Power|>10%", "N", "a", r, err));
+    CHECK(r.text.find("Trim | -2\n") != std::string::npos && r.text.find("Speed | <=100\n") != std::string::npos && r.text.find("QNH | .5\n") != std::string::npos);
+    CHECK(r.text.find("3 | 4\n") != std::string::npos && r.text.find("Flaps | 5\n") != std::string::npos && r.text.find("Power | >10%\n") != std::string::npos);
+    const auto began = std::chrono::steady_clock::now();
+    CHECK(importXchecklist("sw_item:x|y:" + std::string(100000, '(') + "a/b:1" + std::string(100000, ')'), "N", "a", r, err) && r.linked == 0);
+    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(1));
+}
+
 int main(int argc, char **argv) {
     editing();
+    agreeing();
     capturing();
     hostile();
     importing();

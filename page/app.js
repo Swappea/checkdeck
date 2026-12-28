@@ -405,7 +405,7 @@
     $("edit").disabled = !live;
     $("choose").hidden = !some || !secret || view !== "index";
     $("tools").hidden = !editing;
-    if (!editing) { $("word").hidden = true; }
+    if (!editing && !$("word").dataset.keep) { $("word").hidden = true; }
     $("settings").setAttribute("aria-expanded", aside);
     document.querySelector(".where").hidden = !here || !list;
     document.querySelector("footer").hidden = !here || !list;
@@ -424,7 +424,8 @@
     if (editing) { menu(""); }
     var bar = $("choices"), ahead = here && sections[here.index + 1];
     bar.hidden = !(here && view === "list" && (here.choice || (ahead && ahead.choice)));
-    if (!bar.hidden && bar.childElementCount !== state.profile.choices.length) {
+    if (!bar.hidden && bar.dataset.of !== state.profile.choices.join("|")) {
+      bar.dataset.of = state.profile.choices.join("|");
       bar.textContent = "";
       state.profile.choices.forEach(function (c, k) { var b = make("button", "", c); b.dataset.choice = k; bar.appendChild(b); });
     }
@@ -516,7 +517,7 @@
 
   $("title").onclick = function () {
     if (view === "edit-lists") { editor.leave(); }
-    else if (editor.is(view)) { show("edit-lists"); }
+    else if (editor.is(view)) { editor.quiet(); show("edit-lists"); }
     else { show(view === "list" ? "index" : "list"); }
   };
   function openEditor(e) {

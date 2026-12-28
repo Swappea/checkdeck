@@ -10,7 +10,7 @@ namespace {
 struct Line { std::string text; int item = -1; };          // item: its number, when it is one
 struct Part { std::vector<Line> lines; bool isItem = false; bool about = false; };   // an item or a heading, with the comments right above it
 struct List { std::vector<Line> head, tail; std::vector<Part> parts; bool about = false; };
-struct Doc { std::vector<Line> top; std::vector<List> lists; };
+struct Doc { std::vector<Line> top; std::vector<List> lists; std::vector<int> at; };      // at: the line of each item in the file
 
 std::string trim(const std::string &s) {
     const auto a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r");
@@ -48,7 +48,9 @@ Doc read(const std::vector<std::string> &lines) {
         List &l = d.lists.back();
         return l.parts.empty() ? l.head : l.parts.back().lines;
     };
+    int n = 0;
     for (const auto &raw : lines) {
+        ++n;
         const std::string t = trim(raw);
         if (t.empty() || t[0] == '#') { loose.push_back({raw}); continue; }
         if (t[0] == '[') {
@@ -61,8 +63,17 @@ Doc read(const std::vector<std::string> &lines) {
             d.lists.push_back(l);
             continue;
         }
-        const bool about = !d.lists.empty() && d.lists.back().parts.empty() && (isKey(t, "group") || isKey(t, "only for"));
-        if (d.lists.empty() || indented(raw) || about) {
+        // About the section as long as it has no item, also below a heading: as parseProfile sees it.
+        if (!d.lists.empty() && !indented(raw) && (isKey(t, "group") || isKey(t, "only for"))) {
+            List &l = d.lists.back();
+            if (std::none_of(l.parts.begin(), l.parts.end(), [](const Part &p) { return p.isItem; })) {
+                append(before(), loose);
+                loose.clear();
+                l.head.push_back({raw});
+                continue;
+            }
+        }
+        if (d.lists.empty() || indented(raw)) {
             append(before(), loose);
             loose.clear();
             before().push_back({raw});
@@ -75,6 +86,7 @@ Doc read(const std::vector<std::string> &lines) {
         p.lines = lead;
         p.isItem = t.compare(0, 2, "--") != 0;
         p.lines.push_back({raw, p.isItem ? items++ : -1});
+        if (p.isItem) d.at.push_back(n);
         d.lists.back().parts.push_back(p);
     }
     if (d.lists.empty()) append(d.top, loose); else append(d.lists.back().tail, loose);
@@ -204,6 +216,14 @@ bool edit(const std::string &file, const std::string &change, Edited &out, std::
 
     Doc d = read(lines);
     size_t s = 0, p = 0;
+    // The numbers in a change are parseProfile's. Were an item another one here, the wrong line would go.
+    Profile old;
+    std::string none;
+    if (parseProfile(file, old, none) && (d.lists.size() != old.sections.size() || d.at.size() != old.items.size() ||
+        !std::equal(d.at.begin(), d.at.end(), old.items.begin(), [](int n, const Item &i) { return n == i.line; }))) {
+        error = "CheckDeck cannot change this file safely. Please use a text editor.";
+        return false;
+    }
     const bool onItem = verb == "item" || verb == "heading" || verb == "remove" || verb == "move";
     const bool onList = verb == "list" || verb == "remove_list" || verb == "move_list" || verb == "add";
     if (onItem && !find(d, a, s, p)) { error = "That item is not there any more."; return false; }
@@ -287,9 +307,6 @@ bool edit(const std::string &file, const std::string &change, Edited &out, std::
         return false;
     }
     // A mistake that was in the file may stay in it. A new one is not written.
-    Profile old;
-    std::string none;
-    parseProfile(file, old, none);
     auto times = [](const Profile &q, const std::string &t) { return std::count_if(q.problems.begin(), q.problems.end(), [&](const Problem &x) { return x.text == t; }); };
     for (auto x = e.profile.problems.rbegin(); x != e.profile.problems.rend(); ++x) {
         if (times(e.profile, x->text) <= times(old, x->text) && e.profile.problemCount <= old.problemCount) continue;
@@ -297,8 +314,8 @@ bool edit(const std::string &file, const std::string &change, Edited &out, std::
         return false;
     }
     for (const auto &i : e.profile.items) {
-        const int old = all[size_t(i.line) - 1].item;
-        e.was.push_back(old == 1 << 30 ? -1 : old);
+        const int had = all[size_t(i.line) - 1].item;
+        e.was.push_back(had == 1 << 30 ? -1 : had);
     }
     int item = 0;
     size_t count = 0;

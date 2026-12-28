@@ -29,7 +29,16 @@ std::string plain(const std::string &raw) {
     const auto a = std::find_if(out.begin(), out.end(), [](unsigned char c) { return wordy(c) || c == '('; });
     const auto b = std::find_if(out.rbegin(), out.rend(), [](unsigned char c) { return wordy(c) || std::string(")%+\"'?!.").find(char(c)) != std::string::npos; }).base();
     if (std::none_of(out.begin(), out.end(), [](unsigned char c) { return wordy(c); })) return "";      // ") (" would end before it begins
-    return std::string(a, b);
+    // "-2", "<=100" and ".5" are not a ruler before a word.
+    auto from = a;
+    auto before = [&](const char *any) { return from != out.begin() && std::string(any).find(*(from - 1)) != std::string::npos; };
+    if (std::isdigit((unsigned char)*a)) {
+        if (before(".")) --from;
+        if (before("=")) --from;
+        if (before("+-<>")) --from;
+        if (from != a && before(".-=+<>")) from = a;
+    }
+    return std::string(from, b);
 }
 
 // One comparison: "a/b:1", "a/b:>0.5", "a/b:10|20", "a/b:{c/d}", or "{a/b} == 1" as newer files
@@ -88,6 +97,7 @@ std::string unwrapped(std::string s) {            // "((x))" is x, "(x)&&(y)" st
 
 // All of several, or nothing: half a condition would tick too early.
 bool conditions(const std::string &text, std::vector<std::string> &when, int depth = 0) {
+    if (text.size() > 1000) return false;          // nobody writes that, and it would take long to read
     const std::string s = unwrapped(text);
     if (s.find("||") != std::string::npos || depth > 20) return false;
     int deep = 0;

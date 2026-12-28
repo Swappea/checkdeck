@@ -277,8 +277,10 @@ void Phone::run(Work &w) {
         }
         if (live) { g.out += reply("200 OK", "application/x-ndjson", "", true); g.reads = true; g.last = false; return; }
         Pressed p;
-        const bool good = readPressed(a.body, p);
+        const auto of = a.headers.find("x-checkdeck-revision");
+        const bool good = readPressed(a.body, p) && of != a.headers.end() && !of->second.empty() && of->second.size() < 10 && of->second.find_first_not_of("0123456789") == std::string::npos;
         if (good) {
+            p.of = std::stoi(of->second);
             const std::lock_guard<std::mutex> lock(both);
             if (heard.size() < kMostWaiting) heard.push_back(p);
         }
