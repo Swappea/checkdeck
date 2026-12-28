@@ -29,11 +29,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <random>
@@ -819,6 +822,7 @@ PLUGIN_API void XPluginDisable() {
     lookBackNow();
     pickWindow.show();
     saveSettings();
+    window.notSoon();
     inside.end();
     outside.end();
     if (loop) { XPLMDestroyFlightLoop(loop); loop = nullptr; }

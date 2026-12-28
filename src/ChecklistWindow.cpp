@@ -5,7 +5,7 @@ void ChecklistWindow::show(bool want) {
     if (want) { if (settings_.outside && !cockpit_.headset()) goOut(); else openInside(); return; }
     hooks_.save();
     hooks_.closing();
-    if (hasKeys()) takeKeys(false);
+    letKeysGo();
     inside_.hide();
     outside_.hide();
 }
@@ -14,12 +14,14 @@ void ChecklistWindow::goOut() {
     settings_.outside = outside_.make();
     if (!settings_.outside) { openInside(); return; }
     settled_ = cockpit_.now() + 1;
+    letKeysGo();
     inside_.hide();
     outside_.show();
 }
 
 void ChecklistWindow::goIn() {
     settings_.outside = 0;
+    letKeysGo();
     outside_.hide();
     openInside();
 }
@@ -28,7 +30,7 @@ void ChecklistWindow::moveOutOrIn() {
     if (inside_.inVr()) return;
     if (!shown()) { show(true); return; }
     hooks_.save();
-    if (settings_.outside) goIn(); else goOut();
+    if (outside_.shown()) goIn(); else goOut();          // not what the settings say: with the headset on it was inside all the same
 }
 
 // X-Plane's keys go to the page only while a text field there wants them. Afterwards its own
@@ -38,6 +40,9 @@ void ChecklistWindow::takeKeys(bool on) {
     else if (inside_.shown()) inside_.takeKeys();
     else if (outside_.shown()) outside_.takeKeys();
 }
+
+// Before a window goes: X-Plane's own keys would go on to it.
+void ChecklistWindow::letKeysGo() { if (hasKeys()) takeKeys(false); }
 
 void ChecklistWindow::remember() {
     inside_.remember();

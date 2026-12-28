@@ -7,6 +7,7 @@
 class MadeUpInside final : public InsideWindow {
 public:
     void open(bool ownFrame, bool headset) override {
+        if (!made && !works) return;
         if (!made) { made = true; own = ownFrame; vr = headset; ++windows; }
         visible = true;
     }
@@ -26,7 +27,7 @@ public:
     void giveKeysBack() override { keys = false; ++given; }
     bool hasKeys() const override { return shown() && keys; }
 
-    bool made = false, visible = false, own = false, vr = false, out = false, drag = false, keys = false;
+    bool works = true, made = false, visible = false, own = false, vr = false, out = false, drag = false, keys = false;
     int windows = 0, fits = 0, remembered = 0, given = 0;
 };
 

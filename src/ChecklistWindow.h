@@ -25,6 +25,7 @@ public:
 private:
     bool ownFrame() const { return settings_.ownFrame && !cockpit_.headset(); }       // in VR X-Plane's frame is what one takes hold of
     void openInside() { inside_.open(ownFrame(), cockpit_.headset()); }
+    void letKeysGo();
     void goOut();
     void goIn();
     void watchInside();

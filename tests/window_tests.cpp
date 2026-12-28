@@ -139,12 +139,12 @@ void pulledByItsCorner() {
     Pull::Step step = pull.move(700, 150, kScreen);
     CHECK(step.began && !step.window && pull.resizing() && (pull.outline() == Box{100, 1000, 700, 150}));        // only the outline moves
     CHECK((pull.drop(10) == Box{100, 1000, 700, 150}) && !pull.resizing() && pull.covering() && (pull.outline() == Box{100, 1000, 700, 150}));
-    pull.everyFrame(10.6);
+    pull.everyFrame(10.3);
     CHECK(pull.covering());
-    pull.fits(10.65);
-    pull.everyFrame(10.69);
+    pull.fits(10.35);
+    pull.everyFrame(10.44);
     CHECK(pull.covering());
-    pull.everyFrame(10.76);
+    pull.everyFrame(10.46);
     CHECK(!pull.covering());                                                        // the page has drawn itself
     pull.fits(11);
     pull.start(Left, 100, 500, kWindow);
@@ -174,16 +174,19 @@ void pulledByItsCorner() {
 // ---- which of the two ----
 
 int saves = 0, closings = 0;
+bool savedInTime = true;                  // while the window still showed, or its place would be lost
 
 struct Both {
-    Both() { saves = closings = 0; }
+    Both() { saves = closings = 0; savedInTime = true; one = this; }
+    static void save() { ++saves; savedInTime = savedInTime && one->window.shown(); }
     void later(double seconds) { cockpit.time += seconds; window.everyFrame(); }
 
+    static inline Both *one = nullptr;
     Settings settings;
     MadeUpCockpit cockpit;
     MadeUpInside inside;
     MadeUpOutside outside;
-    ChecklistWindow window{inside, outside, cockpit, settings, {[] { ++saves; }, [] { ++closings; }}};
+    ChecklistWindow window{inside, outside, cockpit, settings, {save, [] { ++closings; }}};
 };
 
 void shownAndHidden() {
@@ -213,14 +216,26 @@ void shownAndHidden() {
     b.window.showSoon();
     b.window.notSoon();
     b.later(5);
-    CHECK(!b.window.shown());
+    CHECK(!b.window.shown() && savedInTime);
+
+    b.inside.close();
+    b.inside.works = false;                                                         // X-Plane could not make one
+    b.window.show(true);
+    b.window.takeKeys(true);
+    b.later(1);
+    CHECK(!b.window.shown() && !b.inside.keys);
+    b.inside.works = true;
+    b.window.show(true);
+    CHECK(b.window.shown());
 }
 
 void outsideAndBack() {
     Both b;
     b.window.moveOutOrIn();
     CHECK(b.inside.shown() && !b.settings.outside);                                 // it was hidden: only shown
+    b.window.takeKeys(true);
     b.window.moveOutOrIn();
+    CHECK(b.inside.given == 1);                                                     // moved while somebody typed: X-Plane has its keys again
     CHECK(!b.inside.shown() && b.outside.shown() && b.settings.outside && saves == 1);
     b.outside.in = true;                                                            // X-Plane needs a moment to move it out
     b.window.remember();
@@ -234,7 +249,7 @@ void outsideAndBack() {
     CHECK(b.outside.keys && !b.inside.keys && b.window.hasKeys());
     b.outside.pressed = true;
     b.later(0.1);
-    CHECK(!b.window.shown() && b.settings.outside && closings == 1 && b.inside.given == 1);      // closed there, and it opens there next time
+    CHECK(!b.window.shown() && b.settings.outside && closings == 1 && b.inside.given == 2);      // closed there, and it opens there next time
     b.window.show(true);
     CHECK(b.outside.shown() && !b.inside.shown());
     b.later(2);
@@ -242,8 +257,14 @@ void outsideAndBack() {
     b.later(0.1);
     CHECK(b.inside.shown() && !b.outside.shown() && !b.settings.outside);
     b.window.moveOutOrIn();
+    b.outside.pressed = true;
+    b.later(0.1);
+    CHECK(!b.window.shown() && b.settings.outside);                                 // closed before it had settled
+    b.window.show(true);
+    b.window.takeKeys(true);
+    b.inside.given = 0;
     b.window.moveOutOrIn();
-    CHECK(b.inside.shown() && !b.outside.shown() && !b.settings.outside);
+    CHECK(b.inside.shown() && !b.outside.shown() && !b.settings.outside && b.inside.given == 1 && savedInTime);
 
     b.later(2);
     b.inside.own = false;
@@ -296,6 +317,15 @@ void withTheHeadset() {
     b.window.show(false);
     b.window.show(true);
     CHECK(b.inside.shown() && !b.outside.shown());                                  // nothing outside can be seen in there
+    b.cockpit.inVr = false;
+    b.later(1);
+    CHECK(b.inside.shown() && !b.inside.vr && b.inside.own && b.settings.outside);   // the headset is off: on the screen, where it can be seen
+    b.window.moveOutOrIn();
+    CHECK(b.outside.shown() && !b.inside.shown());                                  // and out with the first press
+    b.later(2);
+    b.window.moveOutOrIn();
+    b.cockpit.inVr = true;
+    b.later(1);
     b.window.show(false);
     saves = 0;
     b.cockpit.inVr = false;
