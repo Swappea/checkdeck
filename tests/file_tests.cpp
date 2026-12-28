@@ -27,8 +27,9 @@ void aboutASectionOnlyAboveItsItems() {
 }
 
 void aProblemIsShownWhereItBelongs() {
-    const std::string json = toJson(read("checkdeck 1\nrubbish\n[A]\na\n  at: 1\n"));
-    CHECK(has(json, "\"problem\":\"line 5: at needs three numbers\"") && has(json, "],\"problems\":[\"line 2: expected name") && !has(json, "\"line 5: at needs three numbers\"]"));
+    CHECK(toJson(read("checkdeck 1\nseat: 1\n[A]\na\n  at: 1\n")) == "{\"name\":\"\",\"choices\":[],\"sections\":[{\"name\":\"A\",\"choice\":\"\",\"group\":\"\",\"items\":["
+        "{\"text\":\"a\",\"action\":\"\",\"panel\":\"\",\"heading\":\"\",\"line\":4,\"view\":false,\"lines\":[\"at: 1\"],\"problem\":\"line 5: at needs three numbers\"}]}],"
+        "\"problems\":[\"line 2: seat needs three numbers\"]}");
 }
 
 void theLinesOfAFile() {
@@ -62,6 +63,7 @@ void oneProblemMoreThanWeKeep() {
     CHECK(!edit(f, "fly 1", e, error) && error == "CheckDeck does not know how to do that: fly");
 }
 
+// A checklist for Xchecklist, made up, with what real ones have in them.
 void importing() {
     const std::string f = "\xEF\xBB\xBF" R"(# mine
 sw_define_colour:red:1.0,0.0,0.0
@@ -105,8 +107,8 @@ sw_checklist:Nothing here
 void moreFromXchecklist() {
     Imported r;
     std::string error;
-    CHECK(importXchecklist("sw_itemvoid:Lost\nsw_checklist::Menu\nsw_itemvoid:Fuel\nsw_item:Oil:a/b:10|20\nsw_item:Next:({c/d} ! 1)&&(e/f:2)\nsw_item:Moved:a/b:+>3\n", "N", "a.acf", r, error));
-    CHECK(has(r.text, "\n[Menu]\n-- Fuel --\nOil\n  when: a/b >= 10\n  when: a/b <= 20\nNext\n  when: c/d != 1\n  when: e/f = 2\nMoved\n  # Xchecklist: a/b:+>3\n") && r.linked == 2 && r.left == 1);
+    CHECK(importXchecklist("sw_itemvoid:Lost\nsw_checklist::Menu\nsw_item:Oil:a/b:10|20\nsw_itemvoid:Fuel\nsw_item:Next:({c/d} ! 1)&&(e/f:2)\nsw_item:Moved:a/b:+>3\n", "N", "a.acf", r, error));
+    CHECK(has(r.text, "\n[Menu]\nOil\n  when: a/b >= 10\n  when: a/b <= 20\n-- Fuel --\nNext\n  when: c/d != 1\n  when: e/f = 2\nMoved\n  # Xchecklist: a/b:+>3\n") && r.linked == 2 && r.left == 1);
 }
 
 void wordsInTheNamesOfLiveries() {
@@ -120,16 +122,16 @@ void howLongItHasToBeTrue() {
     Checklist l;
     l.load(read("checkdeck 1\n[A]\na\n  when: x/y = 1\nb\n"));
     const Reader yes = [](const Side &, double &v) { v = 1; return true; }, gone = [](const Side &, double &) { return false; };
-    l.update(yes, 0.25);
+    l.update(yes, 0.4375);
     CHECK(!l.ticks()[0] && l.met()[0] == 1 && l.current() == 0);
-    l.update(yes, 0.25);
+    l.update(yes, 0.0625);
     CHECK(l.ticks()[0] == Checklist::ByItself && l.current() == 1);
     // Away for a moment, twice: not the same as gone.
     l.update(gone, 10);
     l.update(yes, 0.25);
-    l.update(gone, 10);
+    l.update(gone, 14.5);
     CHECK(l.met()[0] == -1 && l.ticks()[0] == Checklist::ByItself);
-    l.update(gone, 10);
+    l.update(gone, 0.5);
     CHECK(l.met()[0] == -2);
 }
 

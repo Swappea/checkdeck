@@ -176,7 +176,6 @@ static void hostile() {
     std::setlocale(LC_ALL, "C");
 }
 
-// A checklist for Xchecklist, made up, with what real ones have in them.
 static void ringing() {
     CHECK(ringShape(0.021, false) == 0 && ringShape(0.03, false) == 1 && ringShape(9, false) == 3 && ringShape(0.06, true) == 6);
     const Pose ahead = ringAt({0, 0, -2}, {0, 0, -1}, 0.02), below = ringAt({0, -1, 0}, {0, 0, 0}, 0.02), right = ringAt({1, 0, 0}, {0, 0, 0}, 0.02);

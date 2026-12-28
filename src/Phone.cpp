@@ -204,7 +204,7 @@ bool Phone::Work::hear(Guest &g) {
     return true;
 }
 
-// Every change of what the checklist says, and now and then a sign that we are still here.
+// What the checklist says now, if it is not what it was told last, and now and then a sign that we are still here.
 void Phone::Work::follow(Guest &g, double t) {
     {
         const std::lock_guard<std::mutex> lock(board.both);

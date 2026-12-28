@@ -274,9 +274,7 @@ size_t findAbout(const Doc &d, Edited &out) {
     return size_t(item);
 }
 
-bool finish(const Doc &d, const Profile &old, const char *lineEnd, Edited &out, std::string &error) {
-    const std::vector<Line> all = writeLines(d);
-    for (const auto &l : all) out.text += l.text + lineEnd;
+bool readsBack(const Profile &old, Edited &out, std::string &error) {
     if (!parseProfile(out.text, out.profile, error)) {
         if (error.find("no items") != std::string::npos) error = "A checklist file needs one item at least.";
         return false;
@@ -285,6 +283,13 @@ bool finish(const Doc &d, const Profile &old, const char *lineEnd, Edited &out, 
         error = "line " + std::to_string(x->line) + ": " + x->text;
         return false;
     }
+    return true;
+}
+
+bool finish(const Doc &d, const Profile &old, const char *lineEnd, Edited &out, std::string &error) {
+    const std::vector<Line> all = writeLines(d);
+    for (const auto &l : all) out.text += l.text + lineEnd;
+    if (!readsBack(old, out, error)) return false;
     for (const auto &i : out.profile.items) {
         const int had = all[size_t(i.line) - 1].item;
         out.was.push_back(had == kNew ? -1 : had);
@@ -300,6 +305,8 @@ bool finish(const Doc &d, const Profile &old, const char *lineEnd, Edited &out, 
 } // namespace
 
 bool edit(const std::string &file, const std::string &change, Edited &out, std::string &error) {
+    const char *const lineEnd = file.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+    const Change asked = readChange(change);
     std::vector<std::string> lines;
     std::istringstream in(file);
     for (std::string l; std::getline(in, l);) {
@@ -314,7 +321,7 @@ bool edit(const std::string &file, const std::string &change, Edited &out, std::
         return false;
     }
     Edited e;
-    if (!apply(d, readChange(change), error) || !finish(d, old, file.find("\r\n") != std::string::npos ? "\r\n" : "\n", e, error)) return false;
+    if (!apply(d, asked, error) || !finish(d, old, lineEnd, e, error)) return false;
     out = std::move(e);
     return true;
 }

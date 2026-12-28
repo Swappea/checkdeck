@@ -207,7 +207,8 @@ bool Checklist::tickItself(int i, double seconds, bool selfTick) {
         return false;
     }
     since_[i] += seconds;
-    if (!selfTick || ticks_[i] || refused_[i] || since_[i] < kSettle) return false;
+    const bool settled = since_[i] >= kSettle;
+    if (!selfTick || ticks_[i] || refused_[i] || !settled) return false;
     ticks_[i] = ByItself;
     return true;
 }

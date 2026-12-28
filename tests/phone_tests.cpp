@@ -6,7 +6,7 @@
 #include "check.h"
 
 #include <chrono>
-#include <thread>
+#include <functional>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -29,7 +29,9 @@ using Wire = int;
 void hangUp(Wire s) { close(s); }
 #endif
 // Says it to a running server and gives what comes back: all of it, or until "enough" is in it.
-std::string talk(const std::string &address, const std::string &words, const std::string &enough = "") {
+// "heard" sees what there is so far, each time more has come. Not for ever: ten seconds and a little.
+std::string talk(const std::string &address, const std::string &words, const std::string &enough = "", const std::function<void(const std::string &)> &heard = {}) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     sockaddr_in at{};
     at.sin_family = AF_INET;
     at.sin_port = htons(uint16_t(std::stoi(address.substr(address.find(':') + 1))));
@@ -39,10 +41,11 @@ std::string talk(const std::string &address, const std::string &words, const std
     if (connect(s, reinterpret_cast<sockaddr *>(&at), sizeof at) == 0) {
         send(s, words.data(), int(words.size()), 0);
         char some[2048];
-        while (enough.empty() || back.find(enough) == std::string::npos) {
+        while ((enough.empty() || back.find(enough) == std::string::npos) && std::chrono::steady_clock::now() < until) {
             const auto n = recv(s, some, sizeof some, 0);
             if (n <= 0) break;
             back.append(some, size_t(n));
+            if (heard) heard(back);
         }
     }
     hangUp(s);
@@ -142,13 +145,15 @@ void muchAtOnce() {
     const std::string at = phone.address(), host = "Host: " + at + "\r\n", mine = host + "X-CheckDeck-Code: ABCD-EF23\r\n";
     CHECK(has(talk(at, "GET / HTTP/1.1\r\nHost: localhost" + at.substr(at.find(':')) + "\r\n\r\n"), "hello"));
     for (int i = 0; i < 12; ++i) CHECK(has(talk(at, "GET /live HTTP/1.1\r\n" + host + "X-CheckDeck-Code: \r\n\r\n"), "HTTP/1.1 401"));        // no guess, so never too many
-    for (int i = 0; i < 70; ++i) talk(at, "POST /do HTTP/1.1\r\n" + mine + "X-CheckDeck-Revision: 1\r\nContent-Length: 4\r\n\r\nnext");
-    CHECK(phone.pressed().size() == 64);
+    for (int i = 0; i < 70; ++i) talk(at, "POST /do HTTP/1.1\r\n" + mine + "X-CheckDeck-Revision: 1\r\nContent-Length: 9\r\n\r\ntoggle " + std::to_string(10 + i));
+    const auto kept = phone.pressed();
+    CHECK(kept.size() == 64 && kept[0].value == 10 && kept.back().value == 73);          // the first ones
     phone.tell("state", "1");
-    std::thread later([&] { std::this_thread::sleep_for(std::chrono::milliseconds(200)); phone.tell("list", "2"); });
-    const std::string live = talk(at, "GET /live HTTP/1.1\r\n" + mine + "\r\n", "{\"list\":2}\n");
-    later.join();
-    CHECK(has(live, "\r\n\r\n{\"state\":1}\n{\"list\":2}\n"));             // each change once
+    const std::string live = talk(at, "GET /live HTTP/1.1\r\n" + mine + "\r\n", "{\"end\":3}\n", [&](const std::string &back) {
+        if (has(back, "{\"state\":1}\n")) phone.tell("list", "2");
+        if (has(back, "{\"list\":2}\n")) phone.tell("end", "3");
+    });
+    CHECK(has(live, "\r\n\r\n{\"state\":1}\n{\"list\":2}\n{\"end\":3}\n"));             // each change once
 }
 
 // All the way: from a request to the hook, and from the checklist to who listens.
