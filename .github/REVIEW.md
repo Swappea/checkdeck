@@ -45,4 +45,5 @@ Who may be trusted with what:
 ## For a public repository
 
 - No names, paths, logs or pictures from somebody's PC.
-- No text, positions or files of an aircraft that is sold.
+- No text, pictures or files of an aircraft that is sold. A checklist for one is fine in our own words and with our own measurements.
+- A checklist from somebody else: it has an `aircraft:` line, reads without problems, and its `while looking:` and `when:` lines name only what they need.

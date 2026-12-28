@@ -16,7 +16,7 @@ Log.txt
 /SDK/Libraries/Win/*
 !/SDK/Libraries/Win/XPLM_64.lib
 
-# Checklists for aircraft you bought hold their maker's text and positions: they stay on your PC
+# Your own notes and tools, and what was read out of an aircraft's files: they stay on your PC
 /private/
 controls.json
 
