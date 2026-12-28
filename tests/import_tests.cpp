@@ -66,6 +66,7 @@ void numbersAndRulers() {
 void manyBrackets() {
     Imported r;
     std::string err;
+    CHECK(importXchecklist("sw_item:a|b:c/d:1", "N", "a", r, err) && r.linked == 1);         // which must not count for the next
     const auto began = std::chrono::steady_clock::now();
     CHECK(importXchecklist("sw_item:x|y:" + std::string(100000, '(') + "a/b:1" + std::string(100000, ')'), "N", "a", r, err) && r.linked == 0);
     CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(1));

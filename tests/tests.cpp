@@ -9,7 +9,7 @@
 
 namespace {
 
-// Every item written back as it is: not a letter of the file may change.
+// Items written back as they are, every seventh: not a letter of the file may change.
 void writtenBack(std::string same, const Profile &q) {
     std::string err;
     Edited w;
@@ -27,7 +27,7 @@ void realChecklist(const char *path) {
     std::ostringstream o; o << f.rdbuf();
     Profile q;
     std::string err;
-    double x, y, s;
+    double x = 0, y = 0, s = 0;
     CHECK(parseProfile(o.str(), q, err) && !q.problemCount);
     for (const auto &x : q.problems) std::printf("%s, line %d: %s\n", path, x.line, x.text.c_str());
     if (q.items.empty()) { std::printf("%s: %s\n", path, err.c_str()); return; }

@@ -117,7 +117,7 @@ void unsureItems() {
 
 // An update of the aircraft took a dataref away: that item says so, the others go on
 void aDatarefGoesAway() {
-    Profile p;
+    Profile p = read("checkdeck 1\n[A]\na\n  note: new\n");      // its problem has to go with it
     std::string err;
     CHECK(parseProfile("checkdeck 1\n[A]\ngone\n  when: x/old = 0\n  when: x/new = 1\nthere\n  when: x/new = 1\nhand\n", p, err) && !p.problemCount);
     bool old = false;
@@ -195,6 +195,8 @@ void onlyEmergencies() {
     Profile p;
     std::string err;
     Checklist l;
+    l.load(read(kSample));
+    l.toggle(0); l.setCurrent(3);
     CHECK(parseProfile("checkdeck 1\n[Fire]\ngroup: Emergencies\na\n", p, err));
     l.load(p);
     CHECK(l.current() == 0 && l.sectionOf(l.current()) == 0);

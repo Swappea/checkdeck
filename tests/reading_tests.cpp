@@ -29,7 +29,7 @@ void aWholeFile() {
 }
 
 void whatIsNoChecklist() {
-    Profile p;
+    Profile p = read(kSample);
     std::string err;
     auto refuses = [&](const std::string &f, const char *why) { err.clear(); return !parseProfile(f, p, err) && err.find(why) != std::string::npos; };
     CHECK(refuses("", "empty"));
@@ -40,7 +40,7 @@ void whatIsNoChecklist() {
 
 // One bad line costs that line, and says so: the rest of the checklist is there.
 void oneBadLine() {
-    Profile p;
+    Profile p = read(kSample);          // none of it may be left after the next file
     std::string err;
     auto leavesOut = [&](const std::string &f, int line, const char *why, int item, size_t items) {
         return parseProfile(f, p, err) && p.items.size() == items && p.problemCount == 1 && p.problems[0].line == line && p.problems[0].item == item &&
@@ -62,7 +62,7 @@ void oneBadLine() {
 }
 
 void madeForANewerOne() {
-    Profile p;
+    Profile p = read(kSample);
     std::string err;
     CHECK(parseProfile("checkdeck 2\n[A]\na\n  note: new\n  when: a/b = 1\nb\n  when: a/b = 1", p, err) && p.problemCount == 2);
     CHECK(toJson(p).find("\"lines\":[\"note: new\",\"when: a/b = 1\"],\"problem\":\"line 4: expected when") != std::string::npos && toJson(p).find("],\"problems\":[\"line 1: this checklist is made for a newer CheckDeck") != std::string::npos);
@@ -88,7 +88,7 @@ void whereThePilotSits() {
 }
 
 void whatChangesWhileLooking() {
-    Profile st;
+    Profile st = read(file("seat: 1 2"));
     std::string err;
     CHECK(parseProfile(file("while looking: a/b = 0"), st, err) && st.looking.size() == 1);
     CHECK(parseProfile(file("while looking: a/b > 0"), st, err) && st.looking.empty() && st.problemCount == 1);

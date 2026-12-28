@@ -73,6 +73,7 @@ void changedSections() {
 void otherFiles() {
     Edited e;
     std::string err;
+    CHECK(edit(kFile, "remove 1", e, err));              // the next result replaces this one
     const std::string win = "checkdeck 1\r\n[A]\r\na\r\nb\r\n";
     CHECK(edit(win, "move 0 1", e, err) && e.text == "checkdeck 1\r\n[A]\r\nb\r\na\r\n");
     CHECK(edit("checkdeck 1\n[A]\na", "about\nname: Z\nchoices: q", e, err) && e.text == "checkdeck 1\nname: Z\nchoices: q\n[A]\na\n");
