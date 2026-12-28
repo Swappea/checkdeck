@@ -24,7 +24,7 @@ Open the window with **Plugins > CheckDeck > Show or hide the checklist**.
 - When a section is done it stays on show, and the buttons become **Previous** and **Next section**. A key for **Done** goes on with one more press. To go on without that press, turn on **After the last item, go to the next section** in Settings.
 - A checklist is made of sections, such as Before start and Taxi. Press the section's name for the list of all of them. The arrows go one back or on.
 - The round arrow at the top resets this section or the whole checklist. A new flight resets it too.
-- Drag the window by any place on its top bar, the buttons too. Pull its lower right corner to resize it. The arrow in the box moves it to a window of its own, on your other monitor if X-Plane leaves one free, and back. It opens again where you left it. If X-Plane is smaller by then, it is moved and shortened to fit.
+- Drag the window by any place on its top bar, the buttons too. Pull its lower right corner or an edge to resize it. The arrow in the box moves it to a window of its own, on your other monitor if X-Plane leaves one free, and back. It opens again where you left it. If X-Plane is smaller by then, it is moved and shortened to fit.
 - **Settings**: ticking by itself, going on to the next section by itself, when the view comes back, text size, opening with the aircraft, which folder to look in first, and whether the window has X-Plane's frame.
 - **Settings > Show linked items** lists what each item waits for and what the aircraft says now. Use it when you write a checklist: a dataref that does not exist says "Not found".
 
@@ -185,7 +185,7 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `choice_name` | text | Its name |
 | `look_at` | int, write | The item being looked at, -1 for none. Write a number to look at that item, -1 to look back |
 | `window_open` | int, write | 1 while the window shows |
-| `window_drag` | int, write | 1 while the window follows the mouse, 2 for its lower right corner |
+| `window_drag` | int, write | 1 while the window follows the mouse; 2 to 5 while its lower right corner, right, bottom or left edge does |
 | `window_popped_out`, `window_own_frame` | int | 1 while it is in its own window; 1 while the page draws the frame |
 | `toggle` | int, write | Write an item's number to tick or untick it |
 | `reset_section` | int, write | Write a section's number to reset it |

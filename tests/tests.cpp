@@ -233,9 +233,18 @@ sw_checklist:Nothing here
 static void placing() {
     const Box usual{60, 1350, 560, 550};                     // in a 2560 x 1440 X-Plane
     CHECK((placeOn(usual, 1440, 2560, 1440) == usual));
-    CHECK(windowWord("\"drag\"\n") == 1);              // as X-Plane 12.4.5 sends it
-    CHECK(windowWord("\"drag\"") == 1 && windowWord("\"size\"\n") == 2 && windowWord("\"drop\"\n") == 0);
+    CHECK(windowWord("\"drag\"\n") == Drag);           // as X-Plane 12.4.5 sends it
+    CHECK(windowWord("\"drag\"") == Drag && windowWord("\"drop\"\n") == Drop && windowWord("\"corner\"\n") == Corner);
+    CHECK(windowWord("\"right\"\n") == Right && windowWord("\"bottom\"\n") == Bottom && windowWord("\"left\"\n") == Left && windowWord("\"fits\"\n") == Fits);
     CHECK(windowWord("") == -1 && windowWord("\n") == -1 && windowWord("null") == -1 && windowWord("\"dragged\"") == -1);
+    CHECK((pulled(usual, Corner, 150, -60) == Box{60, 1350, 710, 490}));       // the upper left corner stays
+    CHECK((pulled(usual, Right, 150, -60) == Box{60, 1350, 710, 550}));
+    CHECK((pulled(usual, Bottom, 150, -60) == Box{60, 1350, 560, 490}));
+    CHECK((pulled(usual, Left, -40, -60) == Box{20, 1350, 560, 550}));         // the right edge stays
+    CHECK((pulled(usual, Corner, -900, 900) == Box{60, 1350, 460, 1030}));
+    CHECK((pulled(usual, Corner, 9000, -9000) == Box{60, 1350, 1160, -250}));
+    CHECK((pulled(usual, Left, 900, 0) == Box{160, 1350, 560, 550}));
+    CHECK((pulled(usual, Drag, 90, 90) == usual));
     CHECK((placeOn(usual, 1440, 3840, 2160) == Box{60, 2070, 560, 1270}));      // as far from the top
     CHECK((placeOn(usual, 1440, 1280, 720) == Box{60, 630, 560, 10}));          // lower edge cut to fit
     CHECK((placeOn({1900, 700, 2500, 100}, 1440, 1920, 1080) == Box{1310, 490, 1910, 10}));

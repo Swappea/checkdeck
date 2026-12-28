@@ -362,8 +362,8 @@ void moveView() {
     else { look.state = Look::There; look.arrived = now; }
 }
 
-void fillRounded(float l, float b, float r, float t, float radius, uint32_t colour) {
-    XPLMVertex_t v[36];
+std::array<XPLMVertex_t, 36> rounded(float l, float b, float r, float t, float radius) {
+    std::array<XPLMVertex_t, 36> v;
     const float x[4] = {r - radius, l + radius, l + radius, r - radius}, y[4] = {t - radius, t - radius, b + radius, b + radius};
     for (int i = 0; i < 36; ++i) {      // nine points to a corner, counterclockwise from the right
         const int corner = i / 9;
@@ -371,7 +371,10 @@ void fillRounded(float l, float b, float r, float t, float radius, uint32_t colo
         v[i].x = float(x[corner] + radius * std::cos(q));
         v[i].y = float(y[corner] + radius * std::sin(q));
     }
-    XPLMPolygon(colour, v, 36);
+    return v;
+}
+void fillRounded(float l, float b, float r, float t, float radius, uint32_t colour) {
+    XPLMPolygon(colour, rounded(l, b, r, t, radius).data(), 36);
 }
 
 bool pageBox(Box &o);
@@ -773,23 +776,64 @@ void saveSettings() {
 
 // Without X-Plane's frame nothing moves the window for us: from the page's "drag" to its
 // "drop" the window follows the mouse. The first few steps do not count, or a click on a
-// button up there would move the window. "size" is the same for its lower right corner.
+// button up there would move the window. The corner and the edges change its size.
 constexpr int kStill = 4;
-constexpr int kLeastWide = 400, kLeastHigh = 320, kMostWide = 1100, kMostHigh = 1600;
-struct { bool on = false, moved = false, size = false; int x = 0, y = 0, left = 0, top = 0, right = 0, bottom = 0; } drag;
+struct {
+    int hold = Drop, x = 0, y = 0;
+    bool moved = false;
+    Box from{}, to{};
+} drag;
+
+// X-Plane stretches the last picture of a page to a new size until the page has drawn itself
+// again, some frames later. So a pull only moves an outline. The window gets its size once,
+// and a plain panel covers it until the page says that it fits.
+struct { double since = 0, fits = 0; Box box{}; } cover;            // since 0: none
+XPLMWindowID outline = nullptr;
 
 bool ownFrame() { return insideShown() && madeOwn && !XPLMWindowIsPoppedOut(page); }
+bool pulling() { return drag.hold > Drag && drag.moved; }
 
-void dragPage(bool on, bool size = false) {
-    if (on && ownFrame()) {
+void drawOutline(XPLMWindowID, void *) {
+    if (!pulling() && !cover.since) return;
+    const Box &o = pulling() ? drag.to : cover.box;
+    const float l = float(o.l), t = float(o.t), r = float(o.r), b = float(o.b), round = 22;       // as in app.css
+    fillRounded(l, b, r, t, round, XPLMMakeColor(0.082f, 0.098f, 0.102f, pulling() ? 0.45f : 1));
+    XPLMLineLoopWithWidth(pulling() ? XPLMMakeColor(0.486f, 0.765f, 0.894f, 1) : XPLMMakeColor(0.282f, 0.322f, 0.337f, 1), pulling() ? 3.0f : 1.0f, rounded(l, b, r, t, round).data(), 36);
+}
+
+void showOutline() {
+    if (cover.since && ((cover.fits && clockNow() - cover.fits > 0.1) || clockNow() - cover.since > 0.7)) cover = {};
+    const bool want = pulling() || cover.since;
+    if (want && !outline) {
+        XPLMCreateWindow_t p{};               // it takes no clicks: the page has to hear when the button is let go
+        p.structSize = sizeof(p);
+        XPLMGetScreenBoundsGlobal(&p.left, &p.top, &p.right, &p.bottom);
+        p.visible = 1;
+        p.drawWindowFunc = drawOutline;
+        p.decorateAsFloatingWindow = xplm_WindowDecorationNone;
+        p.layer = xplm_WindowLayerGrowlNotifications;
+        p.contentType = xplm_WindowContentTypePanelGraphics;
+        outline = XPLMCreateWindowEx(&p);
+    } else if (!want && outline) {
+        XPLMDestroyWindow(outline);
+        outline = nullptr;
+    }
+}
+
+void dragPage(int hold) {
+    if (hold > Drop && ownFrame()) {
         XPLMGetMouseLocationGlobal(&drag.x, &drag.y);
-        XPLMGetWindowGeometry(page, &drag.left, &drag.top, &drag.right, &drag.bottom);
-        drag.on = true;
+        XPLMGetWindowGeometry(page, &drag.from.l, &drag.from.t, &drag.from.r, &drag.from.b);
+        drag.to = drag.from;
+        drag.hold = hold;
         drag.moved = false;
-        drag.size = size;
         wake();
-    } else if (!on && drag.on) {
-        drag.on = false;
+    } else if (hold == Drop && drag.hold) {
+        if (pulling() && ownFrame() && !(drag.to == drag.from)) {
+            cover = {clockNow(), 0, drag.to};
+            XPLMSetWindowGeometry(page, drag.to.l, drag.to.t, drag.to.r, drag.to.b);
+        }
+        drag.hold = Drop;
         saveSettings();
     }
 }
@@ -799,14 +843,15 @@ void dragPage(bool on, bool size = false) {
 const char *onFrame(XPLMWindowID, const char *word, void *) {
     safely("moving the window", [&] {
         const int what = windowWord(word ? word : "");
-        if (what >= 0) dragPage(what > 0, what == 2);
+        if (what == Fits) { if (cover.since && !cover.fits) cover.fits = clockNow(); }
+        else if (what >= 0) dragPage(what);
     });
     return XPLMReturnString("null");
 }
 
 void movePage() {
-    if (!drag.on) return;
-    if (!ownFrame()) { drag.on = false; return; }
+    if (!drag.hold) return;
+    if (!ownFrame()) { drag.hold = Drop; return; }
     int x, y, l, t, r, b;
     XPLMGetMouseLocationGlobal(&x, &y);
     if (!drag.moved) {
@@ -814,17 +859,13 @@ void movePage() {
         drag.moved = true;
         XPLMWindowInjectScript(page, "window.carried&&carried()");         // so that letting go is no click
     }
-    if (drag.size) {
-        const int right = drag.left + std::clamp(drag.right + x - drag.x - drag.left, kLeastWide, kMostWide);
-        const int bottom = drag.top - std::clamp(drag.top - drag.bottom - y + drag.y, kLeastHigh, kMostHigh);
-        XPLMSetWindowGeometry(page, drag.left, drag.top, right, bottom);
-        return;
-    }
+    if (drag.hold > Drag) { drag.to = pulled(drag.from, drag.hold, x - drag.x, y - drag.y); return; }
     XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
     // Never so far that there is nothing left to take hold of.
-    const int dx = std::clamp(x - drag.x, l + 140 - drag.right, std::max(l + 140 - drag.right, r - 140 - drag.left));
-    const int dy = std::clamp(y - drag.y, b + 60 - drag.top, std::max(b + 60 - drag.top, t - drag.top));
-    XPLMSetWindowGeometry(page, drag.left + dx, drag.top + dy, drag.right + dx, drag.bottom + dy);
+    const Box &o = drag.from;
+    const int dx = std::clamp(x - drag.x, l + 140 - o.r, std::max(l + 140 - o.r, r - 140 - o.l));
+    const int dy = std::clamp(y - drag.y, b + 60 - o.t, std::max(b + 60 - o.t, t - o.t));
+    XPLMSetWindowGeometry(page, o.l + dx, o.t + dy, o.r + dx, o.b + dy);
 }
 
 // ---- the window outside X-Plane ----
@@ -987,7 +1028,7 @@ void showInside() {
     placed.got = same ? placed.want : placeOn(placed.want, placed.wantHigh, placed.wide, placed.high);
     p.left = placed.got.l + l; p.top = placed.got.t + b; p.right = placed.got.r + l; p.bottom = placed.got.b + b;
     p.visible = 1;
-    p.decorateAsFloatingWindow = wantOwn() ? xplm_WindowDecorationSelfDecoratedResizable : xplm_WindowDecorationRoundRectangle;
+    p.decorateAsFloatingWindow = wantOwn() ? xplm_WindowDecorationSelfDecorated : xplm_WindowDecorationRoundRectangle;
     p.layer = xplm_WindowLayerFloatingWindows;
     p.contentType = xplm_WindowContentTypeBrowser;
     static int browser = 1;
@@ -1034,7 +1075,7 @@ void watchPage() {
     if (now < settled) return;
     if (awayShown() && !XPLMIsAvionicsPoppedOut(away)) { goIn(); return; }
     if (awayShown()) fitAway();
-    if (!drag.on) fitPage();
+    if (!drag.hold) fitPage();
     // A window stays behind on the screen when the pilot puts the headset on, and the other way round.
     if (page && madeInVr != view.headset()) {
         const bool shown = insideShown();
@@ -1052,7 +1093,7 @@ void watchPage() {
         return;
     }
     // X-Plane decides on the frame when a window is made, so another frame is another window.
-    if (madeOwn != wantOwn() && !drag.on) {
+    if (madeOwn != wantOwn() && !drag.hold) {
         saveSettings();
         XPLMDestroyWindow(page);
         page = nullptr;
@@ -1771,7 +1812,7 @@ void offerAll() {
     offerInt("checkdeck/window_open", [](void *) { return int(pageShown()); }, [](void *, int v) { showPage(v != 0); });
     offerInt("checkdeck/window_popped_out", [](void *) { return int(awayShown()); });
     offerInt("checkdeck/window_own_frame", [](void *) { return int(ownFrame()); });
-    offerInt("checkdeck/window_drag", [](void *) { return drag.on ? 1 + drag.size : 0; }, [](void *, int v) { dragPage(v != 0, v == 2); });
+    offerInt("checkdeck/window_drag", [](void *) { return drag.hold; }, [](void *, int v) { dragPage(std::clamp(v, int(Drop), int(Left))); });
     offerInt("checkdeck/keyboard", [](void *) { return int(haveKeys()); }, [](void *, int v) { takeKeys(v != 0); });
     offerText("checkdeck/edit_state", editState);
     // The page's changes to the checklist: text, see onEdit. It can come in several pieces.
@@ -1869,12 +1910,13 @@ void everyFrame() {
     runWatch();
     showRing();
     movePage();
+    showOutline();
     watchPage();
 }
 
 float tick(float, float, int, void *) {
     safely("a frame", everyFrame);
-    return look.state == Look::Off && !drag.on && !pick.on() ? (phone.on() ? 0.05f : 0.2f) : -1.0f;
+    return look.state == Look::Off && !drag.hold && !cover.since && !pick.on() ? (phone.on() ? 0.05f : 0.2f) : -1.0f;
 }
 
 void lookBackNow() {
@@ -1936,6 +1978,9 @@ PLUGIN_API void XPluginDisable() {
     lookBackNow();
     runPick();
     saveSettings();
+    if (outline) { XPLMDestroyWindow(outline); outline = nullptr; }
+    drag.hold = Drop;
+    cover = {};
     if (page) { XPLMDestroyWindow(page); page = nullptr; }
     letCloseBox();
     if (away) { XPLMDestroyAvionics(away); away = nullptr; }
