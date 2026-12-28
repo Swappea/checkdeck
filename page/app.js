@@ -474,6 +474,8 @@
   $("resetAll").onclick = function () { menu(""); show("list"); deck.fire("checklist/reset"); };
   document.addEventListener("pointerdown", function (e) { if (!e.target.closest(".menu, #reset, #edit")) { menu(""); } });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { menu(""); } });
+  // X-Plane's browser opens a menu of its own, such as Back and Print. On a phone or in a browser it is the user's.
+  if (ours) { document.addEventListener("contextmenu", function (e) { e.preventDefault(); }, true); }
   $("back").onclick = function () { deck.fire("back"); };
   $("look").onclick = function () { deck.fire("look"); };
   $("before").onclick = function () { deck.fire("section/previous"); };
