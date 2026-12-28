@@ -2035,6 +2035,7 @@ int doneInFlight(bool count) {      // items ticked, or items there are, in the 
 
 void offerAll() {
     offerInt("checkdeck/revision", [](void *) { return revision; });          // goes up when a checklist is read
+    offerText("checkdeck/version", []() -> const std::string & { static const std::string v = CHECKDECK_VERSION; return v; });
     offerText("checkdeck/name", []() -> const std::string & { return list.profile().name; });
     offerText("checkdeck/file", []() -> const std::string & { return file; });
     offerText("checkdeck/note", []() -> const std::string & { return note; });
@@ -2202,6 +2203,7 @@ PLUGIN_API int XPluginStart(char *name, char *sig, char *desc) {
     std::snprintf(desc, 256, "A checklist that shows you each control, and can tick itself.");
     XPLMEnableFeature("XPLM_USE_NATIVE_PATHS", 1);
     XPLMEnableFeature("XPLM_USE_NATIVE_WIDGET_WINDOWS", 1);
+    say(std::string("version ") + CHECKDECK_VERSION);
     view.find();
     for (auto &c : commands) c.ref = XPLMCreateCommand(c.name, c.text);
     offerAll();

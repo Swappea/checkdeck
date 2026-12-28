@@ -242,6 +242,7 @@
       card.appendChild(line);
     });
     main.appendChild(card);
+    if (state.version) { main.appendChild(make("p", "hint", "CheckDeck " + state.version)); }
   }
 
   // For whoever writes the checklist: what each item waits for, and what the aircraft says.

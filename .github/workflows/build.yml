@@ -2,7 +2,7 @@ name: Build
 
 # Run by hand from the Actions tab. Without a version it builds and tests on the three
 # platforms and stores nothing. With one (v0.1.0) it also makes a draft release with the
-# zip, which nobody else sees until you publish it.
+# zip and .github/release-notes.md, which nobody else sees until you publish it.
 on:
   workflow_dispatch:
     inputs:
@@ -40,7 +40,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - if: matrix.os == 'macos-latest'
         run: which ninja || brew install ninja
-      - run: bash build.sh ${{ matrix.os == 'macos-latest' && '"-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"' || '' }}
+      - env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^(v[0-9]+(\.[0-9]+)+)?$ ]] || { echo "A version looks like v0.9.0"; exit 1; }
+          bash build.sh "-DCHECKDECK_VERSION=${VERSION:-own build}" ${{ matrix.os == 'macos-latest' && '"-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"' || '' }}
       - run: build/checkdeck_tests checklists/*.txt
       - run: ls -l build/CheckDeck/${{ matrix.folder }}/CheckDeck.xpl
       - if: inputs.version != ''
@@ -77,4 +81,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
-        run: gh release create "$VERSION" dist/CheckDeck-*.zip --draft --target "$GITHUB_SHA" --title "CheckDeck $VERSION" --generate-notes
+        run: gh release create "$VERSION" dist/CheckDeck-*.zip --draft --target "$GITHUB_SHA" --title "CheckDeck $VERSION" --notes-file .github/release-notes.md

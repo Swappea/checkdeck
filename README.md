@@ -2,17 +2,31 @@
 
 A checklist inside X-Plane 12 that shows you each control, and can tick itself.
 
+![The checklist window in the cockpit of X-Plane's Cessna 172](docs/window.jpg)
+
 - **Look.** Press the eye beside an item. The camera goes to the control, looks straight at its panel and puts a ring round it: orange until it is set, then green. Press again to go back to where you were. In flight the view comes back by itself after a few seconds, and if you move it yourself it lets go.
 - **Ticks itself**, if you turn that on in Settings. An item linked to the aircraft ticks when the switch really is set, in the checklist you are working on. Untick one by hand and it stays open until the switch moves. The rest you tick yourself.
 - **One text file per aircraft.** Easy to write, change and share. It goes in the aircraft's folder or in `Output/CheckDeck`.
 - **On a phone, a tablet or in a browser too**, if you turn that on.
 - **Everything has a command and a dataref**, for keys, joystick buttons, a Stream Deck or another plugin.
 
-On an aircraft without a checklist file it does nothing.
+![The eye: the camera looks straight at the switch panel, with a ring round the beacon switch](docs/look.jpg)
+
+It comes with checklists for X-Plane's own Cessna 172 and for the Phenom 300 by Aerobask. For any other aircraft you [make one in the window](#making-a-checklist), or start from one for Xchecklist. **Made a good one? [Share it](CONTRIBUTING.md)**, and it can come with the next version.
+
+This is the first public version. [What has been tried](#what-has-been-tried) says where your help is needed.
 
 ## Install
 
-Copy the `CheckDeck` folder into `X-Plane 12/Resources/plugins/` and restart X-Plane. Do not use a "reload plugins" command for this: other plugins may crash.
+Download the zip from the [Releases page](../../releases), unpack it, copy the `CheckDeck` folder into `X-Plane 12/Resources/plugins/` and restart X-Plane. Do not use a "reload plugins" command for this: other plugins may crash.
+
+On a Mac: the plugin is not signed with an Apple certificate, so macOS may refuse to open it after a download. Then run this once in Terminal, with your own X-Plane folder in it:
+
+```
+xattr -dr com.apple.quarantine "/path/to/X-Plane 12/Resources/plugins/CheckDeck"
+```
+
+To update, copy the new folder over the old one. Your own checklists and settings are in `Output` and stay.
 
 Needs X-Plane 12.4.4 or newer.
 
@@ -41,6 +55,8 @@ The circles mean what the ring in the cockpit means: orange for the item it is t
 
 ## Making a checklist
 
+<img src="docs/editor.jpg" alt="The editor: an item with its name, action, eye and link to the aircraft" width="400" align="right">
+
 No text editor needed. Without a checklist for the aircraft, press **Make a checklist** in the window. With one, press the pencil at the top: it edits this section, adds a section, or opens **Checklists**.
 
 - **Checklists** lists all there are for the aircraft. Press one to use it; CheckDeck remembers that. **New checklist** makes your own, empty or as a copy of the one in use, which stays as it is.
@@ -55,6 +71,8 @@ Such a file does not say where the controls are. Press the section's name in the
 Every change is saved at once into the checklist file, and **Undo** takes it back. Before the first change, a copy goes beside the file with `.bak` at the end.
 
 ## A checklist for each airline
+
+<img src="docs/liveries.jpg" alt="The liveries that use a checklist, each with its picture" width="400" align="right">
 
 An airline's own checklist can come up with its liveries. Where the aircraft has liveries, a line on the main view shows the one you are flying and the checklist it uses. Press it:
 
@@ -144,7 +162,7 @@ The first line is always `checkdeck 1`. A file with a higher number is for a new
 
 **Finding positions.** With the aircraft loaded, `python tools/find_controls.py "<aircraft folder>" out.json` lists where every clickable control is.
 
-**Sharing.** Your own words and measurements are yours to share. Text copied from a bought aircraft's manual is not.
+**Sharing.** Your own words and measurements are yours to share. Text copied from a bought aircraft's manual is not. [CONTRIBUTING.md](CONTRIBUTING.md) says how your checklist gets into CheckDeck.
 
 ## Commands
 
@@ -204,6 +222,7 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `window_popped_out`, `window_own_frame` | int | 1 while it is in its own window; 1 while the page draws the frame |
 | `toggle` | int, write | Write an item's number to tick or untick it |
 | `reset_section` | int, write | Write a section's number to reset it |
+| `version` | text | CheckDeck's version. It is also at the end of Settings and in X-Plane's Log.txt |
 | `name`, `file`, `note` | text | The checklist's name and file, or what is wrong |
 | `livery` | text | The livery's folder; empty for the aircraft's own paint |
 | `livery_offer` | text | The name of the checklist this livery uses, while CheckDeck asks whether to change to it; otherwise empty |
@@ -232,11 +251,26 @@ Settings and the window's place are kept in `Output/preferences/CheckDeck.prf`, 
 
 The **Build** workflow on GitHub (Actions tab, run by hand) builds and tests on Windows, macOS and Linux. Give it a version and it also makes a draft release.
 
+## What has been tried
+
+| | |
+| --- | --- |
+| Windows | Used in X-Plane 12.4.5 all through development, from 1280 x 720 to 4K |
+| macOS (Apple silicon) | Window, eye, ticking and editor tried. Not yet: dragging and resizing the window, checklists for liveries |
+| Linux | It builds and its tests pass. Nobody has run it in X-Plane yet |
+| VR | Built, but nobody has tried it with a headset yet |
+| Head tracking, several monitors | Not tried |
+
+If you fly with one of those, [please tell what works and what does not](../../issues/new/choose). A short "all fine" helps too.
+
 ## Limits
 
-- Only the Windows build has been flown with so far.
-- **VR is new and nobody has tried it with a headset yet.** There the view stays your own: the eye does not move it, it puts the ring round the control. The window comes along into the headset. To place a control in the editor, take the headset off.
+- **In VR** the view stays your own: the eye does not move it, it puts the ring round the control. The window comes along into the headset. To place a control in the editor, take the headset off.
 - The window reads the checklist through X-Plane's own web server on this PC, at its usual port 8086. If that server is off or moved, the window stays empty; the commands still work.
+
+## Made with AI
+
+Most of CheckDeck was written with Claude (Anthropic), through Claude Code. A person decided what it does and tried it in X-Plane; tests and code checks run on every change. You are about to load it into your simulator, so you should know.
 
 ## Licence
 
