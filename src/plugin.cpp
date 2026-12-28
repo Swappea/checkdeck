@@ -773,18 +773,20 @@ void saveSettings() {
 
 // Without X-Plane's frame nothing moves the window for us: from the page's "drag" to its
 // "drop" the window follows the mouse. The first few steps do not count, or a click on a
-// button up there would move the window.
+// button up there would move the window. "size" is the same for its lower right corner.
 constexpr int kStill = 4;
-struct { bool on = false, moved = false; int x = 0, y = 0, left = 0, top = 0, right = 0, bottom = 0; } drag;
+constexpr int kLeastWide = 400, kLeastHigh = 320, kMostWide = 1100, kMostHigh = 1600;
+struct { bool on = false, moved = false, size = false; int x = 0, y = 0, left = 0, top = 0, right = 0, bottom = 0; } drag;
 
 bool ownFrame() { return insideShown() && madeOwn && !XPLMWindowIsPoppedOut(page); }
 
-void dragPage(bool on) {
+void dragPage(bool on, bool size = false) {
     if (on && ownFrame()) {
         XPLMGetMouseLocationGlobal(&drag.x, &drag.y);
         XPLMGetWindowGeometry(page, &drag.left, &drag.top, &drag.right, &drag.bottom);
         drag.on = true;
         drag.moved = false;
+        drag.size = size;
         wake();
     } else if (!on && drag.on) {
         drag.on = false;
@@ -796,7 +798,7 @@ void dragPage(bool on) {
 // checkdeck/window_drag instead, which takes a frame or two longer.
 const char *onFrame(XPLMWindowID, const char *word, void *) {
     const std::string what = word ? word : "";
-    if (what == "\"drag\"" || what == "\"drop\"") safely("moving the window", [&] { dragPage(what == "\"drag\""); });
+    if (what == "\"drag\"" || what == "\"size\"" || what == "\"drop\"") safely("moving the window", [&] { dragPage(what != "\"drop\"", what == "\"size\""); });
     return XPLMReturnString("null");
 }
 
@@ -809,6 +811,12 @@ void movePage() {
         if (std::abs(x - drag.x) <= kStill && std::abs(y - drag.y) <= kStill) return;
         drag.moved = true;
         XPLMWindowInjectScript(page, "window.carried&&carried()");         // so that letting go is no click
+    }
+    if (drag.size) {
+        const int right = drag.left + std::clamp(drag.right + x - drag.x - drag.left, kLeastWide, kMostWide);
+        const int bottom = drag.top - std::clamp(drag.top - drag.bottom - y + drag.y, kLeastHigh, kMostHigh);
+        XPLMSetWindowGeometry(page, drag.left, drag.top, right, bottom);
+        return;
     }
     XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
     // Never so far that there is nothing left to take hold of.
@@ -991,7 +999,7 @@ void showInside() {
     madeInVr = view.headset();
     if (!page) { say("X-Plane could not open the checklist window"); return; }
     XPLMSetWindowTitle(page, "CheckDeck");
-    XPLMSetWindowResizingLimits(page, 400, 320, 1100, 1600);
+    XPLMSetWindowResizingLimits(page, kLeastWide, kLeastHigh, kMostWide, kMostHigh);
     XPLMWindowAddBrowserFunction(page, "frame", onFrame, nullptr);
     if (madeInVr) {
         XPLMSetWindowPositioningMode(page, xplm_WindowVR, -1);
@@ -1761,7 +1769,7 @@ void offerAll() {
     offerInt("checkdeck/window_open", [](void *) { return int(pageShown()); }, [](void *, int v) { showPage(v != 0); });
     offerInt("checkdeck/window_popped_out", [](void *) { return int(awayShown()); });
     offerInt("checkdeck/window_own_frame", [](void *) { return int(ownFrame()); });
-    offerInt("checkdeck/window_drag", [](void *) { return int(drag.on); }, [](void *, int v) { dragPage(v != 0); });
+    offerInt("checkdeck/window_drag", [](void *) { return drag.on ? 1 + drag.size : 0; }, [](void *, int v) { dragPage(v != 0, v == 2); });
     offerInt("checkdeck/keyboard", [](void *) { return int(haveKeys()); }, [](void *, int v) { takeKeys(v != 0); });
     offerText("checkdeck/edit_state", editState);
     // The page's changes to the checklist: text, see onEdit. It can come in several pieces.

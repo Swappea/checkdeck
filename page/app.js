@@ -27,7 +27,7 @@
   var secret = given.get("key") || "";            // lets us change the file; only the plugin's windows get it
   var remote = !!CheckDeck.remote;                // on a phone or in a browser: see remote.js
   var ours = !!secret;                            // in the plugin's windows, not in a browser
-  function frame(word) { if (window.xplane && xplane.frame) { xplane.frame(word); } else { deck.set("window_drag", +(word === "drag")); } }
+  function frame(word) { if (window.xplane && xplane.frame) { xplane.frame(word); } else { deck.set("window_drag", ["drop", "drag", "size"].indexOf(word)); } }
 
   function make(tag, cls, text) {
     var e = document.createElement(tag);
@@ -518,6 +518,7 @@
       moved = false;
       if (e.button === 0 && !e.target.closest(".menu") && document.documentElement.dataset.frame === "own") { held = true; x = e.clientX; y = e.clientY; frame("drag"); }
     });
+    $("size").addEventListener("pointerdown", function (e) { drop(); if (e.button === 0) { held = true; x = e.clientX; y = e.clientY; frame("size"); } });
     window.addEventListener("pointerup", function (e) { went(e); drop(); });
     window.addEventListener("pointercancel", drop);
     window.addEventListener("pointermove", function (e) { if (held && e.buttons) { tells = true; went(e); } else if (tells) { drop(); } });
