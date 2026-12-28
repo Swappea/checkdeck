@@ -505,15 +505,26 @@
   if (document.fonts) { document.fonts.ready.then(even); }
 
   // Without X-Plane's frame the top of the page moves the window. The plugin follows the
-  // mouse itself: under a moving window the page's own coordinates are no use.
+  // mouse itself: under a moving window the page's own coordinates are no use. The buttons
+  // up there are a handle too, as they fill it, so letting go after a move is no click. The
+  // plugin calls carried() once the window has moved; a flick is over before that.
   if (ours) {
-    var held = false;
+    var held = false, moved = false, x = 0, y = 0, tells = false;             // tells: moves say which button is down
     var drop = function () { if (held) { held = false; frame("drop"); } };
+    var went = function (e) { if (held && Math.max(Math.abs(e.clientX - x), Math.abs(e.clientY - y)) > 4) { moved = true; } };
+    window.carried = function () { if (held) { moved = true; } };
     $("top").addEventListener("pointerdown", function (e) {
-      if (e.button === 0 && !e.target.closest("button, .menu") && document.documentElement.dataset.frame === "own") { held = true; frame("drag"); }
+      drop();
+      moved = false;
+      if (e.button === 0 && !e.target.closest(".menu") && document.documentElement.dataset.frame === "own") { held = true; x = e.clientX; y = e.clientY; frame("drag"); }
     });
-    window.addEventListener("pointerup", drop);
-    window.addEventListener("pointermove", function (e) { if (!e.buttons) { drop(); } });
+    window.addEventListener("pointerup", function (e) { went(e); drop(); });
+    window.addEventListener("pointercancel", drop);
+    window.addEventListener("pointermove", function (e) { if (held && e.buttons) { tells = true; went(e); } else if (tells) { drop(); } });
+    $("top").addEventListener("click", function (e) {
+      if (moved && e.detail) { e.stopPropagation(); e.preventDefault(); }          // detail 0: from the keyboard
+      moved = false;
+    }, true);
     $("close").onclick = function () { deck.fire("window/hide"); };
     $("pop").onclick = function () { deck.fire("window/pop_out"); };
   }

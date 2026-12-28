@@ -32,6 +32,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -771,8 +772,10 @@ void saveSettings() {
 }
 
 // Without X-Plane's frame nothing moves the window for us: from the page's "drag" to its
-// "drop" the window follows the mouse.
-struct { bool on = false; int x = 0, y = 0, left = 0, top = 0, right = 0, bottom = 0; } drag;
+// "drop" the window follows the mouse. The first few steps do not count, or a click on a
+// button up there would move the window.
+constexpr int kStill = 4;
+struct { bool on = false, moved = false; int x = 0, y = 0, left = 0, top = 0, right = 0, bottom = 0; } drag;
 
 bool ownFrame() { return insideShown() && madeOwn && !XPLMWindowIsPoppedOut(page); }
 
@@ -781,6 +784,7 @@ void dragPage(bool on) {
         XPLMGetMouseLocationGlobal(&drag.x, &drag.y);
         XPLMGetWindowGeometry(page, &drag.left, &drag.top, &drag.right, &drag.bottom);
         drag.on = true;
+        drag.moved = false;
         wake();
     } else if (!on && drag.on) {
         drag.on = false;
@@ -801,6 +805,11 @@ void movePage() {
     if (!ownFrame()) { drag.on = false; return; }
     int x, y, l, t, r, b;
     XPLMGetMouseLocationGlobal(&x, &y);
+    if (!drag.moved) {
+        if (std::abs(x - drag.x) <= kStill && std::abs(y - drag.y) <= kStill) return;
+        drag.moved = true;
+        XPLMWindowInjectScript(page, "window.carried&&carried()");         // so that letting go is no click
+    }
     XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
     // Never so far that there is nothing left to take hold of.
     const int dx = std::clamp(x - drag.x, l + 140 - drag.right, std::max(l + 140 - drag.right, r - 140 - drag.left));
