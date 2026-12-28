@@ -12,11 +12,17 @@ public:
         : inside_(inside), outside_(outside), cockpit_(cockpit), settings_(settings), hooks_(hooks) {}
 
     bool shown() const { return inside_.shown() || outside_.shown(); }
+    bool isOutside() const { return outside_.shown(); }
     void show(bool want);
     void showSoon() { openAt_ = cockpit_.now() + 2; }        // for the aircraft that was just loaded
     void notSoon() { openAt_ = 0; }
     void moveOutOrIn();
     void everyFrame();
+
+    // In our own frame the page says where the pilot takes hold of it, see Hold in Box.h.
+    bool movable() const { return inside_.movable(); }
+    int hold() const { return inside_.hold(); }
+    void drag(int hold) { inside_.drag(hold); }
 
     void takeKeys(bool on);
     bool hasKeys() const { return inside_.hasKeys() || outside_.hasKeys(); }

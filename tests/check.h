@@ -9,3 +9,6 @@ void testView();        // view_tests.cpp
 void testSession();     // session_tests.cpp
 void testLiveries();    // livery_tests.cpp
 void testWindow();      // window_tests.cpp
+void testActions();     // action_tests.cpp
+void testEditor();      // editor_tests.cpp
+void testPhone();       // phone_tests.cpp

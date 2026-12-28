@@ -2,20 +2,11 @@
 #include "Edit.h"
 #include "Eye.h"
 #include "Import.h"
-#include "Phone.h"
 #include "Link.h"
 #include "Livery.h"
 #include "Settings.h"
 #include "check.h"
 
-#ifdef _WIN32
-#include <winsock2.h>
-#else
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#endif
 #include <clocale>
 #include <chrono>
 #include <cmath>
@@ -153,12 +144,6 @@ static void capturing() {
         CHECK(!meet(a, u, b, rayAt(b, x + 900, y, 2560, 1440), at, miss) || miss < 9);      // no crash, whatever is clicked
         CHECK(!meet(a, u, a, u, at, miss));
     }
-
-    CHECK(conditionFor("a/b[0]", 0, 1) == "a/b[0] = 1" && conditionFor("a/b", 1, 0) == "a/b = 0" && conditionFor("a/b", 0, 0.8) == "a/b > 0.4" && conditionFor("a/b", 0.8, 0.2) == "a/b < 0.5");
-    CHECK(same(1, 1.004) && !same(0, 0.01));
-    CHECK(likely("air/electrical/sw_batt1", "Batteries OFF", 1, 0) > likely("air/anim/light_x", "Batteries OFF", 1, 0));
-    CHECK(likely("sim/cockpit2/switches/beacon_on", "Beacon ON", 0, 1) > likely("sim/cockpit2/electrical/bus_volts[0]", "Beacon ON", 27.9, 27.6));
-    CHECK(worthWatching("a/b") && worthWatching("sim/cockpit2/x") && !worthWatching("sim/time/x") && !worthWatching("checkdeck/current"));
 }
 
 // Files and changes from somebody who means no good, or whose editor broke them.
@@ -241,90 +226,6 @@ static void ringing() {
     CHECK(std::isfinite(same.x) && std::isfinite(same.psi) && std::isfinite(same.the));
 }
 
-// ---- the phone ----
-
-#ifdef _WIN32
-using Wire = SOCKET;
-static void hangUp(Wire s) { closesocket(s); }
-#else
-using Wire = int;
-static void hangUp(Wire s) { close(s); }
-#endif
-// Says it to a running server and gives what comes back: all of it, or until "enough" is in it.
-static std::string talk(const std::string &address, const std::string &words, const std::string &enough = "") {
-    sockaddr_in at{};
-    at.sin_family = AF_INET;
-    at.sin_port = htons(uint16_t(std::stoi(address.substr(address.find(':') + 1))));
-    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    const Wire s = socket(AF_INET, SOCK_STREAM, 0);
-    std::string back;
-    if (connect(s, reinterpret_cast<sockaddr *>(&at), sizeof at) == 0) {
-        send(s, words.data(), int(words.size()), 0);
-        char some[2048];
-        while (enough.empty() || back.find(enough) == std::string::npos) {
-            const auto n = recv(s, some, sizeof some, 0);
-            if (n <= 0) break;
-            back.append(some, size_t(n));
-        }
-    }
-    hangUp(s);
-    return back;
-}
-
-static void phoning() {
-    Asked a;
-    size_t used = 0;
-    CHECK(readAsked("POST /do HTTP/1.1\r\nHost: 1.2.3.4\r\nX-A:  b c \r\nContent-Length: 4\r\n\r\nnextGET", a, used) == Reading::Done);
-    CHECK(a.method == "POST" && a.path == "/do" && a.headers["x-a"] == "b c" && a.body == "next" && used == 71);
-    CHECK(readAsked("GET / HTTP/1.1\r\nHost: x\r\n", a, used) == Reading::More && readAsked("POST / HTTP/1.1\r\nContent-Length: 4\r\n\r\nne", a, used) == Reading::More);
-    for (const char *bad : {"GET / HTTP/1.0\r\n\r\n", "GET\r\n\r\n", "\r\n\r\n", "GET / HTTP/1.1\r\nno colon\r\n\r\n", "GET / HTTP/1.1\r\n: x\r\n\r\n",
-        "GET / HTTP/1.1\r\nHost: a\r\nhost: b\r\n\r\n", "POST / HTTP/1.1\r\nContent-Length: 65\r\n\r\n", "POST / HTTP/1.1\r\nContent-Length: -1\r\n\r\n",
-        "POST / HTTP/1.1\r\nContent-Length: 99999999999\r\n\r\n", "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"})
-        CHECK(readAsked(bad, a, used) == Reading::Bad);
-    CHECK(readAsked(std::string(9000, 'a'), a, used) == Reading::Bad);
-
-    Pressed p;
-    CHECK(readPressed("toggle 12", p) && p.number && p.value == 12 && readPressed("look_at -1", p) && p.value == -1 && readPressed("next_and_look", p) && !p.number && readPressed("section/next", p) && readPressed("checklist/reset", p) && readPressed("settings/auto_next 1", p));
-    for (const char *no : {"", " ", "edit", "edit 1", "window_open 0", "window/hide", "window/toggle", "checklist/auto_next", "window/pop_out", "checklist/reload", "checklist/self_tick", "section/", "/next", "toggle", "next 1", "toggle x", "toggle 1 2", "toggle -", "toggle 99999999", "settings/aircraft_folder_first 1", "phone 2"})
-        CHECK(!readPressed(no, p));
-    CHECK(isHome(0xC0A80105) && isHome(0x7F000001) && isHome(0x0A000001) && isHome(0xAC1F0001) && !isHome(0xAC200001) && !isHome(0x08080808));
-    const std::string code = newCode();
-    CHECK(code.size() == 9 && code[4] == '-' && code != newCode() && sameCode(code, code) && !sameCode("", code) && !sameCode("", "") && !sameCode(code.substr(0, 8), code));
-    CHECK(sameCode("ab cd-ef23", "ABCD-EF23") && !sameCode("ABCD-EF24", "ABCD-EF23"));
-
-    Phone phone;
-    Page page;
-    page["/"] = {"text/html", "hello"};
-    CHECK(phone.start(false, "ABCD-EF23", page) && phone.on() && phone.address().compare(0, 10, "127.0.0.1:") == 0);
-    if (!phone.on()) return;
-    const std::string at = phone.address(), host = "Host: " + at + "\r\n", mine = host + "X-CheckDeck-Code: abcdef23\r\n";
-    const auto starts = [](const std::string &s, const char *with) { return s.compare(0, std::string(with).size(), with) == 0; };
-    std::string got = talk(at, "GET / HTTP/1.1\r\n" + host + "\r\n");
-    CHECK(starts(got, "HTTP/1.1 200") && got.find("\r\n\r\nhello") != std::string::npos && got.find("Content-Security-Policy") != std::string::npos && got.find("Access-Control") == std::string::npos);
-    CHECK(starts(talk(at, "GET /../CheckDeck.key HTTP/1.1\r\n" + mine + "\r\n"), "HTTP/1.1 404"));
-    CHECK(starts(talk(at, "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n"), "HTTP/1.1 403") && starts(talk(at, "GET / HTTP/1.1\r\n\r\n"), "HTTP/1.1 403"));
-    CHECK(starts(talk(at, "POST /do HTTP/1.1\r\n" + mine + "Origin: http://evil.example\r\nContent-Length: 4\r\n\r\nnext"), "HTTP/1.1 403"));
-    CHECK(starts(talk(at, "GET /live HTTP/1.1\r\n" + host + "\r\n"), "HTTP/1.1 401") && starts(talk(at, "OPTIONS /do HTTP/1.1\r\n" + host + "\r\n"), "HTTP/1.1 404"));
-    CHECK(starts(talk(at, "rubbish\r\n\r\n"), "HTTP/1.1 400"));
-    CHECK(phone.pressed().empty());
-    const std::string of = "X-CheckDeck-Revision: 7\r\n";
-    CHECK(starts(talk(at, "POST /do HTTP/1.1\r\n" + mine + of + "Origin: http://" + at + "\r\nContent-Length: 8\r\n\r\ntoggle 3"), "HTTP/1.1 200"));
-    CHECK(starts(talk(at, "POST /do HTTP/1.1\r\n" + mine + of + "Content-Length: 6\r\n\r\nreload"), "HTTP/1.1 400"));
-    for (const char *no : {"", "X-CheckDeck-Revision: \r\n", "X-CheckDeck-Revision: -7\r\n", "X-CheckDeck-Revision: 9999999999\r\n"})       // pressed in which checklist?
-        CHECK(starts(talk(at, "POST /do HTTP/1.1\r\n" + mine + no + "Content-Length: 8\r\n\r\ntoggle 4"), "HTTP/1.1 400"));
-    const auto heard = phone.pressed();
-    CHECK(heard.size() == 1 && heard[0].name == "toggle" && heard[0].value == 3 && heard[0].of == 7 && phone.pressed().empty());
-    phone.tell("state", "{\"a\":1}");
-    phone.tell("list", "null");
-    CHECK(talk(at, "GET /live HTTP/1.1\r\n" + mine + "\r\n", "\"a\":1}}\n").find("{\"list\":null}\n{\"state\":{\"a\":1}}\n") != std::string::npos);
-    std::string last;
-    for (int i = 0; i < 11; ++i) last = talk(at, "GET /live HTTP/1.1\r\n" + host + "X-CheckDeck-Code: AAAA-AAA" + char('A' + i) + "\r\n\r\n");
-    CHECK(starts(last, "HTTP/1.1 429") && starts(talk(at, "GET /live HTTP/1.1\r\n" + mine + "\r\n"), "HTTP/1.1 429"));
-    phone.stop();
-    CHECK(!phone.on() && phone.address().empty() && talk(at, "GET / HTTP/1.1\r\n" + host + "\r\n").empty());
-    CHECK(phone.start(false, "ABCD-EF23", page));          // and again, on the same port
-}
-
 // The editor and the reader have to mean the same item by the same number, or the wrong line goes.
 void agreeing() {
     Edited e;
@@ -374,7 +275,6 @@ int main(int argc, char **argv) {
     capturing();
     hostile();
     importing();
-    phoning();
     ringing();
     Condition c;
     CHECK(parseCondition("sim/a/b[3] >= 1.5", c) && c.a.name == "sim/a/b" && c.a.index == 3 && c.op == 'g' && c.b.number == 1.5);
@@ -651,6 +551,9 @@ int main(int argc, char **argv) {
 
     testView();
     testWindow();
+    testActions();
+    testEditor();
+    testPhone();
     testSession();
     testLiveries();
 

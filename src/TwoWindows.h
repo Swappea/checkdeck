@@ -20,6 +20,9 @@ public:
     virtual bool movedOut() const = 0;     // with the button in X-Plane's own frame
     virtual void takeBack() = 0;           // from there
     virtual bool dragged() const = 0;
+    virtual bool movable() const = 0;      // without X-Plane's frame, so the page moves it
+    virtual int hold() const = 0;          // where the pilot has it, see Hold in Box.h
+    virtual void drag(int hold) = 0;
 
     virtual void fit() = 0;                // X-Plane may have another size
     virtual void remember() = 0;           // its place, for the settings

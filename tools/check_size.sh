@@ -3,7 +3,7 @@
 # tangled a function may be is in .clang-tidy.) Those from before this rule are listed here with
 # the most they may have: lower the number when one gets shorter, never raise it.
 cd "$(dirname "$0")/.." || exit 1
-declare -A before=([src/xplane/plugin.cpp]=873 [src/Checklist.cpp]=460 [tests/tests.cpp]=686)
+declare -A before=([src/Checklist.cpp]=460 [tests/tests.cpp]=589)
 bad=0
 while IFS= read -r -d "" f; do
   lines=$(awk 'END { print NR }' "$f")

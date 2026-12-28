@@ -26,6 +26,9 @@ public:
     bool movedOut() const override;
     void takeBack() override;
     bool dragged() const override { return pull_.hold() != Drop; }
+    bool movable() const override;
+    int hold() const override { return pull_.hold(); }
+    void drag(int hold) override;
     void fit() override;
     void remember() override;
     void takeKeys() override;
@@ -34,9 +37,6 @@ public:
 
     std::optional<Box> box() const;           // on X-Plane's screen, while it is there
     void tell(const std::string &more);       // the page again, with what is new in its address
-    void drag(int hold);                      // see Hold; what the page asks
-    int hold() const { return pull_.hold(); }
-    bool movable() const;                     // without X-Plane's frame, so we do that
     bool busy() const { return dragged() || pull_.covering(); }
     void everyFrame();                        // follow the mouse
     void end();                               // everything of it

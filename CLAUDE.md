@@ -13,16 +13,20 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `src/Checklist.*`: reading files, ticks, moving on. No X-Plane in it, so the tests run it.
 - `src/Edit.*`: changes to a checklist file, line by line, so that comments and everything else in it stay.
 - `src/Import.*`: makes a checklist out of one for Xchecklist.
-- `src/Link.*`: which dataref is most likely the switch that was moved.
+- `src/Actions.*`: all that the pilot can do, and the list of commands for it. `src/Offers.*`: the list of datarefs others can read and write. A new command or dataref goes there; `tests/action_tests.cpp` presses all of them.
+- `src/Editor.*`: what the page's editor asks for, and the answer. `src/Keys.*`: the key it needs, and the code for a phone.
+- `src/Finder.*`: finding the dataref behind a switch: what moved with it and with nothing else. `src/Link.*`: which of those is most likely the switch itself.
+- `src/Checker.*`: asks the aircraft which items are done, and moves the eye on.
 - `src/Livery.*`: which checklist a livery uses, and which liveries have a similar name.
 - `src/Session.*`: the checklist that is open: its file, its revision, undo, and what happens when the livery or the aircraft changes. It asks these: `src/Shelf.*`, where checklists are looked for and which one counts; `src/Uses.*`, which livery uses what, and taking that back; `src/Overview.*`, the lists for the page; `src/Create.*`, a new checklist's text; `src/AircraftFolder.*` and `src/Files.*`.
 - `src/Hangar.h`: all that the session needs from X-Plane; `tests/MadeUpHangar.h` is a made-up one, with real files in a folder of its own.
-- `src/Phone.*`: the small web server for a phone or a browser, with its own thread. Off until the pilot turns it on. No X-Plane in it: its thread must never call X-Plane.
+- `src/Phone.*`: the small web server for a phone or a browser, with its own thread. Off until the pilot turns it on. No X-Plane in it: its thread must never call X-Plane. `src/Remote.*`: what the phone is told, and what becomes of a press there.
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/Look.*`: looking at a control and back, `src/Pick.*`: placing one with two clicks. Their states, and what leads from one to the other.
 - `src/Head.*`: the pilot's head without the sway. `src/Cockpit.h`: all that these three need from X-Plane; `tests/MadeUpCockpit.h` is a made-up one.
-- `src/ChecklistWindow.*`: the checklist's window for all the rest: shown or not, inside X-Plane or outside, with which frame. `src/WindowPlace.*`: where it goes. `src/Pull.*`: moving it and pulling it larger. `src/Box.*`: the sums. `src/TwoWindows.h`: all that it needs from the two real windows; `tests/MadeUpWindows.h` has two made-up ones.
-- `src/xplane/plugin.cpp`: start and stop, messages, the frame, and what has not been moved out of it yet (issue 3).
+- `src/ChecklistWindow.*`: the checklist's window for all the rest: shown or not, inside X-Plane or outside, with which frame. `src/WindowPlace.*`: where it goes. `src/Pull.*`: moving it and pulling it larger. `src/Box.*`: the sums. `src/TwoWindows.h`: all that it needs from the two real windows; `tests/MadeUpWindows.h` has two made-up ones, and `tests/MadeUpDesk.h` puts all the made-up parts together.
+- `src/xplane/plugin.cpp`: the parts put together: start and stop, messages, the frame. What a part does belongs into the part.
+- `src/xplane/RealCommands.*`: the commands and the menu in X-Plane. `RealOffers.*`: the datarefs. `AircraftReader.*`: reads what a checklist asks about, `AllDatarefs.*` everything there is, for the finder.
 - `src/xplane/RealCockpit.*`: the view's datarefs. `RealHangar.*`: the aircraft, its livery, the folders. `Ring.*`, `PickWindow.*`, `Banner.*`: what is drawn over the cockpit. `WhileLooking.*`: the yoke out of the way and back. `RealInside.*`, `RealOutside.*`: the checklist's two windows, with `Outline.*`, what shows of a pull, and `CloseBox.*`, the close button Windows gives the one outside.
 - `src/xplane/PlainWindow.*`, `Basics.*`: what all windows and all parts there share. Whatever owns a window or gives X-Plane its address is `OnlyOne`.
 - `page/`: the page in the window. It keeps no state of its own: it shows the plugin's datarefs and writes them. `edit.js` is the editor, `remote.js` stands in for `link.js` on a phone, `typing.js` puts in the letters X-Plane does not deliver.
@@ -33,7 +37,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - Checklists for bought aircraft are welcome in `checklists/`, in our own words and with our own measurements. No text or tables out of their manuals, no pictures, none of their files.
 - The C++ follows the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines). Most of all: a function does one thing and fits on a screen (F.2, F.3), what belongs together is a class with private members (C.8, C.9), and it is handed what it needs instead of reaching for a global (I.2). Limits, checked with every pull request: a function 60 lines and a complexity of 25 (`.clang-tidy`), a file 400 lines (`tools/check_size.sh`). What is older and longer is marked there; make it shorter when you work on it.
 - One bad line or one missing dataref costs its own item, never the checklist (`problems`, met -2). An item with a line that could not be read must not tick itself: that line may have been a condition.
-- A dataref whose plugin has gone reads as 0: `lost()` in `src/xplane/plugin.cpp` tells that from a real 0.
+- A dataref whose plugin has gone reads as 0: `lost()` in `src/xplane/AircraftReader.cpp` tells that from a real 0.
 - To try a new build, restart X-Plane. A "reload plugins" command can crash it, through other plugins.
 - X-Plane's `acf_peX/Y/Z` follow the pilot's head and are wrong while an aircraft loads: do not use them as the seat.
 - In VR the view is the pilot's head: never write it. The ring there is `ring/ring.obj` (made by `tools/make_ring.py`), placed in the aircraft's own space. `-DCMAKE_CXX_FLAGS=-DCHECKDECK_AS_IN_VR` shows it without a headset; the window and the feel of it need a real one.
