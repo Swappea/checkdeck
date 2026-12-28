@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 
 std::string linkOf(const Links &links, const std::vector<std::string> &acfs, const std::string &livery, const std::set<std::string> &usable) {
     for (const auto &acf : acfs) {
@@ -11,14 +12,14 @@ std::string linkOf(const Links &links, const std::vector<std::string> &acfs, con
     return "";
 }
 
-void link(Links &links, const std::vector<std::string> &acfs, const std::string &livery, const std::string &file, const std::set<std::string> &usable) {
+void link(Links &links, const std::vector<std::string> &acfs, const std::string &livery, std::string file, const std::set<std::string> &usable) {
     if (acfs.empty()) return;
     for (const auto &acf : acfs) {             // what counted until now; one that only fits another aircraft of the folder stays there
         const auto l = links.find({acf, livery});
         if (l != links.end() && usable.count(l->second)) links.erase(l);
     }
     if (file.empty()) links.erase({acfs[0], livery});
-    else links[{acfs[0], livery}] = file;
+    else links[{acfs[0], livery}] = std::move(file);
 }
 
 namespace {

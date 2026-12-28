@@ -13,6 +13,8 @@ template <class Do> void safely(const char *what, Do run) {
     catch (...) { say(std::string(what) + " failed"); }
 }
 
+bool save(const std::filesystem::path &to, const std::string &text);      // the whole file; the log says why when it cannot
+
 std::string systemPath();
 std::filesystem::path pluginFolder();
 
