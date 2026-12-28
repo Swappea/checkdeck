@@ -112,7 +112,7 @@ ChecklistWindow window(inside, outside, cockpit, settings, {saveSettings, [] { i
 
 Actions actions(list, look, session, window, settings, hangar);
 RealCommands ourCommands(actions);
-Offered offered{list, look, settings, session, actions, editor, checker, window, inside, CHECKDECK_VERSION};
+Offered offered{list, look, settings, session, actions, editor, checker, window, CHECKDECK_VERSION};
 RealOffers offers;
 
 // ---- what the parts ask of each other ----

@@ -69,8 +69,8 @@ void offerWindow(Offers &offers, Offered &o) {
     offers.number("checkdeck/look_at", [&o] { return o.look.on() ? o.look.item() : -1; }, [&o](int i) { o.actions.look(i); });
     offers.number("checkdeck/window_open", [&o] { return int(o.window.shown()); }, [&o](int v) { o.window.show(v != 0); });
     offers.number("checkdeck/window_popped_out", [&o] { return int(o.window.isOutside()); });
-    offers.number("checkdeck/window_own_frame", [&o] { return int(o.inside.movable()); });
-    offers.number("checkdeck/window_drag", [&o] { return o.inside.hold(); }, [&o](int v) { o.inside.drag(std::clamp(v, int(Drop), int(Left))); });
+    offers.number("checkdeck/window_own_frame", [&o] { return int(o.window.movable()); });
+    offers.number("checkdeck/window_drag", [&o] { return o.window.hold(); }, [&o](int v) { o.window.drag(std::clamp(v, int(Drop), int(Left))); });
     offers.number("checkdeck/keyboard", [&o] { return int(o.window.hasKeys()); }, [&o](int v) { o.window.takeKeys(v != 0); });
     offers.text("checkdeck/edit_state", [&o]() -> const std::string & { return o.editor.state(); });
     offers.written("checkdeck/edit", [&o](const char *text, int at, int n) {        // see Editor.h

@@ -88,6 +88,6 @@ struct Desk : Sim {
         {[](int v) { did += "phone " + std::to_string(v); }, [] { did += "code"; },
          [](double x, double y) { did += "click " + std::to_string(int(x * 100)) + " " + std::to_string(int(y * 100)); }, [] { did += "end"; }}};
     Actions actions{list, look, session, window, settings, hangar};
-    Offered offered{list, look, settings, session, actions, editor, checker, window, inside, "v1"};
+    Offered offered{list, look, settings, session, actions, editor, checker, window, "v1"};
     MadeUpOffers offers;
 };

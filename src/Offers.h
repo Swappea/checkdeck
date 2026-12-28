@@ -4,7 +4,6 @@
 #include "Actions.h"
 #include "Checker.h"
 #include "Editor.h"
-#include "TwoWindows.h"
 
 #include <functional>
 #include <string>
@@ -35,7 +34,6 @@ struct Offered {
     Editor &editor;
     Checker &checker;
     ChecklistWindow &window;
-    InsideWindow &inside;
     std::string version;
 };
 void offerAll(Offers &offers, Offered &o);        // o has to stay as long as they do
