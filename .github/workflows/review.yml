@@ -31,7 +31,7 @@ jobs:
       - name: Test with memory and undefined behaviour checked
         run: |
           g++ -std=c++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -D_GLIBCXX_ASSERTIONS -Isrc \
-            tests/tests.cpp src/Checklist.cpp src/Edit.cpp src/Eye.cpp src/Import.cpp src/Link.cpp src/Phone.cpp src/Settings.cpp -o build/careful
+            tests/tests.cpp src/Checklist.cpp src/Edit.cpp src/Eye.cpp src/Import.cpp src/Link.cpp src/Livery.cpp src/Phone.cpp src/Settings.cpp -o build/careful
           build/careful && build/careful checklists/*.txt
       - name: clang-tidy
         if: always()

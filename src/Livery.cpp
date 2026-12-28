@@ -54,7 +54,7 @@ const std::set<std::string> kNoAirline = {
 
 std::set<std::string> wordsOf(const std::string &name) {
     std::string text = withoutBrackets(name) + " ", part, word;
-    for (const char *by : {" by ", " By "}) text = text.substr(0, text.find(by)) + " ";
+    for (const char *by : {" by ", " By "}) if (const auto at = text.find(by); at != std::string::npos) text.replace(at, std::string::npos, " ");
     std::set<std::string> out;
     for (char c : text) {
         if (c != ' ' && c != '_') { part += c; continue; }

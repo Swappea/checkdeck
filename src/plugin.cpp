@@ -1475,7 +1475,7 @@ void listFiles() {
     others += "]";
     std::error_code ec;
     files = "[";
-    struct One { std::string start; int liveries; };
+    struct One { std::string start; int liveries = 0; };
     std::map<std::string, One> found;
     std::vector<std::string> order;
     std::set<std::string> usable;
