@@ -12,6 +12,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `src/Edit.*`: changes to a checklist file, line by line, so that comments and everything else in it stay.
 - `src/Import.*`: makes a checklist out of one for Xchecklist.
 - `src/Link.*`: which dataref is most likely the switch that was moved.
+- `src/Livery.*`: which checklist a livery uses, and which liveries have a similar name.
 - `src/Phone.*`: the small web server for a phone or a browser, with its own thread. Off until the pilot turns it on. No X-Plane in it: its thread must never call X-Plane.
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/plugin.cpp`: everything that touches X-Plane.
@@ -35,5 +36,7 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - To try other screens, let X-Plane run in a window and change that window's size. X-Plane lowers its own text size in a small one. Its size and `pixel_multiplier` are in its preferences, which it writes when it quits.
 - X-Plane's own keys stop working while a page has the keyboard: only take it for a text field, and give it back.
 - A click in the page already gives it the keyboard. `XPLMTakeKeyboardFocus` after that takes the focus from the browser: typing still works, but the text cursor and the outline are gone. Focus set by a script does not show this; it takes real clicks.
+- `XPLM_MSG_LIVERY_LOADED` comes once for each change, after the aircraft and after a new flight, some seconds after the command for a livery X-Plane has not shown yet. `acf_livery_path` is empty for the own paint, and slow: read it only then.
+- Aircraft in one folder share their liveries: links are kept per `.acf` and looked up for all of them.
 - Nothing secret in a dataref: X-Plane's web server shows all of them to every web page open on the PC. The windows get the key and the code in their address.
 - The editor writes somebody's own file. Never write one that does not read back, and never over a file that changed since it was read.

@@ -51,11 +51,12 @@ jobs:
           cp checklists/*.txt corpus/
           printf 'sw_checklist:A:B\nsw_itemvoid:H\nsw_item:a|b:(c/d:1)&&(e/f:>2)\nsw_item:x:{y/z}\n' > corpus/xchecklist
           printf 'POST /do HTTP/1.1\r\nHost: 127.0.0.1:8790\r\nX-CheckDeck-Code: ABCD-EF23\r\nContent-Length: 8\r\n\r\ntoggle 3' > corpus/asked
+          printf '(PW+NEO LR) Air One (EI-KDG) by somebody (x443)\n[IAE] Air One EI-KDA\nlivery\ta.acf\tAir One\tOutput/CheckDeck/a.txt\n' > corpus/liveries
           for change in "item 1" "add 0 -1" "move 2 1" "remove 0" "list 0" "move_list 0 1" "about" "heading 1"; do
             { printf '%s\nname: x\n.\n' "$change"; cat checklists/Cessna_172SP.txt; } > "corpus/$change"
           done
           clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Isrc \
-            tests/fuzz.cpp src/Checklist.cpp src/Edit.cpp src/Import.cpp src/Phone.cpp src/Settings.cpp -o build/fuzz
+            tests/fuzz.cpp src/Checklist.cpp src/Edit.cpp src/Import.cpp src/Livery.cpp src/Phone.cpp src/Settings.cpp -o build/fuzz
           build/fuzz -max_total_time=60 -max_len=20000 -print_final_stats=1 corpus
 
   windows:

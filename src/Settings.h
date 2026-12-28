@@ -2,6 +2,9 @@
 #pragma once
 #include <map>
 #include <string>
+#include <utility>
+
+using Links = std::map<std::pair<std::string, std::string>, std::string>;    // {my.acf, the livery's folder}: its checklist. No folder: the aircraft's own paint
 
 struct Settings {
     int selfTick = 0;              // items tick when the aircraft shows them done
@@ -18,6 +21,7 @@ struct Settings {
     int outLeft = 0, outTop = 0, outRight = 0, outBottom = 0;   // and outside, in pixels
 
     std::map<std::string, std::string> used;   // the checklist picked for an aircraft: my.acf, its file
+    Links links;                               // and for some of its liveries, see Livery.h
 
     bool operator==(const Settings &o) const { return text() == o.text(); }
     std::string text() const;

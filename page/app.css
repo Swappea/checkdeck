@@ -244,7 +244,59 @@ footer button:hover:enabled { background: var(--lift); }
 #word button { flex: none; min-height: 2.2em; padding: 0 1em; border-radius: 1.1em; background: var(--edge); }
 @media (max-width: 440px) { .field { grid-template-columns: minmax(0, 1fr); } .field small { grid-column: 1; } }
 #title:disabled { opacity: 1; }
-.file { grid-template-columns: 1.6em minmax(0, 1fr) auto; min-height: 3.5em; }
+.file { grid-template-columns: minmax(0, 1fr) auto; min-height: 3.5em; margin-bottom: 6px; padding-left: 0; }
+.use { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); align-items: center; gap: .85em; min-height: 3.5em; padding: .3em 0 .3em .75em; border-radius: 14px; font-weight: inherit; text-align: left; }
+.use:active { transform: none; }
 .file div small { display: block; margin-top: .15em; font-size: .84em; white-space: normal; overflow-wrap: anywhere; }
 .file b { display: block; }
 .file .bad { color: var(--ring); }
+.many { min-height: 2.3em; padding: 0 .9em; border-radius: 1.2em; background: var(--card); font-size: .9em; font-weight: 400; white-space: nowrap; }
+.file:hover .many, .file.here .many { background: var(--edge); }
+.file .many:hover { background: var(--press); }
+
+/* The livery: which checklist it uses, on the main view and on top of the checklists */
+.uses { flex: none; display: flex; align-items: center; gap: .8em; width: calc(100% - 2 * var(--gap)); min-height: 3.2em; margin: 0 var(--gap) 8px; padding: .4em .9em .4em .5em; border-radius: 14px; background: var(--card); text-align: left; }
+button.uses:hover { background: var(--lift); }
+.uses.plain { width: auto; margin: 0 0 8px; }
+.uses div { flex: 1; min-width: 0; }
+.uses b { display: block; font-size: .95em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uses small { display: block; margin-top: .1em; color: var(--soft); font-size: .84em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uses > svg { flex: none; width: 1.3em; height: 1.3em; color: var(--soft); }
+.uses.plain small { white-space: normal; }
+.pic { position: relative; flex: none; display: grid; place-items: center; width: 4.1em; height: 2.5em; border-radius: 8px; overflow: hidden; background: var(--ink); color: var(--edge); }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; object-fit: cover; }
+.pic.there img { opacity: 1; }
+.pic.there svg { opacity: 0; }
+#offer { flex: none; margin: 0 var(--gap) 8px; padding: .75em .8em .8em 1em; border-radius: 16px; background: var(--lift); box-shadow: inset 0 0 0 2px var(--ring); }
+#offer .in { display: flex; align-items: center; gap: .9em; }
+#offer .in div { flex: 1; min-width: 0; }
+#offer b { display: block; overflow-wrap: anywhere; }
+#offer small { display: block; color: #c5cdd2; font-size: .88em; }
+#offer .btn { display: flex; gap: 8px; margin-top: .7em; }
+#offer .btn button { flex: 1; min-height: 2.5em; border-radius: 1.25em; background: var(--edge); }
+#offer .btn .go { background: var(--press); font-weight: 700; }
+#offer .btn .go:hover { background: var(--press-over); }
+
+/* Stays on top while the list goes by behind it */
+.find { position: sticky; z-index: 1; top: -2px; display: block; margin: -2px 0 0; padding: 2px 0 8px; background: linear-gradient(var(--panel) 85%, transparent); }
+.find svg { position: absolute; left: .85em; top: calc(.75em + 2px); width: 1.3em; height: 1.3em; color: var(--soft); }
+.find input { display: block; width: 100%; height: 2.8em; padding: 0 1em 0 2.7em; border: 0; border-radius: 14px; background: var(--card); color: var(--text); font: inherit; box-shadow: inset 0 0 0 2px rgba(124, 195, 228, 0); transition: box-shadow 100ms linear; -webkit-user-select: text; user-select: text; caret-color: #fff; cursor: default; }
+.find input:focus { outline: none; box-shadow: inset 0 0 0 2px rgba(124, 195, 228, 1); transition: box-shadow 140ms linear 220ms; }
+.find input::placeholder { color: #8b969d; }
+.found-all { width: 100%; min-height: 2.6em; margin: 0 0 6px; border-radius: 14px; background: var(--lift); }
+.found-all:hover { background: var(--edge); }
+.liv { display: grid; grid-template-columns: 1.6em 4.1em minmax(0, 1fr); align-items: center; gap: .85em; width: 100%; min-height: 3.7em; padding: .35em .9em .35em .75em; border-radius: 14px; text-align: left; }
+.liv[data-edit=rest] { grid-template-columns: 1.6em minmax(0, 1fr); }
+.liv:hover { background: var(--card); }
+.liv.here { background: var(--lift); }
+.liv b { display: block; font-weight: 400; overflow-wrap: anywhere; }
+.liv.on b { font-weight: 700; }
+.liv small { display: block; margin-top: .1em; color: var(--soft); font-size: .84em; }
+.liv small:empty { display: none; }
+.liv.here small { color: #c5cdd2; }
+.sq { display: grid; place-items: center; width: 1.55em; height: 1.55em; border-radius: .45em; box-shadow: inset 0 0 0 2px var(--edge); }
+.sq svg { width: 1.1em; height: 1.1em; stroke-width: 3.4; opacity: 0; }
+.on .sq { background: var(--press); box-shadow: none; }
+.on .sq svg { opacity: 1; }
+.set small { display: block; margin-top: .1em; color: var(--soft); font-size: .84em; }
+.uses + .hint, #liveries .hint { margin: .5em .75em .6em; }

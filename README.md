@@ -54,9 +54,22 @@ Such a file does not say where the controls are. Press the section's name in the
 
 Every change is saved at once into the checklist file, and **Undo** takes it back. Before the first change, a copy goes beside the file with `.bak` at the end.
 
+## A checklist for each airline
+
+An airline's own checklist can come up with its liveries. Where the aircraft has liveries, a line on the main view shows the one you are flying and the checklist it uses. Press it:
+
+1. **New checklist**, as a copy of the one in use, makes the airline's own. Under **Which livery should use it?** choose **Only this one**.
+2. Press the button to the right of a checklist, such as **Choose liveries**, and tick every livery that should use it. Those with a similar name come first. Type in the search box to find more, and tick all that were found with one press.
+
+Every other livery keeps the aircraft's own checklist. **Any other livery**, on top of that list, says which one that is.
+
+When you change the livery, its checklist comes by itself. With ticks in the one you are using, CheckDeck asks first, and nothing is lost until you press **Change**. A new flight starts with the livery's own.
+
+What you choose counts for all the aircraft in one folder, as they share their liveries. If a checklist is deleted or a livery's folder renamed, that livery goes back to the aircraft's own.
+
 ## Checklist files
 
-CheckDeck takes the one picked under **Checklists**, or else the first of these that exists:
+CheckDeck takes the one chosen for the livery, then the one picked under **Checklists**, or else the first of these that exists:
 
 1. `<aircraft folder>/<name>_checkdeck.txt`, where `<name>.acf` is the aircraft. For folders with more than one aircraft in them.
 2. `<aircraft folder>/checkdeck.txt`
@@ -64,7 +77,7 @@ CheckDeck takes the one picked under **Checklists**, or else the first of these 
 4. `Output/CheckDeck/<name>.txt`, then any other `.txt` in there with the aircraft on its `aircraft:` line.
 5. The same in `Resources/plugins/CheckDeck/checklists/`. These come with CheckDeck, and an update replaces them. Change one in the window and your own copy goes to `Output/CheckDeck`, which no update touches.
 
-In Settings you can put CheckDeck's folders before the aircraft's; that also forgets what you picked for this aircraft. After changing a file, press **Settings > Read the file again**.
+In Settings you can put CheckDeck's folders before the aircraft's; that also forgets what you picked for this aircraft, but not what you chose for its liveries. After changing a file, press **Settings > Read the file again**.
 
 **When something does not fit.** A line CheckDeck cannot read costs that line, not the checklist. The same goes for a dataref the aircraft does not have, after an update of the aircraft for instance: the item gets an orange sign and does not tick itself, you tick it by hand, and everything else works as before. The line **needs a look** above the items tells what is wrong; the names of missing datarefs are also in X-Plane's Log.txt. What CheckDeck cannot notice is a dataref that is still there and now means something else.
 
@@ -157,6 +170,8 @@ The everyday ones come first in X-Plane's list, the others are in groups below t
 | **Checklist** | |
 | `checklist/reset` | Reset the whole checklist, without asking |
 | `checklist/reload` | Read the checklist file again |
+| `checklist/change` | Change to the checklist this livery uses, when CheckDeck asks |
+| `checklist/stay` | Stay with this one, when CheckDeck asks |
 | `checklist/self_tick` | Turn ticking by itself on or off |
 | `checklist/auto_next` | Turn going on to the next section by itself on or off |
 | **Window** | |
@@ -190,6 +205,10 @@ All start with `checkdeck/`. "Write" ones can be set. DataRefTool lists them too
 | `toggle` | int, write | Write an item's number to tick or untick it |
 | `reset_section` | int, write | Write a section's number to reset it |
 | `name`, `file`, `note` | text | The checklist's name and file, or what is wrong |
+| `livery` | text | The livery's folder; empty for the aircraft's own paint |
+| `livery_offer` | text | The name of the checklist this livery uses, while CheckDeck asks whether to change to it; otherwise empty |
+| `livery_info` | text | The livery, its picture and how many there are, as JSON |
+| `editing` | int, write | 1 while the window has a checklist open to change it: no other one comes until then |
 | `revision` | int | Goes up each time a file is read or changed |
 | `edit` | text, write | A change to the checklist, as the window sends them; `src/Edit.h` lists them. Needs the key in `Output/preferences/CheckDeck.key`: X-Plane's web server lets any web page write datarefs, and this one writes a file |
 | `edit_state` | text | What became of the last change, and the checklists there are for the aircraft, as JSON |

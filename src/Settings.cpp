@@ -29,16 +29,22 @@ std::string Settings::text() const {
     std::string out;
     for (const auto &s : kSettings) out += std::string(s.name) + " " + std::to_string(this->*s.value) + "\n";
     for (const auto &u : used) out += "use\t" + u.first + "\t" + u.second + "\n";
+    for (const auto &l : links) out += "livery\t" + l.first.first + "\t" + l.first.second + "\t" + l.second + "\n";
     return out;
 }
 
 void Settings::read(const std::string &text) {
     std::istringstream in(text);
     for (std::string line; std::getline(in, line);) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
+        while (!line.empty() && line.back() == '\r') line.pop_back();
         const auto tab = line.find('\t', 4);
         if (line.compare(0, 4, "use\t") == 0 && tab != std::string::npos && tab > 4 && tab + 1 < line.size()) {
             used[line.substr(4, tab - 4)] = line.substr(tab + 1);
+            continue;
+        }
+        if (line.compare(0, 7, "livery\t") == 0) {
+            const auto a = line.find('\t', 7), b = a == std::string::npos ? a : line.find('\t', a + 1);
+            if (b != std::string::npos && a > 7 && b + 1 < line.size()) links[{line.substr(7, a - 7), line.substr(a + 1, b - a - 1)}] = line.substr(b + 1);
             continue;
         }
         std::istringstream words(line);

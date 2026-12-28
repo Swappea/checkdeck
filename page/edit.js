@@ -12,6 +12,7 @@ var CheckDeckEditor = function (app) {
   var from = "empty", called = "My checklist";                   // and these: buildNew
   var tour = false, mine = "mine";       // showing one place after the other, and where to look from then: see eyeCard
   var queue = [], busy = null, id = Math.floor(Date.now() / 1000) % 1000000000;
+  var about = "", query = "", only = false;                       // the checklist whose liveries are on show, what is searched, and buildNew: for this livery only
   var refused = 0, picked = "", picking = false, wordTimer = 0;       // picking: it was this page that asked
 
   function state() { return app.state(); }
@@ -31,6 +32,7 @@ var CheckDeckEditor = function (app) {
     if (!text) { busy = null; pump(); return; }
     busy.id = ++id;
     busy.file = state().file;
+    busy.edits = !/^(use|link|unlink|others|undo_links|create|files|liveries)\b/.test(text);      // the others are meant to bring another file
     if (!app.deck().edit(id, text)) { busy = null; queue = []; word("X-Plane is not there. That was not saved.", true); }
   }
   // Called whenever the plugin has something new.
@@ -44,7 +46,7 @@ var CheckDeckEditor = function (app) {
       else {
         if (e.section >= 0) { section = e.section; }
         if (e.item >= 0) { item = e.item; }
-        if (state().file !== done.file) { word("Saved as your own copy. The one that came with CheckDeck stays as it was."); }
+        if (state().file !== done.file && done.edits) { word("Saved as your own copy. The one that came with CheckDeck stays as it was."); }
         if (done.then) { done.then(e); }
       }
       pump();
@@ -315,28 +317,63 @@ var CheckDeckEditor = function (app) {
     c = card("Where should it live?", where === "aircraft" ? "In the aircraft's folder: it goes along when you copy or share the aircraft." : "With CheckDeck, in Output/CheckDeck: it stays when you update the aircraft or CheckDeck.");
     c.appendChild(pick("where", [["aircraft", "Aircraft's folder"], ["checkdeck", "CheckDeck's folder"]], where));
     main.appendChild(c);
+    if (liveries().length) {
+      var mine = !!own();
+      c = card("Which livery should use it?", mine || only ? "“" + app.liveryName(flying()) + "”, the one you are flying. You can choose more afterwards, under Checklists." : "Every livery that has no checklist of its own.");
+      if (!mine) { c.appendChild(pick("only", [["", "All liveries"], ["1", "Only this one"]], only ? "1" : "")); }
+      main.appendChild(c);
+    }
     var f = document.getElementById("tools");
     f.textContent = "";
     f.appendChild(button("Not now", some ? "files" : "leave"));
     f.appendChild(button("Make it", "create", "go"));
   }
 
+  // ---- checklists, and which livery uses which ----
+
+  function flying() { return (state().livery || {}).name || ""; }
+  function liveries() { return edited().liveries || []; }
+  function fileCalled(name) { return (edited().files || []).filter(function (f) { return f.file === name; })[0]; }
+  function nameOf(f) { return f.name || "Without a name"; }
+  // The checklist this livery has for itself, if it has one.
+  function own() { var l = liveries().filter(function (x) { return x.name === flying(); })[0]; return l ? l.file : ""; }
+  function usedBy(f) {
+    var some = f.liveries === 1 ? "1 livery" : f.liveries + " liveries";
+    return !f.aircrafts ? f.liveries ? some : "Choose liveries" : f.liveries ? some + " and all others" : liveries().some(function (l) { return l.file; }) ? "All others" : "All liveries";
+  }
+
   // The checklists there are for this aircraft: press one to use it.
   function buildFiles(main) {
-    var all = edited().files || [];
-    main.appendChild(make("p", "hint", all.length ? "Press the one you want to use. CheckDeck remembers it for this aircraft." : "There is none for this aircraft yet."));
+    var all = edited().files || [], painted = liveries().length > 0;
+    if (painted) {
+      var l = state().livery || {}, top = make("div", "uses plain"), words = make("div");
+      top.appendChild(app.picture(l.picture));
+      words.appendChild(make("b", "", app.liveryName(l.name)));
+      words.appendChild(make("small", "", "You are flying this livery"));
+      top.appendChild(words);
+      main.appendChild(top);
+    }
+    main.appendChild(make("p", "hint", !all.length ? "There is none for this aircraft yet." :
+      own() ? "Press the one this livery should use. Press its button to choose the liveries for it." :
+        "Press the one you want to use. CheckDeck remembers it for this aircraft." + (painted ? " Press its button to choose the liveries for it." : "")));
     all.forEach(function (x, k) {
-      var b = make("button", "entry file" + (x.used ? " here" : "")), left = make("div");
+      var line = make("div", "entry file" + (x.used ? " here" : "")), b = make("button", "use"), left = make("div");
       b.dataset.edit = "use_file";
       b.dataset.value = k;
       b.setAttribute("aria-pressed", x.used);
       paint(b, svg('<circle cx="12" cy="12" r="9"/>' + (x.used ? '<circle cx="12" cy="12" r="4.2" fill="currentColor"/>' : "")));
-      left.appendChild(make("b", "", x.name || "Without a name"));
+      left.appendChild(make("b", "", nameOf(x)));
       left.appendChild(make("small", "", x.file));
       if (x.error) { left.appendChild(make("small", "bad", "Has a mistake: " + x.error)); }
       b.appendChild(left);
-      b.appendChild(make("small", "", x.used ? "In use" : x.items === 1 ? "1 item" : x.items + " items"));
-      main.appendChild(b);
+      line.appendChild(b);
+      if (painted) {
+        var many = button(usedBy(x), "liveries", "many");
+        many.dataset.value = k;
+        many.title = "Choose the liveries for this checklist";
+        line.appendChild(many);
+      } else { line.appendChild(make("small", "", x.used ? "In use" : x.items === 1 ? "1 item" : x.items + " items")); }
+      main.appendChild(line);
     });
     var f = document.getElementById("tools");
     f.textContent = "";
@@ -344,7 +381,90 @@ var CheckDeckEditor = function (app) {
     f.appendChild(button("Done", "leave", "go"));
   }
 
-  var PAGES = { edit: buildList, "edit-lists": buildLists, "edit-item": buildItem, "edit-list": buildListForm, "edit-about": buildAbout, "edit-new": buildNew, "edit-files": buildFiles };
+  // The liveries for one checklist. Each tick is saved at once.
+  function buildLiveries(main) {
+    if (!fileCalled(about)) { app.show("edit-files"); return; }
+    if (liveries().length > 9) {
+      var find = make("label", "find"), i = make("input");
+      paint(find, svg('<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>'));
+      i.type = "text"; i.value = query; i.placeholder = "Search " + (liveries().length - 1) + " liveries"; i.dataset.field = "find";
+      i.setAttribute("aria-label", "Search the liveries");
+      i.spellcheck = false; i.autocomplete = "off"; i.maxLength = 80;
+      find.appendChild(i);
+      main.appendChild(find);
+    }
+    var list = make("div");
+    list.id = "liveries";
+    main.appendChild(list);
+    fillLiveries();
+    bar(main, "files", []);
+    document.querySelector("#tools [data-edit=undo]").dataset.edit = "undo_links";
+  }
+  function liveryRow(act, value, name, path) {
+    var b = button("", act, "liv"), box = make("span", "sq"), words = make("div");
+    paint(box, svg('<path d="M5 12.5l5 5L19.5 7"/>'));
+    b.appendChild(box);
+    if (path !== null) { b.appendChild(app.picture(path)); }
+    words.appendChild(make("b", "", name));
+    words.appendChild(make("small"));
+    b.appendChild(words);
+    b.dataset.value = value;
+    b.setAttribute("role", "checkbox");
+    return b;
+  }
+  // Every word that is typed has to be in the name.
+  function matching() {
+    var words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return liveries().filter(function (l) { var n = app.liveryName(l.name).toLowerCase(); return words.every(function (w) { return n.indexOf(w) >= 0; }); });
+  }
+  function fillLiveries() {
+    var list = document.getElementById("liveries"), some = matching(), asked = !!query.trim();
+    list.textContent = "";
+    function group(title, rows) {
+      if (!rows.length) { return; }
+      if (title) { list.appendChild(make("h2", "heading", title)); }
+      rows.forEach(function (l) { list.appendChild(liveryRow("livery", liveries().indexOf(l), app.liveryName(l.name), l.picture)); });
+    }
+    if (asked) {
+      if (!some.length) { list.appendChild(make("p", "hint", "No livery has that in its name.")); return; }
+      list.appendChild(button("", "all_found", "found-all"));
+      group("", some);
+    } else {
+      var near = some.filter(function (l) { return l.near; });
+      list.appendChild(liveryRow("rest", "", "Any other livery", null)).lastChild.lastChild.textContent = "Every one without a checklist of its own";
+      group("Similar name", near);
+      group(near.length ? "All others" : "Liveries", some.filter(function (l) { return !l.near; }));
+    }
+    drawLiveries();
+  }
+  // Ticks come and go without building the page again: nothing moves, and no picture blinks.
+  function drawLiveries() {
+    var mine = fileCalled(about), all = liveries(), some = matching(), u = document.querySelector("#tools [data-edit=undo_links]");
+    if (u) { u.disabled = !edited().undo_links; }
+    if (!mine) { return; }
+    document.querySelectorAll("#liveries .liv").forEach(function (b) {
+      var l = all[+b.dataset.value], rest = b.dataset.edit === "rest", on = rest ? mine.aircrafts : !!l && l.file === about;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", on);
+      if (rest || !l) { return; }
+      var now = l.name === flying(), other = l.file && !on ? fileCalled(l.file) : null;
+      b.classList.toggle("here", now);
+      b.lastChild.lastChild.textContent = [now && "You are flying this one", other && "Uses " + nameOf(other)].filter(Boolean).join(". ");
+    });
+    var f = document.querySelector("#liveries .found-all");
+    if (f) { f.textContent = (some.every(function (l) { return l.file === about; }) ? "Untick " : "Tick ") + (some.length === 1 ? "the one found" : "all " + some.length + " found"); }
+  }
+  // After a change of who uses what: say so when it changed what is on show.
+  function relinked(before) {
+    if (state().file !== before) { section = 0; item = -1; word("“" + state().name + "” is in use now, for the livery you are flying."); }
+    else if (state().livery_offer) { word("There are ticks in “" + state().name + "”, so it stays for now. The main view asks before it changes."); }
+  }
+  function linkThem(some, on) {
+    var before = state().file, file = about;
+    ask(function () { return (on ? "link " : "unlink ") + file + some.map(function (l) { return "\n=" + l.name; }).join(""); }, function () { relinked(before); });
+  }
+
+  var PAGES = { edit: buildList, "edit-lists": buildLists, "edit-item": buildItem, "edit-list": buildListForm, "edit-about": buildAbout, "edit-new": buildNew, "edit-files": buildFiles, "edit-liveries": buildLiveries };
   var TITLES = { "edit-lists": "Edit sections", "edit-item": "Item", "edit-list": "Section", "edit-about": "Name and choices", "edit-new": "New checklist", "edit-files": "Checklists" };
 
   // What is typed must survive a page that is built again under it.
@@ -352,6 +472,7 @@ var CheckDeckEditor = function (app) {
     var f = document.activeElement, was = f && f.dataset && f.dataset.field ? { name: f.dataset.field, text: f.value, a: f.selectionStart, b: f.selectionEnd } : null, top = main.scrollTop;
     main.textContent = "";
     if ((view === "edit-files" || view === "edit-new") && shownView !== view) { ask(function () { return "files"; }); }
+    if (view === "edit-liveries" && shownView !== view) { ask(function () { return "liveries " + about; }); }
     shownView = view;
     if (view === "edit-item" && !thing()) { app.show("edit"); return; }
     PAGES[view](main);
@@ -364,8 +485,9 @@ var CheckDeckEditor = function (app) {
   }
   var shownView = "", shown = "", wanted = "";            // the step the page stood at, and the field to type in on the next page
 
-  function key() { var e = edited(); return [refused, section, item, use, typing, where, from, tour, mine, JSON.stringify(e.others), app.view() === "edit-files" && JSON.stringify(e.files), e.undo, e.pick.step, e.watch.step, e.watch.count, state()["settings/self_tick"]].join(); }
+  function key() { var e = edited(); return [refused, section, item, use, typing, where, from, tour, mine, JSON.stringify(e.others), app.view() === "edit-files" && JSON.stringify([e.files, state().livery]), app.view() === "edit-liveries" && about + JSON.stringify(liveries().map(function (l) { return [l.name, l.near]; })), only, own(), e.undo, e.pick.step, e.watch.step, e.watch.count, state()["settings/self_tick"]].join(); }
   function draw() {
+    if (app.view() === "edit-liveries") { drawLiveries(); return; }
     var l = document.querySelector('[data-edit="try"]');
     if (l) { l.textContent = state().look_at === item ? "Look back" : "Look at it"; }
     var n = document.querySelector("[data-met]"), met = state().met[item];
@@ -376,6 +498,7 @@ var CheckDeckEditor = function (app) {
 
   function save(f) {
     var name = f.dataset.field, text = clean(f.value);
+    if (name === "find") { return; }
     if (name === "new_name") { called = text; return; }
     if (name === "text" || name === "action" || name === "panel") {
       ask(function () {
@@ -487,15 +610,30 @@ var CheckDeckEditor = function (app) {
       var f = edited().files[k];
       if (f.used) { return; }
       DO.quiet();
-      ask(function () { return "use " + f.file; }, function () { section = 0; item = -1; word("“" + f.name + "” is in use now."); });
+      var mine = !!own();
+      ask(function () { return "use " + f.file; }, function () { section = 0; item = -1; word("“" + nameOf(f) + "” is in use now" + (mine ? ", for this livery." : ".")); });
     },
+    liveries: function (k) { about = edited().files[k].file; query = ""; app.show("edit-liveries"); },
+    livery: function (k) { var l = liveries()[k]; linkThem([l], l.file !== about); },
+    all_found: function () {
+      var some = matching(), on = !some.every(function (l) { return l.file === about; });
+      linkThem(some.filter(function (l) { return (l.file === about) !== on; }), on);
+    },
+    rest: function () {
+      var before = state().file, file = about;
+      if (fileCalled(about).aircrafts) { word("Some checklist has to be for the others. Open the one it should be, and tick this there."); return; }
+      ask(function () { return "others " + file; }, function () { relinked(before); });
+    },
+    undo_links: function () { var before = state().file; ask(function () { return "undo_links"; }, function () { document.getElementById("word").hidden = true; relinked(before); }); },
+    only: function (v) { only = !!v; app.draw(); },
     create: function () {
-      ask(function () { return "create " + where + " " + from + "\n" + called; }, function () {
+      var one = only || !!own();
+      ask(function () { return "create " + where + " " + from + "\n" + called + (one ? "\nlivery" : ""); }, function () {
         section = 0; item = -1;
         var made = edited().made || [0, 0, 0], brought = from !== "copy" && from !== "empty";
         app.show(from === "empty" ? "edit" : "edit-lists");
         word(brought ? made[0] + " items, " + made[1] + " linked to the aircraft." + (made[2] ? " " + made[2] + " had conditions CheckDeck cannot use: tick those by hand." : "") : "“" + state().name + "” is made, and in use.");
-        from = "empty"; called = "My checklist";
+        from = "empty"; called = "My checklist"; only = false;
       });
     },
     where: function (v) { where = v; app.draw(); },
@@ -544,6 +682,11 @@ var CheckDeckEditor = function (app) {
     flush();
     var r = b.closest(".row"), v = b.dataset.value !== undefined ? b.dataset.value : r ? +r.dataset.k : undefined;
     DO[b.dataset.edit](v, b);
+  });
+  document.addEventListener("input", function (e) {
+    if (e.target.dataset.field !== "find") { return; }
+    query = e.target.value;
+    fillLiveries();
   });
   document.addEventListener("change", function (e) { if (e.target.dataset.field) { save(e.target); } });
   document.addEventListener("focusout", function (e) { if (e.target.dataset && e.target.dataset.dirty) { delete e.target.dataset.dirty; save(e.target); } });
@@ -630,7 +773,7 @@ var CheckDeckEditor = function (app) {
 
   return {
     is: function (view) { return !!PAGES[view]; },
-    title: function (view) { return TITLES[view] || (here() ? here().name : ""); },
+    title: function (view) { var f = view === "edit-liveries" && fileCalled(about); return f ? "Liveries for " + nameOf(f) : TITLES[view] || (here() ? here().name : ""); },
     addSection: function () { DO.add_list(); },
     begin: function () { section = Math.max(0, state().section); item = -1; },
     leave: function () { DO.leave(); },

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<!-- Nothing but our own files, and X-Plane on this PC. A phone gets this page from the plugin, which allows it less. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self' file:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<!-- Nothing but our own files, X-Plane on this PC, and X-Plane's own small pictures of the liveries. A phone gets this page from the plugin, which allows it less. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file:; font-src 'self' file:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <title>CheckDeck</title>
 <link rel="stylesheet" href="app.css">
 </head>
@@ -37,6 +37,8 @@
     <button type="button" data-open="edit-files" role="menuitem"><span>Checklists</span><small>Pick or make one</small></button>
   </div>
 </header>
+<button type="button" id="uses" class="uses" title="Choose the checklist for this livery" hidden></button>
+<section id="offer" aria-label="Another checklist for this livery" hidden></section>
 <div id="choices" class="pick" hidden></div>
 <main id="view" tabindex="-1"></main>
 <footer aria-label="This item">

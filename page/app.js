@@ -8,18 +8,21 @@
   var TICK = "<i>" + svg('<path d="M5 12.5l5 5L19.5 7"/>') + "</i>";
   var RING = svg('<circle class="rail" cx="12" cy="12" r="9.5"/><circle class="arc" cx="12" cy="12" r="9.5" pathLength="100"/><path class="tick" d="M8 12.3l2.8 2.8L16 9.5"/>');
   var WARN = svg('<path d="M12 4.6L20.6 19.4H3.4z"/><path d="M12 10.4v4M12 16.9v.1"/>');
-  // [name, what it does, the choices; none means on or off]
+  var GO = svg('<path d="M9.5 6l6 6-6 6"/>');
+  var PLANE = svg('<path d="M12 3.500c.9 0 1.400 1 1.400 2.300v4l6.600 4.200v1.700l-6.600-2v4l2 1.500v1.300l-3.400-1-3.400 1v-1.300l2-1.500v-4l-6.600 2v-1.700l6.600-4.200v-4c0-1.300.5-2.300 1.400-2.300z"/>');
+  // [name, what it does, the choices; none means on or off, more to say where there are liveries]
   var SETTINGS = [
     ["self_tick", "Tick items when the aircraft shows them done"],
     ["auto_next", "After the last item, go to the next section"],
     ["open_with_aircraft", "Open this window with the aircraft"],
     ["look_back_seconds", "In flight, look back after", [[3, "3 s"], [5, "5 s"], [10, "10 s"], [0, "Never"]]],
     ["text_size", "Text size", [[0, "Small"], [1, "Medium"], [2, "Large"]]],
-    ["aircraft_folder_first", "Look for a checklist first in", [[1, "Aircraft"], [0, "CheckDeck"]]],
+    ["aircraft_folder_first", "Look for a checklist first in", [[1, "Aircraft"], [0, "CheckDeck"]], "Liveries keep the checklist you chose for them"],
     ["own_frame", "Window frame", [[1, "None"], [0, "X-Plane's"]]]
   ];
   var REMOTE = ["self_tick", "auto_next", "look_back_seconds", "text_size"];         // the ones that make sense out there
   var deck, state = { status: "waiting" };
+  var told = null;                                // whether the plugin knows that a checklist is being edited
   var finished = false;                           // the section on show: then the buttons go to another one
   var view = "list", page = "", sections = [], built = "", seen = -1;
   var away = location.hash === "#outside";       // in the window outside X-Plane
@@ -221,7 +224,9 @@
     SETTINGS.forEach(function (x) {
       if (x[0] === "own_frame" && !ours || remote && REMOTE.indexOf(x[0]) < 0) { return; }
       var line = make("div", "set"), pick = make(x[2] ? "div" : "button", x[2] ? "pick" : "switch");
-      line.appendChild(make("span", "", x[1]));
+      var words = make("span", "", x[1]);
+      if (x[3] && liveries()) { words.appendChild(make("small", "", x[3])); }
+      line.appendChild(words);
       (x[2] || []).forEach(function (o) {
         var b = make("button", "", o[1]);
         b.dataset.setting = x[0];
@@ -311,6 +316,57 @@
     main.appendChild(m);
   }
 
+  // ---- the livery ----
+
+  function liveries() { return state.livery ? state.livery.liveries : 0; }
+  function liveryName(name) { return name || "The aircraft's own paint"; }
+  // X-Plane's picture of it, from the livery's folder. Without one, or when it does not load, a plain aircraft.
+  function picture(path) {
+    var box = make("span", "pic"), i;
+    paint(box, PLANE);
+    if (!path) { return box; }
+    i = make("img");
+    i.alt = "";
+    i.loading = "lazy";
+    i.onload = function () { box.classList.add("there"); };
+    i.src = (/^([a-z]:)?\//i.test(path) ? "file:///" : "../../../../") + path.replace(/^\//, "").split("/").map(function (p, k) { return !k && /^[a-z]:$/i.test(p) ? p : encodeURIComponent(p); }).join("/");
+    box.appendChild(i);
+    return box;
+  }
+  // Which checklist this livery uses, and the way to change that. Or, when the livery changed and
+  // there are ticks to lose, the question.
+  function drawLivery(main) {
+    var offer = main && state.livery_offer, line = main && !offer && secret && liveries(), l = state.livery || {}, box = $("uses"), ask = $("offer");
+    var n = main ? state.ticks.filter(Boolean).length : 0, key = [offer, line, l.name, l.picture, state.name, n].join("|");
+    box.hidden = !line;
+    ask.hidden = !offer;
+    if (box.dataset.key === key) { return; }
+    box.dataset.key = key;
+    box.textContent = ask.textContent = "";
+    var words = make("div");
+    if (line) {
+      words.appendChild(make("b", "", state.name || "Checklist"));
+      words.appendChild(make("small", "", l.name ? "Livery: " + l.name : liveryName("")));
+      box.appendChild(picture(l.picture));
+      box.appendChild(words);
+      paint(box, GO);
+    }
+    if (offer) {
+      var top = make("div", "in"), row = make("div", "btn");
+      words.appendChild(make("b", "", "This livery uses " + offer));
+      words.appendChild(make("small", "", "Changing starts from the top. You have " + ticks(n) + " here."));
+      if (secret) { top.appendChild(picture(l.picture)); }
+      top.appendChild(words);
+      [["checklist/stay", "Stay with this one", ""], ["checklist/change", "Change", "go"]].forEach(function (x) {
+        var b = make("button", x[2], x[1]);
+        b.onclick = function () { deck.fire(x[0]); };
+        row.appendChild(b);
+      });
+      ask.appendChild(top);
+      ask.appendChild(row);
+    }
+  }
+
   function ticks(n) { return n === 1 ? "1 tick" : n + " ticks"; }
 
   // ---- drawing ----
@@ -318,7 +374,7 @@
   function draw() {
     var live = state.status === "live", some = live && state.profile, main = $("view");
     if (state.status === "waiting" && given.get("open") === "phone" && !built) { return; }      // back in a moment, on that page
-    if (!live || (!some && view !== "settings" && view !== "phone" && view !== "edit-new" && view !== "edit-files")) { view = "list"; }
+    if (!live || (!some && view !== "settings" && view !== "phone" && view !== "edit-new" && view !== "edit-files" && view !== "edit-liveries")) { view = "list"; }
     document.documentElement.dataset.size = live || remote ? state["settings/text_size"] : 1;
     if (some && sections.of !== state.profile) { sections = flatten(state.profile); sections.of = state.profile; }
     var here = some ? sections[state.section] : null, editing = editor.is(view);
@@ -332,7 +388,7 @@
     $("pop").title = word;
     $("pop").setAttribute("aria-label", word);
     $("pop").classList.toggle("in", !!out);
-    var files = view === "edit-new" || view === "edit-files";
+    var files = view === "edit-new" || view === "edit-files" || view === "edit-liveries";
     $("title").disabled = !some || files;
     $("prev").disabled = $("following").disabled = !some;
     $("reset").disabled = !some || !state.ticks.some(Boolean);
@@ -358,6 +414,11 @@
       $("resetOne").lastElementChild.textContent = ticks(ticked(here));
       $("resetAll").lastElementChild.textContent = ticks(state.ticks.filter(Boolean).length);
     }
+
+    drawLivery(some && list);
+    // Another livery brings no other checklist while this one is being changed.
+    var busy = editing && view !== "edit-files" && view !== "edit-liveries";
+    if (!live) { told = null; } else if (ours && told !== busy) { told = busy; deck.set("editing", +busy); }
 
     if (editing) { menu(""); }
     var bar = $("choices"), ahead = here && sections[here.index + 1];
@@ -447,6 +508,7 @@
     if (v === "links") { deck.watch("links", true); }
     draw();
   }
+  $("uses").onclick = function () { editor.begin(); show("edit-files"); };
   function menu(which) {
     [["menu", "reset"], ["editMenu", "edit"]].forEach(function (m) { $(m[0]).hidden = m[0] !== which; $(m[1]).setAttribute("aria-expanded", m[0] === which); });
   }
@@ -534,7 +596,7 @@
     $("pop").onclick = function () { deck.fire("window/pop_out"); };
   }
 
-  var editor = CheckDeckEditor({ make: make, svg: svg, paint: paint, show: show, draw: draw, ours: ours, away: away, view: function () { return view; },
+  var editor = CheckDeckEditor({ make: make, svg: svg, paint: paint, picture: picture, liveryName: liveryName, show: show, draw: draw, ours: ours, away: away, view: function () { return view; },
     state: function () { return state; }, deck: function () { return deck; }, sections: function () { return sections; } });
 
   if (given.get("open") === "phone") { view = "phone"; }
