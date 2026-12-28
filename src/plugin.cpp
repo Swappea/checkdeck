@@ -797,8 +797,10 @@ void dragPage(bool on, bool size = false) {
 // The page says so itself. Once, X-Plane made a page without this function; such a page writes
 // checkdeck/window_drag instead, which takes a frame or two longer.
 const char *onFrame(XPLMWindowID, const char *word, void *) {
-    const std::string what = word ? word : "";
-    if (what == "\"drag\"" || what == "\"size\"" || what == "\"drop\"") safely("moving the window", [&] { dragPage(what != "\"drop\"", what == "\"size\""); });
+    safely("moving the window", [&] {
+        const int what = windowWord(word ? word : "");
+        if (what >= 0) dragPage(what > 0, what == 2);
+    });
     return XPLMReturnString("null");
 }
 

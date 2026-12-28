@@ -233,6 +233,9 @@ sw_checklist:Nothing here
 static void placing() {
     const Box usual{60, 1350, 560, 550};                     // in a 2560 x 1440 X-Plane
     CHECK((placeOn(usual, 1440, 2560, 1440) == usual));
+    CHECK(windowWord("\"drag\"\n") == 1);              // as X-Plane 12.4.5 sends it
+    CHECK(windowWord("\"drag\"") == 1 && windowWord("\"size\"\n") == 2 && windowWord("\"drop\"\n") == 0);
+    CHECK(windowWord("") == -1 && windowWord("\n") == -1 && windowWord("null") == -1 && windowWord("\"dragged\"") == -1);
     CHECK((placeOn(usual, 1440, 3840, 2160) == Box{60, 2070, 560, 1270}));      // as far from the top
     CHECK((placeOn(usual, 1440, 1280, 720) == Box{60, 630, 560, 10}));          // lower edge cut to fit
     CHECK((placeOn({1900, 700, 2500, 100}, 1440, 1920, 1080) == Box{1310, 490, 1910, 10}));

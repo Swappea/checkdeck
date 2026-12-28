@@ -35,3 +35,6 @@ struct Box {
 // Where a window goes when X-Plane is wide x high now and was wasHigh then: as far from the top
 // left corner as it was, but all of it on the screen, smaller if it has to be.
 Box placeOn(const Box &was, int wasHigh, int wide, int high);
+// What the page asks of its window: 0 "drop", 1 "drag", 2 "size", -1 anything else.
+// X-Plane hands the word over as JSON, with a line break after it.
+int windowWord(const std::string &json);

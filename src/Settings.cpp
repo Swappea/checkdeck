@@ -49,6 +49,12 @@ void Settings::read(const std::string &text) {
     }
 }
 
+int windowWord(const std::string &json) {
+    const auto from = json.find_first_not_of(" \t\r\n"), to = json.find_last_not_of(" \t\r\n");
+    const std::string word = from == std::string::npos ? "" : json.substr(from, to - from + 1);
+    return word == "\"drop\"" ? 0 : word == "\"drag\"" ? 1 : word == "\"size\"" ? 2 : -1;
+}
+
 Box placeOn(const Box &was, int wasHigh, int wide, int high) {
     constexpr int edge = 10;
     const int w = std::max(400, std::min(was.r - was.l, wide - 2 * edge));
