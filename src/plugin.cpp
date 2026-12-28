@@ -1784,9 +1784,11 @@ void runWatch() {
 // change (Edit.h) or one of ours. The answer, with the same id, is in checkdeck/edit_state.
 // ---- the phone ----
 
+bool oldCode = false;      // a new code could not be saved: the file still has the one before, which is to be good no more
+
 void startPhone() {
     phone.stop();
-    if (!settings.phone) return;
+    if (!settings.phone || oldCode) return;
     const std::string html = "text/html; charset=utf-8", css = "text/css; charset=utf-8", js = "text/javascript; charset=utf-8";
     const std::vector<std::array<std::string, 3>> files = {{"/", "index.html", html}, {"/app.css", "app.css", css}, {"/typing.js", "typing.js", js},
         {"/edit.js", "edit.js", js}, {"/app.js", "app.js", js}, {"/link.js", "remote.js", js}};      // out there the line goes to us, not to X-Plane
@@ -1799,9 +1801,8 @@ void startPhone() {
     if (!phone.start(settings.phone == 2, code, std::move(p))) { say("could not start the page for a phone"); return; }
     say(settings.phone == 2 ? "the checklist can be opened in the home network" : "the checklist can be opened in a browser on this PC");
 }
-bool oldCode = false;      // a new code could not be saved: the file still has the one before
 void setPhone(int v) {
-    if (v && oldCode) oldCode = !saveKey();
+    if (v && oldCode) { code = newCode(); oldCode = !saveKey(); }
     if (oldCode) v = 0;
     settings.phone = v;
     saveSettings();

@@ -251,3 +251,15 @@ run("the plugin is told to stop placing, whatever went wrong before", THREE, (p)
   p.all();
   assert.equal(p.sent.at(-1), "pick_end");
 });
+
+run("and also when the checklist turns out to be another one", THREE, (p) => {
+  p.edit(0);
+  p.press('[data-edit="pick"]');
+  p.all();
+  p.step("pick", { step: "first" });
+  p.leave(p.type("action", "ON"));
+  p.press('[data-edit="pick_end"]');
+  p.state.revision++;
+  p.all();
+  assert.equal(p.sent.at(-1), "pick_end");
+});

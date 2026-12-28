@@ -58,6 +58,7 @@ var CheckDeckEditor = function (app) {
     forget();
     drag = null;
     rev = state().revision;
+    pump();
     var view = app.view(), f = document.activeElement;
     if (view === "edit-files" || view === "edit-new" || view === "edit-liveries") { return; }
     if (f && f.dataset && f.dataset.field) { delete f.dataset.field; delete f.dataset.dirty; }
