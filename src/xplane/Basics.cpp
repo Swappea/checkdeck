@@ -1,4 +1,5 @@
 #include "Basics.h"
+#include "Files.h"
 
 #include <XPLMPlugin.h>
 #include <XPLMUtilities.h>
@@ -6,6 +7,12 @@
 #include <chrono>
 
 void say(const std::string &s) { XPLMDebugString(("CheckDeck: " + s + "\n").c_str()); }
+
+bool save(const std::filesystem::path &to, const std::string &text) {
+    const std::error_code ec = writeWhole(to, text);
+    if (ec) say("could not write " + shortPath(std::filesystem::u8path(systemPath()), to) + ": " + ec.message());
+    return !ec;
+}
 
 std::string systemPath() { char p[1024] = ""; XPLMGetSystemPath(p); return p; }
 

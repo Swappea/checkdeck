@@ -675,6 +675,7 @@ int main(int argc, char **argv) {
     CHECK(std::fabs(rest + 3) < 1e-6 && unswayed(5, 2, 2) == 5 && unswayed(5, 2, 8) == 5 && unswayed(5, 2, 90) == 5 && unswayed(5, 2, NAN) == 5);
 
     testView();
+    testSession();
 
     for (int i = 1; i < argc; ++i) {                     // real checklists named on the command line
         std::ifstream f(argv[i], std::ios::binary);

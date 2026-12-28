@@ -3,18 +3,17 @@
 #include "Banner.h"
 #include "Basics.h"
 #include "Checklist.h"
-#include "Edit.h"
-#include "Import.h"
+#include "Files.h"
 #include "Link.h"
-#include "Livery.h"
 #include "Number.h"
 #include "Phone.h"
 #include "Pick.h"
 #include "PickWindow.h"
 #include "PlainWindow.h"
 #include "RealCockpit.h"
+#include "RealHangar.h"
 #include "Ring.h"
-#include "Settings.h"
+#include "Session.h"
 #include "WhileLooking.h"
 
 #if IBM
@@ -61,25 +60,8 @@ constexpr char kPage[] = "page";                 // the folder with what the win
 
 Checklist list;
 Settings settings, saved;
-int revision = int(std::time(nullptr) % 1000000000);       // goes up with every change of the checklist. Not from 0: a phone may still show what was there before X-Plane started again
-int editTurn = 0;       // goes up when the editor has something new to show
-int liveryTurn = 0;     // and this for the livery
-std::string json;        // the checklist, for the page
-std::string file;        // where it was read from, below the X-Plane folder
-fs::path filePath;       // the same, whole
-std::string fileText;    // and what was in it
-std::string note;        // what is wrong, when there is no checklist
-std::string livery;      // the folder of the one the aircraft has; empty: the aircraft's own paint
-std::string kept;        // the checklist that stays although this livery has another, because of the ticks in it
-std::string otherName;     // the name of that other one, while the pilot has not said what to do
+int editTurn = 0;       // goes up when placing a control or finding a dataref has something new for the editor
 int silentTold = 0;      // how many items the log says cannot check themselves
-
-std::string slurp(const fs::path &p) {
-    std::ifstream f(p, std::ios::binary);
-    std::ostringstream o;
-    o << f.rdbuf();
-    return o.str();
-}
 
 // ---- datarefs we read ----
 
@@ -131,10 +113,6 @@ bool readSide(const Side &s, double &out) {
 
 // ---- the view: looking at a control, and placing one ----
 
-bool begins = false;       // there is a new aircraft, and its flight is still being made
-bool newLivery = false;    // there may be another checklist to use, and nobody has looked yet
-bool freshLivery = false;  // and no tick of the pilot's is in the way: it came with the flight
-double liveryDue = -1e9;   // since when a new aircraft or flight still has to tell its livery
 bool editing = false;      // the page has a checklist open to change it
 
 XPLMFlightLoopID loop = nullptr;
@@ -146,6 +124,8 @@ void wake() {
 }
 
 std::optional<Box> pageBox();
+void saveSettings();
+void checklistGoes();
 void clickPick(double x, double y, double width, double height);
 
 RealCockpit cockpit(wake);
@@ -158,6 +138,16 @@ RingWindow ringWindow(cockpit, look, list, banner);
 RingInVr ringInVr(cockpit, look, list);
 PickWindow pickWindow(pick, banner, clickPick);
 WhileLooking whileLooking;
+
+RealHangar hangar({saveSettings, checklistGoes, [] { refs.clear(); }});
+Session session(hangar, list, look, settings);
+
+// A view on its way home gets there first: see showRing.
+void checklistGoes() {
+    if (!look.returning()) whileLooking.set(false, list.profile());
+    refs.clear();
+    silentTold = 0;
+}
 
 void clickPick(double x, double y, double width, double height) {
     if (pick.click(x, y, width, height)) ++editTurn;
@@ -177,34 +167,6 @@ void showRing() {
 
 // ---- the key ----
 
-std::string shortPath(const fs::path &p) {
-    const std::string full = p.generic_u8string(), root = fs::u8path(systemPath()).generic_u8string();
-    return full.compare(0, root.size(), root) == 0 ? full.substr(root.size()) : full;
-}
-
-// Never half a file: written beside it, under a name nobody else gives a file, then put in its place.
-bool writeFile(const fs::path &to, const std::string &text) {
-    std::error_code ec, none;
-    const fs::path real = fs::is_symlink(to, none) ? fs::canonical(to, ec) : to;      // the file itself, not the link to it
-    const fs::file_status had = fs::status(real, none);
-    if (fs::exists(had) && (had.permissions() & fs::perms::owner_write) == fs::perms::none) ec = std::make_error_code(std::errc::permission_denied);
-    fs::path half = real;
-    half += ".checkdeck-new";
-    if (!ec) {
-        std::ofstream f(half, std::ios::binary | std::ios::trunc);
-        f << text;
-        f.close();
-        if (!f) ec = std::make_error_code(std::errc::io_error);
-        else if (fs::exists(had)) fs::permissions(half, had.permissions(), none);
-    }
-    if (!ec) fs::rename(half, real, ec);
-    if (!ec) return true;
-    std::error_code gone;
-    fs::remove(half, gone);
-    say("could not write " + shortPath(to) + ": " + ec.message());
-    return false;
-}
-
 // Any web page open on this PC can write datarefs: X-Plane's web server does not ask who it is.
 // The rest of ours only does what the pilot could in a moment undo, but a change is written to
 // a file. So a change needs the key, which our own windows get and which lies in a file, where
@@ -213,7 +175,7 @@ std::string key;
 std::string code;          // and the one for a phone, which lets it tick and look: see Phone.h
 
 fs::path keyFile() { return fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.key"; }
-bool saveKey() { return writeFile(keyFile(), key + "\n" + code + "\n"); }
+bool saveKey() { return save(keyFile(), key + "\n" + code + "\n"); }
 
 void findKey() {
     std::istringstream had(slurp(keyFile()));
@@ -339,7 +301,7 @@ void saveSettings() {
         }
     }
     if (settings == saved) return;
-    if (writeFile(settingsFile(), settings.text())) saved = settings;
+    if (save(settingsFile(), settings.text())) saved = settings;
 }
 
 // Without X-Plane's frame nothing moves the window for us: from the page's "drag" to its
@@ -677,530 +639,6 @@ void watchPage() {
     }
 }
 
-// ---- finding the checklist for this aircraft ----
-
-// Empty for one of those names that are not text, which Windows allows.
-std::string nameOf(const fs::path &p) {
-    try { return p.filename().u8string(); } catch (const std::exception &) { return ""; }
-}
-
-// The pilot's own, where neither an update of the aircraft nor one of CheckDeck comes. What is
-// in the plugin's folder belongs to CheckDeck and is never written.
-fs::path ownFolder() { return fs::u8path(systemPath()) / "Output" / "CheckDeck"; }
-fs::path shippedFolder() { return pluginFolder() / "checklists"; }
-
-// Empty for the aircraft's own paint. X-Plane calls this dataref slow: only read it when told of a change.
-std::string liveryNow() {
-    static const XPLMDataRef path = XPLMFindDataRef("sim/aircraft/view/acf_livery_path");
-    char p[1024] = "";
-    if (path) XPLMGetDatab(path, p, 0, sizeof p - 1);
-    std::string s = p;
-    std::replace(s.begin(), s.end(), '\\', '/');
-    while (!s.empty() && s.back() == '/') s.pop_back();
-    return s.substr(s.rfind('/') + 1);
-}
-
-// This aircraft's file, then the others in its folder: they share the liveries.
-std::vector<std::string> aircraftIn(const fs::path &folder, const std::string &acf) {
-    std::vector<std::string> all;
-    std::error_code ec;
-    for (fs::directory_iterator i(folder, ec), end; !ec && i != end; i.increment(ec))
-        if (i->path().extension() == ".acf" && nameOf(i->path()) != acf && !nameOf(i->path()).empty()) all.push_back(nameOf(i->path()));
-    std::sort(all.begin(), all.end());
-    all.insert(all.begin(), acf);
-    return all;
-}
-
-// In the order they count. First the one with ticks in it that the livery may not take away,
-// the livery's own, and the one the pilot picked for the aircraft. The aircraft's folder:
-// my_checkdeck.txt for my.acf (a folder can hold several aircraft), checkdeck.txt, then any
-// other with "checkdeck" in its name that names my.acf. CheckDeck's: my.txt, then any file that
-// names my.acf, in the pilot's own folder and then in the plugin's.
-struct Place { fs::path file; bool mustName = true; };
-
-void addOthers(std::vector<Place> &to, const fs::path &folder, const char *with) {
-    std::error_code ec;
-    std::vector<fs::path> rest;
-    for (fs::directory_iterator i(folder, ec), end; !ec && i != end; i.increment(ec))
-        if (i->path().extension() == ".txt" && nameOf(i->path()).find(with) != std::string::npos &&
-            std::none_of(to.begin(), to.end(), [&](const Place &p) { return p.file == i->path(); })) rest.push_back(i->path());
-    std::sort(rest.begin(), rest.end());
-    for (const auto &f : rest) to.push_back({f, true});
-}
-
-std::vector<Place> places(const fs::path &aircraft, const std::string &acf, bool forLivery = true) {
-    const std::string stem = fs::u8path(acf).stem().u8string();
-    std::vector<Place> a = {{aircraft / fs::u8path(stem + "_checkdeck.txt"), false}, {aircraft / "checkdeck.txt", false}};
-    std::vector<Place> p;
-    addOthers(a, aircraft, "checkdeck");
-    for (const auto &folder : {ownFolder(), shippedFolder()}) {
-        p.push_back({folder / fs::u8path(stem + ".txt"), false});
-        addOthers(p, folder, "");
-    }
-    auto &first = settings.aircraftFolderFirst ? a : p, &second = settings.aircraftFolderFirst ? p : a;
-    first.insert(first.end(), second.begin(), second.end());
-    std::vector<std::string> wishes;
-    if (forLivery) wishes.push_back(kept);
-    std::set<std::string> theirs;              // made for some liveries: the others only get one of these when there is nothing else
-    if (!settings.links.empty()) {
-        const auto all = aircraftIn(aircraft, acf);
-        for (const auto &a : all) if (const auto l = settings.links.find({a, livery}); forLivery && l != settings.links.end()) wishes.push_back(l->second);
-        for (const auto &l : settings.links) if (std::find(all.begin(), all.end(), l.first.first) != all.end()) theirs.insert(l.second);
-    }
-    if (const auto used = settings.used.find(acf); used != settings.used.end()) wishes.push_back(used->second);
-    std::stable_partition(first.begin(), first.end(), [&](const Place &i) { return !theirs.count(shortPath(i.file)); });
-    for (auto w = wishes.rbegin(); w != wishes.rend(); ++w)
-        for (auto &i : first) if (shortPath(i.file) == *w) {
-            i.mustName = false;            // the pilot said it is for this one, so a mistake in it gets told
-            std::rotate(first.begin(), first.begin() + (&i - first.data()), first.begin() + (&i - first.data()) + 1);
-            break;
-        }
-    return first;
-}
-
-struct Aircraft { std::string acf; fs::path folder; };
-Aircraft userAircraft() {
-    char acf[512] = "", path[1024] = "";
-    XPLMGetNthAircraftModel(XPLM_USER_AIRCRAFT, acf, path);
-    return {acf, fs::u8path(path).parent_path()};
-}
-
-struct Undo { std::string text; std::vector<int> was; };   // was: how the items moved in the change to take back
-std::vector<Undo> undo;
-
-// A file in one of those places can be another aircraft's. One with a mistake counts where the pilot chose it.
-bool fits(const Place &place, const std::string &acf, Profile &p, std::string &error) {
-    return parseProfile(slurp(place.file), p, error) ? isFor(p, acf) && !(place.mustName && p.aircraft.empty()) : !place.mustName;
-}
-
-struct Found { fs::path file; std::string text, note; Profile profile; };      // no file: the note says why
-
-Found findChecklist(bool forLivery = true) {
-    const auto [acf, folder] = userAircraft();
-    Found f;
-    f.note = acf.empty() ? "No aircraft yet" : "No checklist for " + acf;
-    std::error_code ec;
-    if (!acf.empty()) for (const auto &place : places(folder, acf, forLivery)) {
-        if (!fs::is_regular_file(place.file, ec)) continue;
-        Profile p;
-        std::string error;
-        std::string text = slurp(place.file);
-        if (!parseProfile(text, p, error)) {
-            say(shortPath(place.file) + ", " + error);
-            if (place.mustName) continue;      // some other aircraft's file, as far as we can tell
-            f.note = shortPath(place.file) + ", " + error;   // yours, with a mistake in it: say so, do not hide it
-            break;
-        }
-        if (!isFor(p, acf) || (place.mustName && p.aircraft.empty())) continue;
-        f.file = place.file;
-        f.text = std::move(text);
-        f.note.clear();
-        f.profile = std::move(p);
-        break;
-    }
-    return f;
-}
-
-void loadForAircraft() {
-    // A view on its way home gets there: it needs nothing of the old checklist.
-    if (!look.returning()) { look.letGo(); whileLooking.set(false, list.profile()); }
-    refs.clear();
-    list.clear();
-    json.clear();
-    undo.clear();
-    livery = liveryNow();
-    Found f = findChecklist();
-    file = f.file.empty() ? "" : shortPath(f.file);
-    filePath = f.file;
-    fileText = std::move(f.text);
-    note = std::move(f.note);
-    if (file.empty()) say(note);
-    else {
-        say("using " + file + ": " + std::to_string(f.profile.items.size()) + " items for " + userAircraft().acf + (livery.empty() ? "" : ", " + livery));
-        for (const auto &x : f.profile.problems) say("left out, line " + std::to_string(x.line) + ": " + x.text);
-        json = toJson(f.profile);
-        list.load(std::move(f.profile));
-        silentTold = 0;
-    }
-    ++revision;
-    ++liveryTurn;
-}
-
-// ---- a checklist for some liveries ----
-
-void listFiles();
-
-// The one this livery should have, whatever is ticked.
-void changeChecklist() {
-    kept.clear();
-    otherName.clear();
-    look.goHome();
-    loadForAircraft();
-    listFiles();
-    ++editTurn;
-}
-void stayWithChecklist() {              // until the livery changes again, or the flight
-    otherName.clear();
-    ++liveryTurn;
-}
-
-// After another livery, or a change to which one uses what. Ticks are never lost here: then the
-// checklist stays, and the page asks.
-void checkLivery(bool fresh) {
-    newLivery = false;
-    livery = liveryNow();
-    kept.clear();
-    otherName.clear();
-    const Found f = findChecklist();
-    const auto &t = list.ticks();
-    if (list.loaded() && !f.file.empty() && shortPath(f.file) == file) {}
-    // With a new flight, what has ticked itself in these few seconds does not count.
-    else if (!list.loaded() || std::none_of(t.begin(), t.end(), [&](int x) { return x == Checklist::ByHand || (x && !fresh); })) { changeChecklist(); return; }
-    else {
-        kept = file;
-        if (!f.file.empty()) otherName = f.profile.name.empty() ? shortPath(f.file) : f.profile.name;
-    }
-    listFiles();
-    ++liveryTurn;
-    ++editTurn;
-}
-
-// Reset, or read again: nothing left to lose. Whoever said to stay, stays.
-void restartChecklist() {
-    look.goHome();
-    if (otherName.empty()) list.restart(); else changeChecklist();
-}
-void readAgain() {
-    if (!otherName.empty()) { changeChecklist(); return; }
-    look.goHome();
-    loadForAircraft();
-}
-
-// ---- editing: the page asks for one change at a time ----
-
-bool writeOwn(const fs::path &to, const std::string &text, std::string &error) {
-    if (writeFile(to, text)) return true;
-    error = "X-Plane may not write in " + shortPath(to.parent_path()) + ".";
-    return false;
-}
-
-struct { int id = 0, of = 0, section = -1, item = -1; std::string error; } answer;      // of: the revision it left
-std::set<fs::path> backedUp;     // as they were before the first change since X-Plane started, in <file>.bak
-std::string files = "[]";        // the checklists there are for this aircraft, for the page that lists them
-std::string others = "[]";       // and those for Xchecklist, which can be made into one
-std::string liveries = "[]";     // the aircraft's liveries, and which checklist they use
-std::set<std::string> similar;      // those with a name like the ones of the checklist the page asked about
-struct Uses { Links links; std::map<std::string, std::string> used; };
-std::vector<Uses> linkedBefore;  // to take back which livery uses what
-
-// "my.txt" in there, or "my_2.txt" when there is one.
-fs::path freeName(const fs::path &folder, const std::string &stem, const std::string &then = "_") {
-    std::error_code ec;
-    fs::path to = folder / fs::u8path(stem + ".txt");
-    for (int n = 2; fs::exists(to, ec); ++n) to = folder / fs::u8path(stem + then + std::to_string(n) + ".txt");
-    return to;
-}
-
-bool putInPlace(Edited &e) {
-    fs::path to = filePath;
-    if (slurp(filePath) != fileText) {
-        loadForAircraft();
-        answer.error = "The file was changed outside this window, and has been read again. Please do that once more.";
-        return false;
-    }
-    std::error_code same;
-    fs::path real = fs::canonical(filePath, same);           // a link may lead there too
-    if (same) real = filePath;
-    if (fs::equivalent(real.parent_path(), shippedFolder(), same)) {         // came with CheckDeck: from here on the pilot has their own
-        std::error_code ec;
-        fs::create_directories(ownFolder(), ec);
-        to = freeName(ownFolder(), filePath.stem().u8string());
-    } else if (!backedUp.count(filePath)) {
-        std::error_code ec;
-        fs::path bak = filePath;
-        bak += ".bak";
-        fs::copy_file(filePath, bak, fs::copy_options::overwrite_existing, ec);
-        if (ec) {
-            say("could not copy " + file + ": " + ec.message());
-            answer.error = "CheckDeck could not make a copy of the file first, so nothing was changed.";
-            return false;
-        }
-        backedUp.insert(filePath);
-    }
-    const bool aircrafts = to != filePath && findChecklist(false).file == filePath;      // before the copy is there to be found
-    if (!writeOwn(to, e.text, answer.error)) return false;
-    if (to != filePath) {
-        backedUp.insert(to);
-        // Whoever used the one that came with CheckDeck goes along: the other liveries, and the
-        // aircraft if this was its checklist and not only this livery's.
-        const auto [acf, folder] = userAircraft();
-        const std::string old = file;
-        filePath = to;
-        file = shortPath(to);
-        for (const auto &a : aircraftIn(folder, acf)) for (auto &l : settings.links) if (l.first.first == a && l.second == old) l.second = file;
-        if (aircrafts || settings.links.empty()) settings.used[acf] = file;
-        if (kept == old) kept = file;
-        linkedBefore.clear();
-        saveSettings();
-        listFiles();
-    }
-    if (look.on()) look.goHome();
-    fileText = e.text;
-    json = toJson(e.profile);
-    list.replace(std::move(e.profile), e.was);
-    refs.clear();
-    ++revision;
-    answer.section = e.section;
-    answer.item = e.item;
-    return true;
-}
-
-void change(const std::string &what) {
-    Edited e;
-    if (!list.loaded()) { answer.error = "There is no checklist to change."; return; }
-    if (!edit(fileText, what, e, answer.error)) return;
-    if (e.text == fileText) { answer.section = e.section; answer.item = e.item; return; }
-    Undo u{fileText, std::vector<int>(list.profile().items.size(), -1)};
-    for (size_t i = 0; i < e.was.size(); ++i) if (e.was[i] >= 0 && size_t(e.was[i]) < u.was.size()) u.was[size_t(e.was[i])] = int(i);
-    if (!putInPlace(e)) return;
-    undo.push_back(std::move(u));
-    if (undo.size() > 100) undo.erase(undo.begin());
-}
-
-void takeBack() {
-    if (undo.empty()) return;
-    Edited e;
-    e.text = undo.back().text;
-    e.was = undo.back().was;
-    if (!parseProfile(e.text, e.profile, answer.error) || !putInPlace(e)) return;
-    undo.pop_back();
-}
-
-// Where Xchecklist looks: my_clist.txt for my.acf, then clist.txt.
-std::vector<fs::path> xchecklists(const fs::path &folder, const std::string &acf) {
-    std::vector<fs::path> there;
-    std::error_code ec;
-    if (!acf.empty()) for (const auto &f : {folder / fs::u8path(fs::u8path(acf).stem().u8string() + "_clist.txt"), folder / "clist.txt"})
-        if (fs::is_regular_file(f, ec)) there.push_back(f);
-    return there;
-}
-
-// The folders with liveries. A name that cannot go into a line of text is left out.
-std::vector<std::string> liveriesIn(const fs::path &folder) {
-    std::vector<std::string> all;
-    std::error_code ec, not_one;
-    for (fs::directory_iterator i(folder / "liveries", ec), end; !ec && i != end; i.increment(ec)) {
-        const std::string name = nameOf(i->path());
-        if (i->is_directory(not_one) && !name.empty() && name[0] != '.' && std::none_of(name.begin(), name.end(), [](char c) { return (unsigned char)c < 0x20; })) all.push_back(name);
-    }
-    std::sort(all.begin(), all.end(), [](const std::string &a, const std::string &b) {
-        return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) { return std::tolower((unsigned char)x) < std::tolower((unsigned char)y); });
-    });
-    return all;
-}
-
-// X-Plane's own small picture of it, below the X-Plane folder. Empty when there is none.
-std::string pictureOf(const fs::path &folder, const std::vector<std::string> &acfs, const std::string &name) {
-    std::error_code ec;
-    for (const auto &a : acfs) {
-        const fs::path p = (name.empty() ? folder : folder / "liveries" / fs::u8path(name)) / fs::u8path(fs::u8path(a).stem().u8string() + "_icon11_thumb.png");
-        if (fs::is_regular_file(p, ec)) return shortPath(p);
-    }
-    return "";
-}
-
-// What the main view says about the livery.
-const std::string &liveryInfo() {
-    static std::string text;
-    static int made = -1;
-    if (made == liveryTurn) return text;
-    made = liveryTurn;
-    const auto [acf, folder] = userAircraft();
-    const auto acfs = aircraftIn(folder, acf);
-    return text = "{\"name\":" + ::quoted(livery) + ",\"picture\":" + ::quoted(pictureOf(folder, acfs, livery)) + ",\"liveries\":" + std::to_string(liveriesIn(folder).size()) + "}";
-}
-
-void listFiles() {
-    const auto [acf, folder] = userAircraft();
-    others = "[";
-    for (const auto &f : xchecklists(folder, acf)) others += (others.size() > 1 ? "," : "") + ::quoted(shortPath(f));
-    others += "]";
-    std::error_code ec;
-    files = "[";
-    struct One { std::string start; int liveries = 0; };
-    std::map<std::string, One> found;
-    std::vector<std::string> order;
-    std::set<std::string> usable;
-    if (!acf.empty()) for (const auto &place : places(folder, acf)) {
-        if (!fs::is_regular_file(place.file, ec)) continue;
-        Profile p;
-        std::string error;
-        if (!fits(place, acf, p, error)) continue;
-        const std::string f = shortPath(place.file);
-        order.push_back(f);
-        usable.insert(f);
-        found[f] = {"{\"name\":" + ::quoted(p.name) + ",\"file\":" + ::quoted(f) + ",\"items\":" + std::to_string(p.items.size()) +
-            ",\"error\":" + ::quoted(error) + ",\"used\":" + (place.file == filePath ? "true" : "false"), 0};
-    }
-    const std::string aircrafts = acf.empty() ? "" : shortPath(findChecklist(false).file);
-    const auto acfs = aircraftIn(folder, acf);
-    auto names = acf.empty() ? std::vector<std::string>() : liveriesIn(folder);
-    if (!names.empty()) names.insert(names.begin(), "");
-    liveries = "[";
-    for (const auto &n : names) {
-        const std::string f = linkOf(settings.links, acfs, n, usable);
-        if (!f.empty()) ++found[f].liveries;
-        liveries += (liveries.size() > 1 ? "," : "") + ("{\"name\":" + ::quoted(n)) + ",\"picture\":" + ::quoted(pictureOf(folder, acfs, n)) + ",\"file\":" + ::quoted(f) + ",\"near\":" + (similar.count(n) ? "true" : "false") + "}";
-    }
-    liveries += "]";
-    // As they are called, so that none moves when another gets picked
-    std::sort(order.begin(), order.end());
-    for (const auto &f : order) files += (files.size() > 1 ? "," : "") + found[f].start + ",\"liveries\":" + std::to_string(found[f].liveries) + ",\"aircrafts\":" + (f == aircrafts ? "true" : "false") + "}";
-    files += "]";
-}
-
-// The checklists there are for this aircraft: those the page lists.
-std::set<std::string> usableFiles() {
-    const auto [acf, folder] = userAircraft();
-    std::set<std::string> all;
-    std::error_code ec;
-    if (!acf.empty()) for (const auto &place : places(folder, acf)) {
-        Profile p;
-        std::string error;
-        if (fs::is_regular_file(place.file, ec) && fits(place, acf, p, error)) all.insert(shortPath(place.file));
-    }
-    return all;
-}
-
-// With the first link the aircraft's own checklist is settled: the other liveries keep it,
-// whatever files come and go beside it.
-void settleOthers() {
-    const std::string acf = userAircraft().acf;
-    if (!settings.used.count(acf)) if (const Found f = findChecklist(false); !f.file.empty()) settings.used[acf] = shortPath(f.file);
-}
-
-// Which livery uses what, changed by "how" and kept in case the pilot takes it back.
-template <class How> void relink(How how) {
-    const auto [acf, folder] = userAircraft();
-    Uses before{settings.links, settings.used};
-    settleOthers();
-    how(acf, aircraftIn(folder, acf), usableFiles());
-    if (settings.links == before.links && settings.used == before.used) return;
-    linkedBefore.push_back(std::move(before));
-    if (linkedBefore.size() > 100) linkedBefore.erase(linkedBefore.begin());
-    saveSettings();
-}
-
-// The livery's own when it has one, else the aircraft's. forLivery: from now on it has one.
-void useFile(const std::string &which, bool forLivery = false) {
-    const auto [acf, folder] = userAircraft();
-    const auto usable = usableFiles();
-    if (!usable.count(which)) {
-        answer.error = "That checklist is not there any more.";
-        listFiles();
-        return;
-    }
-    if (forLivery || !linkOf(settings.links, aircraftIn(folder, acf), livery, usable).empty())
-        relink([&](const std::string &, const std::vector<std::string> &acfs, const std::set<std::string> &there) { link(settings.links, acfs, livery, which, there); });
-    else { settings.used[acf] = which; linkedBefore.clear(); saveSettings(); }
-    changeChecklist();
-}
-
-// "=" and a name in each line: "=" alone is the aircraft's own paint.
-void linkLiveries(const std::string &which, const std::string &lines, bool on) {
-    if (!usableFiles().count(which)) { answer.error = "That checklist is not there any more."; listFiles(); return; }
-    relink([&](const std::string &, const std::vector<std::string> &acfs, const std::set<std::string> &there) {
-        const auto all = liveriesIn(userAircraft().folder);
-        std::istringstream in(lines);
-        for (std::string n; std::getline(in, n);) {
-            if (n.empty() || n[0] != '=') continue;
-            n.erase(0, 1);
-            if (!n.empty() && std::find(all.begin(), all.end(), n) == all.end()) continue;      // only what is there goes into the settings
-            if (on || linkOf(settings.links, acfs, n, there) == which) link(settings.links, acfs, n, on ? which : "", there);
-        }
-    });
-    checkLivery(false);
-}
-void useForOthers(const std::string &which) {
-    if (!usableFiles().count(which)) { answer.error = "That checklist is not there any more."; listFiles(); return; }
-    relink([&](const std::string &acf, const std::vector<std::string> &, const std::set<std::string> &) { settings.used[acf] = which; });
-    checkLivery(false);
-}
-void unlinkAgain() {
-    if (linkedBefore.empty()) return;
-    settings.links = std::move(linkedBefore.back().links);
-    settings.used = std::move(linkedBefore.back().used);
-    linkedBefore.pop_back();
-    saveSettings();
-    checkLivery(false);
-}
-
-// For the page about one checklist. What is alike stays as it is while the page is open: rows
-// must not move under the pilot's finger.
-void askLiveries(const std::string &which) {
-    const auto [acf, folder] = userAircraft();
-    const auto acfs = aircraftIn(folder, acf);
-    const auto usable = usableFiles();
-    const auto all = liveriesIn(folder);
-    Profile p;
-    std::string error;
-    std::vector<std::string> these;
-    if (usable.count(which) && parseProfile(slurp(fs::u8path(systemPath()) / fs::u8path(which)), p, error)) these.push_back(p.name);
-    for (const auto &n : all) if (linkOf(settings.links, acfs, n, usable) == which) these.push_back(n);
-    similar = alike(these, all);
-    listFiles();
-}
-
-int madeItems = 0, madeLinks = 0, madeLeft = 0;      // what became of the last import
-
-// A checklist of the pilot's own, beside any there are. "aircraft": in its folder. "checkdeck":
-// in the pilot's own, where an update of the aircraft leaves it alone.
-// "from": "empty", "copy", or the place of a checklist for Xchecklist.
-// NOLINTNEXTLINE(readability-function-*): from before the limits
-void createFile(const std::string &where, const std::string &from, std::string name, bool forLivery) {
-    const bool copy = from == "copy";
-    const auto [acf, folder] = userAircraft();
-    if (acf.empty()) { answer.error = "Load an aircraft first."; return; }
-    if (copy && !list.loaded()) { answer.error = "There is no checklist to copy."; return; }
-    const std::string stem = fs::u8path(acf).stem().u8string();
-    const bool with = where == "aircraft";
-    std::error_code ec;
-    int aircraft = 0;
-    for (fs::directory_iterator i(folder, ec), end; !ec && i != end; i.increment(ec)) aircraft += i->path().extension() == ".acf";
-    fs::path to = with && aircraft == 1 ? folder / "checkdeck.txt" : freeName(with ? folder : ownFolder(), stem + (with ? "_checkdeck" : ""));
-    if (fs::exists(to, ec)) to = freeName(folder, stem + "_checkdeck");
-    fs::create_directories(to.parent_path(), ec);
-    if (name.empty()) {
-        char title[260] = "";
-        if (XPLMDataRef r = XPLMFindDataRef("sim/aircraft/view/acf_ui_name")) XPLMGetDatab(r, title, 0, sizeof title - 1);
-        name = *title ? title : stem;
-    }
-    for (char &c : name) if ((unsigned char)c < 0x20) c = ' ';
-    std::string text = newFile(name, acf);
-    if (!copy && from != "empty") {
-        const auto there = xchecklists(folder, acf);      // one of these, not any file on the disk
-        const auto it = std::find_if(there.begin(), there.end(), [&](const fs::path &f) { return shortPath(f) == from; });
-        if (it == there.end()) { answer.error = "That Xchecklist file is not there any more."; return; }
-        Imported made;
-        if (!importXchecklist(slurp(*it), name, acf, made, answer.error)) return;
-        text = made.text;
-        madeItems = made.items; madeLinks = made.linked; madeLeft = made.left;
-    }
-    if (copy) {
-        std::string names;
-        for (const auto &a : list.profile().aircraft) names += a + ", ";
-        if (list.profile().aircraft.empty() || !isFor(list.profile(), acf)) names += acf + ", ";
-        Edited e;
-        if (!edit(fileText, "about\nname: " + name + "\naircraft: " + names.substr(0, names.size() - 2), e, answer.error)) return;
-        text = e.text;
-    }
-    if (forLivery) settleOthers();             // before there is another file to find
-    if (!writeOwn(to, text, answer.error)) return;
-    backedUp.insert(to);
-    useFile(shortPath(to), forLivery);
-    answer.section = 0;
-}
-
 // ---- finding the dataref behind a switch ----
 
 // Everything the simulator and the aircraft publish, read before and after the pilot moves the
@@ -1315,8 +753,6 @@ void runWatch() {
     ++editTurn;
 }
 
-// The first line is "id" and "revision" of the page that asks, and the key. The rest is the
-// change (Edit.h) or one of ours. The answer, with the same id, is in checkdeck/edit_state.
 // ---- the phone ----
 
 bool oldCode = false;      // a new code could not be saved: the file still has the one before, which is to be good no more
@@ -1358,20 +794,25 @@ bool runCommand(const std::string &name);
 void runPhone() {
     if (!phone.on()) return;
     for (const auto &p : phone.pressed()) {
-        if (p.of != revision && p.name.compare(0, 9, "settings/") != 0) continue;       // pressed in a checklist that is gone: it would tick something else
+        if (p.of != session.revision() && p.name.compare(0, 9, "settings/") != 0) continue;       // pressed in a checklist that is gone: it would tick something else
         if (!p.number) runCommand("checkdeck/" + p.name);
         else if (XPLMDataRef r = XPLMFindDataRef(("checkdeck/" + p.name).c_str())) XPLMSetDatai(r, p.value);
     }
     static int of = -1;
-    if (of != revision) { of = revision; phone.tell("list", json.empty() ? "null" : json); }
-    phone.tell("state", "{\"revision\":" + std::to_string(revision) + ",\"name\":" + ::quoted(list.profile().name) + ",\"note\":" + ::quoted(note) +
+    if (of != session.revision()) { of = session.revision(); phone.tell("list", session.json().empty() ? "null" : session.json()); }
+    phone.tell("state", "{\"revision\":" + std::to_string(session.revision()) + ",\"name\":" + ::quoted(list.profile().name) + ",\"note\":" + ::quoted(session.note()) +
         ",\"ticks\":" + numbers(list.ticks()) + ",\"met\":" + numbers(list.met()) + ",\"current\":" + std::to_string(list.current()) +
         ",\"current_has_view\":" + std::to_string(int(item() && !item()->at.empty())) + ",\"section\":" + std::to_string(section()) +
         ",\"choice\":" + std::to_string(list.choice()) + ",\"look_at\":" + std::to_string(look.on() ? look.item() : -1) +
         ",\"settings/self_tick\":" + std::to_string(settings.selfTick) + ",\"settings/look_back_seconds\":" + std::to_string(settings.lookBack) +
-        ",\"settings/auto_next\":" + std::to_string(settings.autoNext) + ",\"livery_offer\":" + ::quoted(otherName) + "}");
+        ",\"settings/auto_next\":" + std::to_string(settings.autoNext) + ",\"livery_offer\":" + ::quoted(session.offer()) + "}");
 }
 
+// What the page last asked for, and what came of it.
+struct { int id = 0, of = 0; Answer came; } answer;      // of: the revision it left
+
+// The first line is "id" and "revision" of the page that asks, and the key. The rest is the
+// change (Edit.h) or one of ours. The answer, with the same id, is in checkdeck/edit_state.
 // NOLINTNEXTLINE(readability-function-*): from before the limits
 void onEdit(const std::string &asked) {
     std::istringstream in(asked);
@@ -1383,15 +824,16 @@ void onEdit(const std::string &asked) {
     std::string what((std::istreambuf_iterator<char>(in)), {});
     while (!what.empty() && (what.back() == '\0' || what.back() == '\n')) what.pop_back();
     answer.id = id;
-    answer.error.clear();
-    answer.section = answer.item = -1;
-    std::istringstream words(what.substr(0, what.find('\n')));
+    answer.came = {};
+    const auto line = what.find('\n');
+    std::istringstream words(what.substr(0, line));
+    const std::string more = line == std::string::npos ? "" : what.substr(line + 1);
     std::string rest;
     words >> word;
     std::getline(words, rest);
     if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
-    if (word == "pick" && cockpit.headset()) answer.error = "Take the headset off for this: it needs clicks on the screen.";
-    else if (word == "pick") { if (cockpit.inside()) pick.start(rest); else answer.error = "Go to the 3D cockpit first."; }
+    if (word == "pick" && cockpit.headset()) answer.came.error = "Take the headset off for this: it needs clicks on the screen.";
+    else if (word == "pick") { if (cockpit.inside()) pick.start(rest); else answer.came.error = "Go to the 3D cockpit first."; }
     else if (word == "pick_click") {           // as a click there would, in parts of the screen's width and height
         double x = 0.5, y = 0.5;
         std::istringstream(rest) >> x >> y;
@@ -1411,36 +853,33 @@ void onEdit(const std::string &asked) {
         if (!oldCode) { startPhone(); tellPages(); }
         else setPhone(0);                      // the old code would be good again after a restart: so nobody gets in
     }
-    else if (word == "files") listFiles();
-    else if (word == "use") useFile(rest);
-    else if (word == "liveries") askLiveries(rest);
-    else if (word == "link" || word == "unlink") linkLiveries(rest, what.substr(std::min(what.find('\n'), what.size())), word == "link");
-    else if (word == "others") useForOthers(rest);
-    else if (word == "undo_links") unlinkAgain();
-    else if (word == "create") {               // where, and from what; its name in the next line, and "livery" in one more if it is only for this one
-        const auto line = what.find('\n'), next = line == std::string::npos ? line : what.find('\n', line + 1);
-        const auto space = rest.find(' ');
-        createFile(rest.substr(0, space), space == std::string::npos ? "empty" : rest.substr(space + 1), line == std::string::npos ? "" : what.substr(line + 1, next - line - 1),
-            next != std::string::npos && what.substr(next + 1) == "livery");
-    }
-    else if (of != revision) answer.error = "The checklist changed in the meantime. Please do that once more.";
-    else if (word == "undo") takeBack();
-    else change(what);
-    answer.of = revision;
+    else if (word == "files") session.listFiles();
+    else if (word == "use") answer.came = session.use(rest);
+    else if (word == "liveries") session.askLiveries(rest);
+    else if (word == "link" || word == "unlink") answer.came = session.link(rest, more, word == "link");
+    else if (word == "others") answer.came = session.useForOthers(rest);
+    else if (word == "undo_links") session.takeBackLinks();
+    else if (word == "create") answer.came = session.create(readOrder(rest, more));
+    else if (of != session.revision()) answer.came.error = "The checklist changed in the meantime. Please do that once more.";
+    else if (word == "undo") answer.came = session.takeBack();
+    else answer.came = session.change(what);
+    answer.of = session.revision();
     ++editTurn;
 }
 
 const std::string &editState() {
     static std::string text;
-    static int made = -1;
-    if (made == editTurn) return text;
-    made = editTurn;
+    static std::pair<int, int> made{-1, -1};
+    const std::pair<int, int> turn{editTurn, session.turn()};
+    if (made == turn) return text;
+    made = turn;
     static const char *const picks[] = {"", "first", "aside", "second", "done", "missed"}, *const watches[] = {"", "quiet", "ready", "reading", "found"};
-    return text = "{\"id\":" + std::to_string(answer.id) + ",\"revision\":" + std::to_string(answer.of) + ",\"error\":" + ::quoted(answer.error) + ",\"section\":" + std::to_string(answer.section) +
-        ",\"item\":" + std::to_string(answer.item) + ",\"undo\":" + std::to_string(undo.size()) +
+    return text = "{\"id\":" + std::to_string(answer.id) + ",\"revision\":" + std::to_string(answer.of) + ",\"error\":" + ::quoted(answer.came.error) + ",\"section\":" + std::to_string(answer.came.section) +
+        ",\"item\":" + std::to_string(answer.came.item) + ",\"undo\":" + std::to_string(session.steps()) +
         ",\"pick\":{\"step\":\"" + picks[int(pick.state())] + "\"" + (pick.found().empty() ? "" : "," + pick.found()) + "},\"watch\":{\"step\":\"" + watches[watch.state] +
-        "\",\"again\":" + (watch.knowOn ? "true" : "false") + (watch.found.empty() ? "" : "," + watch.found) + "},\"files\":" + files + ",\"others\":" + others + ",\"liveries\":" + liveries + ",\"undo_links\":" + std::to_string(linkedBefore.size()) +
-        ",\"made\":[" + std::to_string(madeItems) + "," + std::to_string(madeLinks) + "," + std::to_string(madeLeft) + "]}";
+        "\",\"again\":" + (watch.knowOn ? "true" : "false") + (watch.found.empty() ? "" : "," + watch.found) + "},\"files\":" + session.overview().files() + ",\"others\":" + session.overview().others() +
+        ",\"liveries\":" + session.overview().liveries() + ",\"undo_links\":" + std::to_string(session.linkSteps()) +
+        ",\"made\":[" + std::to_string(session.made().items) + "," + std::to_string(session.made().linked) + "," + std::to_string(session.made().left) + "]}";
 }
 
 // ---- typing ----
@@ -1462,9 +901,7 @@ void setSetting(const Setting &s, int v) {
     v = inRange(v, s.low, s.high);
     if (settings.*s.value == v) return;
     settings.*s.value = v;
-    if (s.value == &Settings::aircraftFolderFirst) settings.used.erase(userAircraft().acf);      // or it would seem to do nothing
-    saveSettings();
-    if (s.value == &Settings::aircraftFolderFirst) { linkedBefore.clear(); kept.clear(); otherName.clear(); look.goHome(); loadForAircraft(); }
+    if (s.value == &Settings::aircraftFolderFirst) session.otherFolderFirst(); else saveSettings();
 }
 
 int section() { return list.sectionOf(list.current()); }
@@ -1494,10 +931,10 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
         if (n) pickChoice((list.choice() + 1) % n);
     }, nullptr},
     {"checkdeck/section/reset", "Reset this section", [] { list.resetSection(section()); look.follow(false); }, nullptr},
-    {"checkdeck/checklist/reset", "Reset the whole checklist", restartChecklist, nullptr},
-    {"checkdeck/checklist/reload", "Read the checklist file again", readAgain, nullptr},
-    {"checkdeck/checklist/change", "Change to the checklist this livery uses, when CheckDeck asks", [] { if (!otherName.empty()) changeChecklist(); }, nullptr},
-    {"checkdeck/checklist/stay", "Stay with this checklist, when CheckDeck asks", [] { if (!otherName.empty()) stayWithChecklist(); }, nullptr},
+    {"checkdeck/checklist/reset", "Reset the whole checklist", [] { session.restart(); }, nullptr},
+    {"checkdeck/checklist/reload", "Read the checklist file again", [] { session.readAgain(); }, nullptr},
+    {"checkdeck/checklist/change", "Change to the checklist this livery uses, when CheckDeck asks", [] { if (!session.offer().empty()) session.changeChecklist(); }, nullptr},
+    {"checkdeck/checklist/stay", "Stay with this checklist, when CheckDeck asks", [] { if (!session.offer().empty()) session.stay(); }, nullptr},
     {"checkdeck/checklist/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
     {"checkdeck/checklist/auto_next", "Turn going on to the next section by itself on or off", [] { setSetting(kSettings[6], !settings.autoNext); }, nullptr},
     {"checkdeck/window/toggle", "Show the checklist window, or hide it when it shows", [] { showPage(!pageShown()); }, nullptr},
@@ -1576,9 +1013,9 @@ const std::string &links() {
     static double made = -1;
     static int of = -1;
     const double now = clockNow();
-    if (of == revision && now - made < 0.4) return text;
+    if (of == session.revision() && now - made < 0.4) return text;
     made = now;
-    of = revision;
+    of = session.revision();
     text = "[";
     const auto &items = list.profile().items;
     for (size_t i = 0; i < items.size(); ++i) {
@@ -1588,7 +1025,7 @@ const std::string &links() {
             const Condition &w = items[i].when[c];
             double v = 0;
             const std::string number = readSide(w.a.name.empty() ? w.b : w.a, v) && std::isfinite(v) ? withDigits(v, 6) : "null";
-            text += std::string(c ? "," : "") + "{\"text\":" + quoted(w.text) + ",\"now\":" + number + "}";
+            text += std::string(c ? "," : "") + "{\"text\":" + ::quoted(w.text) + ",\"now\":" + number + "}";
         }
         text += "]}";
     }
@@ -1605,16 +1042,16 @@ int doneInFlight(bool count) {      // items ticked, or items there are, in the 
 
 // NOLINTNEXTLINE(readability-function-*): from before the limits
 void offerAll() {
-    offerInt("checkdeck/revision", [](void *) { return revision; });          // goes up when a checklist is read
+    offerInt("checkdeck/revision", [](void *) { return session.revision(); });          // goes up when a checklist is read
     offerText("checkdeck/version", []() -> const std::string & { static const std::string v = CHECKDECK_VERSION; return v; });
     offerText("checkdeck/name", []() -> const std::string & { return list.profile().name; });
-    offerText("checkdeck/file", []() -> const std::string & { return file; });
-    offerText("checkdeck/note", []() -> const std::string & { return note; });
-    offerText("checkdeck/livery", []() -> const std::string & { return livery; });              // its folder; empty: the aircraft's own paint
-    offerText("checkdeck/livery_offer", []() -> const std::string & { return otherName; });       // the name of its checklist, while the ticks in another one are in the way
-    offerText("checkdeck/livery_info", liveryInfo);
+    offerText("checkdeck/file", []() -> const std::string & { return session.file(); });
+    offerText("checkdeck/note", []() -> const std::string & { return session.note(); });
+    offerText("checkdeck/livery", []() -> const std::string & { return session.livery(); });              // its folder; empty: the aircraft's own paint
+    offerText("checkdeck/livery_offer", []() -> const std::string & { return session.offer(); });       // the name of its checklist, while the ticks in another one are in the way
+    offerText("checkdeck/livery_info", []() -> const std::string & { return session.liveryInfo(); });
     offerInt("checkdeck/editing", [](void *) { return int(editing); }, [](void *, int v) { editing = v != 0; });       // the page's: no other checklist now
-    offerText("checkdeck/json", []() -> const std::string & { return json; });
+    offerText("checkdeck/json", []() -> const std::string & { return session.json(); });
     offerText("checkdeck/links", links);
     offerInts("checkdeck/ticks", [](void *, int *o, int at, int max) { return ints(list.ticks(), o, at, max); });
     offerInts("checkdeck/met", [](void *, int *o, int at, int max) { return ints(list.met(), o, at, max); });
@@ -1731,7 +1168,7 @@ void everyFrame() {
         if (look.on() && look.item() == before && list.current() != before) look.follow(true);
         else if (!done && look.on() && look.item() == before && list.sectionDone(list.sectionOf(before))) look.goHome();
     }
-    if (newLivery && !look.on() && !pick.on() && !(editing && pageShown())) { checkLivery(freshLivery); freshLivery = false; }
+    if (session.liveryWaits() && !look.on() && !pick.on() && !(editing && pageShown())) session.checkLivery();
     runPhone();
     look.everyFrame(settings.lookBack);
     if (pick.everyFrame()) ++editTurn;
@@ -1808,15 +1245,11 @@ PLUGIN_API int XPluginEnable() {
         settings = Settings();                 // nothing of the time before we were turned off
         settings.read(slurp(settingsFile()));
         saved = settings;
-        told = newLivery = freshLivery = editing = false;
-        kept.clear();
-        otherName.clear();
-        similar.clear();
-        linkedBefore.clear();
+        told = editing = false;
         watch = Watch();
         loading = 0;
         startPhone();
-        loadForAircraft();
+        session.turnedOn();
     });
     return 1;
 }
@@ -1863,41 +1296,18 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
     });
     if (message == XPLM_MSG_PLANE_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) safely("loading a checklist", [] {
         loading = 0;
-        begins = true;
-        liveryDue = clockNow();
         look.forgetSeat();
         endPick(false);
         watch = Watch();
-        ++editTurn;
-        kept.clear();
-        otherName.clear();
-        similar.clear();
-        linkedBefore.clear();
-        loadForAircraft();
+        session.newAircraft();
         if (settings.openWithAircraft && list.loaded()) openAt = clockNow() + 2;
     });
     // Comes once for each change, after the aircraft and after a new flight. While an eye is on or
     // something is being edited it waits: see everyFrame.
-    if (message == XPLM_MSG_LIVERY_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) {
-        newLivery = true;
-        if (clockNow() - liveryDue < 180) freshLivery = true;
-        liveryDue = -1e9;
-    }
+    if (message == XPLM_MSG_LIVERY_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) session.newLivery();
     // The head is the pilot's from here on: whatever was moving the view is over.
     if (message == XPLM_MSG_ENTERED_VR) safely("going into VR", [] { lookBackNow(); pickWindow.show(); });
     // X-Plane keeps the zoom in its preferences: ours must not be the one it finds there.
     if (message == XPLM_MSG_WILL_WRITE_PREFS) safely("saving", [] { lookBackNow(); saveSettings(); });
-    // A new flight. With a new aircraft this comes some seconds after it: whoever pressed an eye
-    // in between still wants to look.
-    if (message == XPLM_MSG_AIRPORT_LOADED && list.loaded()) safely("a new flight", [] {
-        look.flightBegan();
-        if (!begins) look.letGo();
-        if (!begins) liveryDue = clockNow();       // a new aircraft has told it by now
-        begins = false;
-        newLivery = freshLivery = true;
-        kept.clear();
-        otherName.clear();
-        list.restart();
-        ++revision;                            // nothing pressed or typed before counts in this one
-    });
+    if (message == XPLM_MSG_AIRPORT_LOADED && list.loaded()) safely("a new flight", [] { session.newFlight(); });
 }

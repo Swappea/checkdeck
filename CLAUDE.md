@@ -15,12 +15,14 @@ An X-Plane 12 plugin (C++17, SDK 4.4.0): a checklist window that shows each cont
 - `src/Import.*`: makes a checklist out of one for Xchecklist.
 - `src/Link.*`: which dataref is most likely the switch that was moved.
 - `src/Livery.*`: which checklist a livery uses, and which liveries have a similar name.
+- `src/Session.*`: the checklist that is open: its file, its revision, undo, and what happens when the livery or the aircraft changes. It asks these: `src/Shelf.*`, where checklists are looked for and which one counts; `src/Uses.*`, which livery uses what, and taking that back; `src/Overview.*`, the lists for the page; `src/Create.*`, a new checklist's text; `src/AircraftFolder.*` and `src/Files.*`.
+- `src/Hangar.h`: all that the session needs from X-Plane; `tests/session_tests.cpp` has a made-up one, with real files in a folder of its own.
 - `src/Phone.*`: the small web server for a phone or a browser, with its own thread. Off until the pilot turns it on. No X-Plane in it: its thread must never call X-Plane.
 - `src/Eye.*`: where the camera goes and where the ring lands. Also plain maths.
 - `src/Look.*`: looking at a control and back, `src/Pick.*`: placing one with two clicks. Their states, and what leads from one to the other.
-- `src/Head.*`: the pilot's head without the sway. `src/Cockpit.h`: all that these three need from X-Plane; `tests/view_tests.cpp` has a made-up one.
+- `src/Head.*`: the pilot's head without the sway. `src/Cockpit.h`: all that these three need from X-Plane; `tests/MadeUpCockpit.h` is a made-up one.
 - `src/xplane/plugin.cpp`: start and stop, messages, the frame, and what has not been moved out of it yet (issue 3).
-- `src/xplane/RealCockpit.*`: the view's datarefs. `Ring.*`, `PickWindow.*`, `Banner.*`: what is drawn over the cockpit. `WhileLooking.*`: the yoke out of the way and back.
+- `src/xplane/RealCockpit.*`: the view's datarefs. `RealHangar.*`: the aircraft, its livery, the folders. `Ring.*`, `PickWindow.*`, `Banner.*`: what is drawn over the cockpit. `WhileLooking.*`: the yoke out of the way and back.
 - `src/xplane/PlainWindow.*`, `Basics.*`: what all windows and all parts there share. Whatever owns a window or gives X-Plane its address is `OnlyOne`.
 - `page/`: the page in the window. It keeps no state of its own: it shows the plugin's datarefs and writes them. `edit.js` is the editor, `remote.js` stands in for `link.js` on a phone, `typing.js` puts in the letters X-Plane does not deliver.
 
