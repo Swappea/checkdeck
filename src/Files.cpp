@@ -1,5 +1,7 @@
 #include "Files.h"
 
+#include <cctype>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -19,6 +21,16 @@ std::string nameOf(const fs::path &p) {
 std::string shortPath(const fs::path &root, const fs::path &p) {
     const std::string full = p.generic_u8string(), start = root.generic_u8string();
     return full.compare(0, start.size(), start) == 0 ? full.substr(start.size()) : full;
+}
+
+std::string fileUrl(const fs::path &p) {
+    static const char hex[] = "0123456789ABCDEF";
+    std::string out = "file:///";
+    for (unsigned char c : p.generic_u8string()) {
+        if (std::isalnum(c) || std::strchr("/:-_.~", c)) out += char(c);
+        else { out += '%'; out += hex[c >> 4]; out += hex[c & 15]; }
+    }
+    return out;
 }
 
 std::error_code writeWhole(const fs::path &to, const std::string &text) {

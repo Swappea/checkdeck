@@ -46,7 +46,10 @@ XPLMCreateWindow_t overCockpit(XPLMDrawWindow_f draw, void *refcon) {
 Box screenBox() {
     std::optional<Box> first;
     XPLMGetAllMonitorBoundsGlobal(takeFirst, &first);
-    if (first) return *first;
+    return first ? *first : xplaneBox();
+}
+
+Box xplaneBox() {
     Box o{};
     XPLMGetScreenBoundsGlobal(&o.l, &o.t, &o.r, &o.b);
     return o;

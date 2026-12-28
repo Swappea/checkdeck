@@ -3,6 +3,7 @@
 #include "Banner.h"
 #include "Basics.h"
 #include "Checklist.h"
+#include "ChecklistWindow.h"
 #include "Files.h"
 #include "Link.h"
 #include "Number.h"
@@ -12,22 +13,15 @@
 #include "PlainWindow.h"
 #include "RealCockpit.h"
 #include "RealHangar.h"
+#include "RealInside.h"
+#include "RealOutside.h"
 #include "Ring.h"
 #include "Session.h"
 #include "WhileLooking.h"
 
-#if IBM
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
-
 #include <XPLMDataAccess.h>
 #include <XPLMDisplay.h>
 #include <XPLMMenus.h>
-#include <XPLMPanelGraphics.h>
 #include <XPLMPlanes.h>
 #include <XPLMPlugin.h>
 #include <XPLMProcessing.h>
@@ -35,15 +29,11 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
-#include <ctime>
-#include <cwchar>
 #include <deque>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <optional>
 #include <random>
@@ -55,8 +45,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-
-constexpr char kPage[] = "page";                 // the folder with what the window shows
 
 Checklist list;
 Settings settings, saved;
@@ -196,447 +184,31 @@ void findKey() {
 
 // ---- the checklist window ----
 
-XPLMWindowID page = nullptr;          // inside X-Plane
-XPLMAvionicsID away = nullptr;        // outside it, in a window of its own
-
-std::string fileUrl(const fs::path &p) {
-    static const char hex[] = "0123456789ABCDEF";
-    std::string out = "file:///";
-    for (unsigned char c : p.generic_u8string()) {
-        if (std::isalnum(c) || std::strchr("/:-_.~", c)) out += char(c);
-        else { out += '%'; out += hex[c >> 4]; out += hex[c & 15]; }
-    }
-    return out;
-}
-
 Phone phone;               // the checklist on a phone or in a browser, while the pilot wants that
 
 // What our windows get in their address, and nobody else: neither is in a dataref or in the log.
 std::string forPage() {
     return "key=" + key + "&code=" + code + "&phone=" + std::to_string(settings.phone) + "&at=" + phone.address();
 }
-std::string forOutside(const std::string &open = "") {        // the same, for outside.html
-    std::string s = forPage() + open;
-    std::replace(s.begin(), s.end(), '&', ',');
-    return s;
-}
 
-int madeOwn = 0;           // the frame the window was made with
-bool madeInVr = false;
-int wantOwn() { return settings.ownFrame && !cockpit.headset(); }       // in VR X-Plane's frame is what one takes hold of
-double settled = 0;        // just moved out: until then its place means nothing
+RealInside inside(settings, {saveSettings, wake, forPage});
+RealOutside outside(settings, forPage);
+ChecklistWindow window(inside, outside, cockpit, settings, {saveSettings, [] { if (pick.on()) endPick(true); }});       // or clicks in the cockpit would still go to it
+
+std::optional<Box> pageBox() { return inside.box(); }
 
 fs::path settingsFile() { return fs::u8path(systemPath()) / "Output" / "preferences" / "CheckDeck.prf"; }
 
-bool insideShown() { return page && XPLMGetWindowIsVisible(page); }
-bool awayShown() { return away && XPLMIsAvionicsPopupVisible(away); }
-bool pageShown() { return insideShown() || awayShown(); }
-
-// The pilot's place for the window and the size X-Plane had then; and where the window is now, if
-// that place did not fit. In a larger X-Plane it goes back there.
-struct {
-    Box want{}, got{};
-    int wantWide = 0, wantHigh = 0, wide = 0, high = 0;
-    double changed = 0;        // when X-Plane's size did
-} placed;
-
-bool ourPlace() { return insideShown() && !XPLMWindowIsInVR(page) && !XPLMWindowIsPoppedOut(page); }
-
-std::optional<Box> pageBox() {
-    if (!ourPlace()) return std::nullopt;
-    return boxOf(page);
-}
-
-// The window's place, counted from the corner of X-Plane's, and how large that is.
-Box placeNow(int &wide, int &high) {
-    int l, t, r, b;
-    XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
-    wide = r - l; high = t - b;
-    Box o;
-    XPLMGetWindowGeometry(page, &o.l, &o.t, &o.r, &o.b);
-    return {o.l - l, o.t - b, o.r - l, o.b - b};
-}
-void putPage(const Box &o) {
-    int l, t, r, b;
-    XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
-    XPLMSetWindowGeometry(page, o.l + l, o.t + b, o.r + l, o.b + b);
-}
-
-// X-Plane was made smaller or larger: the whole window has to stay in reach.
-void fitPage() {
-    if (!ourPlace()) return;
-    int wide, high;
-    Box now = placeNow(wide, high);
-    if (wide == placed.wide && high == placed.high) { placed.changed = 0; return; }
-    if (!placed.changed) placed.changed = clockNow();
-    if (clockNow() - placed.changed < 0.4) return;            // while somebody drags its edge
-    placed.changed = 0;
-    // X-Plane keeps windows as far from its top as they were. Beyond that, the pilot moved it.
-    const Box moved{placed.got.l, placed.got.t + high - placed.high, placed.got.r, placed.got.b + high - placed.high};
-    if (!(now == placed.got) && !(now == moved)) {
-        placed.want = {now.l, now.t - high + placed.high, now.r, now.b - high + placed.high};
-        placed.wantWide = placed.wide; placed.wantHigh = placed.high;
-    }
-    placed.got = wide == placed.wantWide && high == placed.wantHigh ? placed.want : placeOn(placed.want, placed.wantHigh, wide, high);
-    placed.wide = wide; placed.high = high;
-    putPage(placed.got);
-}
-
 void saveSettings() {
-    if (ourPlace()) {
-        int wide, high;
-        const Box now = placeNow(wide, high);
-        if (wide == placed.wide && high == placed.high) {
-            const bool ours = now == placed.got;
-            const Box &o = ours ? placed.want : now;
-            settings.left = o.l; settings.top = o.t; settings.right = o.r; settings.bottom = o.b;
-            settings.screenWide = ours ? placed.wantWide : wide; settings.screenHigh = ours ? placed.wantHigh : high;
-        }
-    }
-    if (awayShown() && XPLMIsAvionicsPoppedOut(away) && clockNow() > settled) {
-        int l, t, r, b;
-        XPLMGetAvionicsGeometryOS(away, &l, &t, &r, &b);
-        if (l > -30000 && r - l >= 200 && t - b >= 200) {       // not while it is minimised
-            settings.outLeft = l; settings.outTop = t; settings.outRight = r; settings.outBottom = b;
-        }
-    }
+    window.remember();
     if (settings == saved) return;
     if (save(settingsFile(), settings.text())) saved = settings;
 }
 
-// Without X-Plane's frame nothing moves the window for us: from the page's "drag" to its
-// "drop" the window follows the mouse. The first few steps do not count, or a click on a
-// button up there would move the window. The corner and the edges change its size.
-constexpr int kStill = 4;
-struct {
-    int hold = Drop, x = 0, y = 0;
-    bool moved = false;
-    Box from{}, to{};
-} drag;
-
-// X-Plane stretches the last picture of a page to a new size until the page has drawn itself
-// again, some frames later. So a pull only moves an outline. The window gets its size once,
-// and a plain panel covers it until the page says that it fits.
-struct { double since = 0, fits = 0; Box box{}; } cover;            // since 0: none
-XPLMWindowID outline = nullptr;
-
-bool ownFrame() { return insideShown() && madeOwn && !XPLMWindowIsPoppedOut(page); }
-bool pulling() { return drag.hold > Drag && drag.moved; }
-
-void drawOutline(XPLMWindowID, void *) {
-    if (!pulling() && !cover.since) return;
-    const Box &o = pulling() ? drag.to : cover.box;
-    const float l = float(o.l), t = float(o.t), r = float(o.r), b = float(o.b), round = 22;       // as in app.css
-    fillRounded(l, b, r, t, round, XPLMMakeColor(0.082f, 0.098f, 0.102f, pulling() ? 0.45f : 1));
-    XPLMLineLoopWithWidth(pulling() ? XPLMMakeColor(0.486f, 0.765f, 0.894f, 1) : XPLMMakeColor(0.282f, 0.322f, 0.337f, 1), pulling() ? 3.0f : 1.0f, rounded(l, b, r, t, round).data(), 36);
-}
-
-void showOutline() {
-    if (cover.since && ((cover.fits && clockNow() - cover.fits > 0.1) || clockNow() - cover.since > 0.7)) cover = {};
-    const bool want = pulling() || cover.since;
-    if (want && !outline) {
-        XPLMCreateWindow_t p{};               // it takes no clicks: the page has to hear when the button is let go
-        p.structSize = sizeof(p);
-        XPLMGetScreenBoundsGlobal(&p.left, &p.top, &p.right, &p.bottom);
-        p.visible = 1;
-        p.drawWindowFunc = drawOutline;
-        p.decorateAsFloatingWindow = xplm_WindowDecorationNone;
-        p.layer = xplm_WindowLayerGrowlNotifications;
-        p.contentType = xplm_WindowContentTypePanelGraphics;
-        outline = XPLMCreateWindowEx(&p);
-    } else if (!want && outline) {
-        XPLMDestroyWindow(outline);
-        outline = nullptr;
-    }
-}
-
-void dragPage(int hold) {
-    if (hold > Drop && ownFrame()) {
-        XPLMGetMouseLocationGlobal(&drag.x, &drag.y);
-        XPLMGetWindowGeometry(page, &drag.from.l, &drag.from.t, &drag.from.r, &drag.from.b);
-        drag.to = drag.from;
-        drag.hold = hold;
-        drag.moved = false;
-        wake();
-    } else if (hold == Drop && drag.hold) {
-        if (pulling() && ownFrame() && !(drag.to == drag.from)) {
-            cover = {clockNow(), 0, drag.to};
-            XPLMSetWindowGeometry(page, drag.to.l, drag.to.t, drag.to.r, drag.to.b);
-        }
-        drag.hold = Drop;
-        saveSettings();
-    }
-}
-
-// The page says so itself. Once, X-Plane made a page without this function; such a page writes
-// checkdeck/window_drag instead, which takes a frame or two longer.
-const char *onFrame(XPLMWindowID, const char *word, void *) {
-    safely("moving the window", [&] {
-        const int what = windowWord(word ? word : "");
-        if (what == Fits) { if (cover.since && !cover.fits) cover.fits = clockNow(); }
-        else if (what >= 0) dragPage(what);
-    });
-    return XPLMReturnString("null");
-}
-
-void movePage() {
-    if (!drag.hold) return;
-    if (!ownFrame()) { drag.hold = Drop; return; }
-    int x, y, l, t, r, b;
-    XPLMGetMouseLocationGlobal(&x, &y);
-    if (!drag.moved) {
-        if (std::abs(x - drag.x) <= kStill && std::abs(y - drag.y) <= kStill) return;
-        drag.moved = true;
-        XPLMWindowInjectScript(page, "window.carried&&carried()");         // so that letting go is no click
-    }
-    if (drag.hold > Drag) { drag.to = pulled(drag.from, drag.hold, x - drag.x, y - drag.y); return; }
-    XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
-    // Never so far that there is nothing left to take hold of.
-    const Box &o = drag.from;
-    const int dx = std::clamp(x - drag.x, l + 140 - o.r, std::max(l + 140 - o.r, r - 140 - o.l));
-    const int dy = std::clamp(y - drag.y, b + 60 - o.t, std::max(b + 60 - o.t, t - o.t));
-    XPLMSetWindowGeometry(page, o.l + dx, o.t + dy, o.r + dx, o.b + dy);
-}
-
-// ---- the window outside X-Plane ----
-
-// X-Plane 12.4.5 draws a browser window that is moved out as if it were as large as the sim:
-// stretched, and most of it cut off. It draws a cockpit device right, so outside we are one.
-
-// Closing a window outside can quit X-Plane without asking (12.4.5 on Windows). So we
-// catch it before X-Plane does, and only close the checklist.
-bool closeAsked = false;
-#if IBM
-HWND caught = nullptr;
-WNDPROC theirs = nullptr;
-
-LRESULT CALLBACK onOutside(HWND h, UINT message, WPARAM w, LPARAM l) {
-    if (message == WM_CLOSE || (message == WM_SYSCOMMAND && (w & 0xFFF0) == SC_CLOSE)) { closeAsked = true; return 0; }
-    return CallWindowProcW(theirs, h, message, w, l);
-}
-void letCloseBox() {
-    if (caught && IsWindow(caught) && GetWindowLongPtrW(caught, GWLP_WNDPROC) == LONG_PTR(onOutside)) SetWindowLongPtrW(caught, GWLP_WNDPROC, LONG_PTR(theirs));
-    caught = nullptr;
-    closeAsked = false;
-}
-void catchCloseBox() {
-    if (caught && IsWindow(caught) && GetWindowLongPtrW(caught, GWLP_WNDPROC) == LONG_PTR(onOutside)) return;
-    caught = nullptr;
-    EnumWindows([](HWND h, LPARAM) -> BOOL {
-        DWORD process = 0;
-        wchar_t title[32] = L"";
-        GetWindowThreadProcessId(h, &process);
-        if (process != GetCurrentProcessId() || !IsWindowVisible(h)) return TRUE;
-        GetWindowTextW(h, title, 32);
-        if (std::wcscmp(title, L"CheckDeck") != 0) return TRUE;
-        caught = h;
-        return FALSE;
-    }, 0);
-    if (caught) theirs = WNDPROC(SetWindowLongPtrW(caught, GWLP_WNDPROC, LONG_PTR(onOutside)));
-}
-#else
-void letCloseBox() {}
-void catchCloseBox() {}
-#endif
-
-using Monitors = std::map<int, Box>;
-void addMonitor(int i, int l, int t, int r, int b, void *m) { (*static_cast<Monitors *>(m))[i] = {l, t, r, b}; }
-
-// Pixels to one of X-Plane's units: its own size of text, that the pilot chose.
-double pixels() {
-    int l, t, r, b;
-    XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
-    XPLMDataRef wide = XPLMFindDataRef("sim/graphics/view/window_width");
-    const double s = wide && r > l ? double(XPLMGetDatai(wide)) / (r - l) : 1;
-    return s >= 0.5 && s <= 4 ? s : 1;
-}
-
-// Where it was, if there still is a monitor there. Otherwise a monitor X-Plane is not on, if
-// there is one: over the sim it would be gone behind it at the first click.
-Box placeOutside() {
-    Monitors all, sim;
-    XPLMGetAllMonitorBoundsOS(addMonitor, &all);
-    XPLMGetAllMonitorBoundsGlobal(addMonitor, &sim);
-    const Box was{settings.outLeft, settings.outTop, settings.outRight, settings.outBottom};
-    const int x = was.l + 60, y = was.t;
-    if (was.r - was.l >= 200 && was.t - was.b >= 200)
-        for (const auto &m : all)
-            if (x >= m.second.l && x <= m.second.r && y >= std::min(m.second.t, m.second.b) && y <= std::max(m.second.t, m.second.b)) return was;
-    Box o{0, 1080, 1920, 0};
-    if (!all.empty()) o = all.begin()->second;
-    for (const auto &m : all) if (!sim.count(m.first)) { o = m.second; break; }
-    const int w = int((settings.right > settings.left ? settings.right - settings.left : 500) * pixels());
-    const int h = std::min(int((settings.top > settings.bottom ? settings.top - settings.bottom : 800) * pixels()), std::abs(o.t - o.b) - 160);
-    return {o.l + 80, o.t - 80, o.l + 80 + w, o.t - 80 - h};
-}
-
-void showInside();
-void takeKeys(bool on);
-bool haveKeys();
-
-int awayWide = 0, awayHigh = 0;       // the device
-int fitWide = 0, fitHigh = 0;         // the size its page was last told
-
-// A device keeps its size, and X-Plane stretches it to its window. Told how large the window
-// is, the page undoes that.
-std::string shownSize(int wide, int high) {
-    return std::to_string(int(wide / pixels())) + "," + std::to_string(int(high / pixels()));
-}
-void fitAway() {
-    int l, t, r, b;
-    XPLMGetAvionicsGeometryOS(away, &l, &t, &r, &b);
-    if (l < -30000 || r - l < 200 || t - b < 200 || (r - l == fitWide && t - b == fitHigh)) return;
-    fitWide = r - l;
-    fitHigh = t - b;
-    XPLMAvionicsInjectScript(away, ("fit(" + shownSize(fitWide, fitHigh) + ")").c_str());
-}
-
-// The device's page is as many pixels as its window, or its text would not be sharp.
-bool makeAway(int wide, int high) {
-    fitWide = wide;
-    fitHigh = high;
-    if (away && awayWide == wide && awayHigh == high) {
-        XPLMAvionicsInjectScript(away, ("fit(" + shownSize(wide, high) + ")").c_str());
-        return true;
-    }
-    if (away) XPLMDestroyAvionics(away);
-    XPLMCreateAvionics_t p{};
-    p.structSize = sizeof(p);
-    p.screenWidth = p.bezelWidth = awayWide = wide;
-    p.screenHeight = p.bezelHeight = awayHigh = high;
-    p.drawOnDemand = 1;               // 0 crashed X-Plane 12.4.4 with the avionics off
-    p.brightnessCallback = [](float, float, float, void *) { return 1.0f; };
-    p.deviceID = "checkdeck_window";
-    p.deviceName = "CheckDeck";
-    p.contentType = xplm_WindowContentTypeBrowser;
-    away = XPLMCreateAvionicsEx(&p);
-    if (!away) { say("X-Plane could not open the window outside"); return false; }
-    XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kPage / "outside.html") + "?" + shownSize(wide, high) + "," + forOutside()).c_str());
-    return true;
-}
-
-void hideAway() {
-    letCloseBox();
-    if (away) XPLMSetAvionicsPopupVisible(away, 0);
-}
-void goOut() {
-    const Box o = placeOutside();
-    if (!makeAway(o.r - o.l, o.t - o.b)) { settings.outside = 0; showInside(); return; }
-    settings.outside = 1;
-    settled = clockNow() + 1;
-    if (page) XPLMSetWindowIsVisible(page, 0);
-    XPLMSetAvionicsPopupVisible(away, 1);
-    XPLMPopOutAvionics(away);
-    XPLMSetAvionicsGeometryOS(away, o.l, o.t, o.r, o.b);
-}
-void goIn() {
-    settings.outside = 0;
-    hideAway();
-    showInside();
-}
-
-void showPage(bool show) {
-    if (show == pageShown()) return;
-    if (show) { if (settings.outside && !cockpit.headset()) goOut(); else showInside(); return; }
-    saveSettings();
-    if (pick.on()) endPick(true);              // or clicks in the cockpit would still go to it
-    if (haveKeys()) takeKeys(false);
-    if (page) XPLMSetWindowIsVisible(page, 0);
-    hideAway();
-}
-
-void typeIntoPage(XPLMWindowID w, char typed, XPLMKeyFlags flags, char, void *, int losing) {
-    if (losing || !(flags & xplm_DownFlag)) return;       // the page types it, if the browser did not
-    XPLMWindowInjectScript(w, ("window.typed&&typed(" + std::to_string(int((unsigned char)typed)) + ")").c_str());
-}
-
-void showInside() {
-    if (page) { XPLMSetWindowIsVisible(page, 1); return; }
-    int l, t, r, b;
-    XPLMGetScreenBoundsGlobal(&l, &t, &r, &b);
-    XPLMCreateWindow_t p = plainWindow();
-    placed = {};
-    placed.wide = placed.wantWide = r - l;
-    placed.high = placed.wantHigh = t - b;
-    placed.want = {60, placed.high - 90, 560, std::max(60, placed.high - 890)};
-    if (settings.right - settings.left >= 400 && settings.top - settings.bottom >= 320) {        // where it was last time
-        placed.want = {settings.left, settings.top, settings.right, settings.bottom};
-        if (settings.screenWide > 0 && settings.screenHigh > 0) { placed.wantWide = settings.screenWide; placed.wantHigh = settings.screenHigh; }
-    }
-    const bool same = settings.screenWide == placed.wide && settings.screenHigh == placed.high;
-    placed.got = same ? placed.want : placeOn(placed.want, placed.wantHigh, placed.wide, placed.high);
-    p.left = placed.got.l + l; p.top = placed.got.t + b; p.right = placed.got.r + l; p.bottom = placed.got.b + b;
-    p.visible = 1;
-    p.decorateAsFloatingWindow = wantOwn() ? xplm_WindowDecorationSelfDecorated : xplm_WindowDecorationRoundRectangle;
-    p.layer = xplm_WindowLayerFloatingWindows;
-    p.contentType = xplm_WindowContentTypeBrowser;
-    p.handleKeyFunc = typeIntoPage;
-    p.browserLoadErrorFunc = [](XPLMWindowID, const char *url, const char *e, void *) {
-        const std::string from = url ? url : "";
-        say("the page did not load: " + from.substr(0, from.find('?')) + " " + (e ? e : ""));       // not the key
-    };
-    page = XPLMCreateWindowEx(&p);
-    madeOwn = wantOwn();
-    madeInVr = cockpit.headset();
-    if (!page) { say("X-Plane could not open the checklist window"); return; }
-    XPLMSetWindowTitle(page, "CheckDeck");
-    XPLMSetWindowResizingLimits(page, kLeastWide, kLeastHigh, kMostWide, kMostHigh);
-    XPLMWindowAddBrowserFunction(page, "frame", onFrame, nullptr);
-    if (madeInVr) {
-        XPLMSetWindowPositioningMode(page, xplm_WindowVR, -1);
-        XPLMSetWindowGeometryVR(page, 500, 760);
-    }
-    XPLMWindowSetURL(page, (fileUrl(pluginFolder() / kPage / "index.html") + "?" + forPage()).c_str());
-}
-
-void moveOutOrIn() {
-    if (page && XPLMWindowIsInVR(page)) return;
-    if (!pageShown()) { showPage(true); return; }
-    saveSettings();
-    if (settings.outside) goIn(); else goOut();
-}
-
 // Both windows again, with what is new in their address, and on the page where it was asked for.
 void tellPages() {
-    const std::string open = "&open=phone";
-    if (page) XPLMWindowSetURL(page, (fileUrl(pluginFolder() / kPage / "index.html") + "?" + forPage() + open).c_str());
-    if (away) XPLMAvionicsSetURL(away, (fileUrl(pluginFolder() / kPage / "outside.html") + "?" + shownSize(fitWide, fitHigh) + "," + forOutside(open)).c_str());
-}
-
-double openAt = 0;         // when to open it for the aircraft that was just loaded
-
-void watchPage() {
-    const double now = clockNow();
-    if (openAt && now >= openAt) { openAt = 0; showPage(true); }
-    if (awayShown()) catchCloseBox();
-    if (closeAsked) { closeAsked = false; showPage(false); return; }
-    if (now < settled) return;
-    if (awayShown() && !XPLMIsAvionicsPoppedOut(away)) { goIn(); return; }
-    if (awayShown()) fitAway();
-    if (!drag.hold) fitPage();
-    // A window stays behind on the screen when the pilot puts the headset on, and the other way round.
-    if (page && madeInVr != cockpit.headset()) {
-        const bool shown = insideShown();
-        if (!madeInVr) saveSettings();
-        XPLMDestroyWindow(page);
-        page = nullptr;
-        if (shown) showInside();
-        return;
-    }
-    if (!insideShown() || XPLMWindowIsInVR(page)) return;
-    if (XPLMWindowIsPoppedOut(page)) {               // with the button in X-Plane's own frame
-        XPLMSetWindowPositioningMode(page, xplm_WindowPositionFree, -1);
-        putPage(placed.got);
-        goOut();
-        return;
-    }
-    // X-Plane decides on the frame when a window is made, so another frame is another window.
-    if (madeOwn != wantOwn() && !drag.hold) {
-        saveSettings();
-        XPLMDestroyWindow(page);
-        page = nullptr;
-        showInside();
-    }
+    inside.tell("&open=phone");
+    outside.tell("&open=phone");
 }
 
 // ---- finding the dataref behind a switch ----
@@ -764,7 +336,7 @@ void startPhone() {
     const std::vector<std::array<std::string, 3>> files = {{"/", "index.html", html}, {"/app.css", "app.css", css}, {"/typing.js", "typing.js", js},
         {"/edit.js", "edit.js", js}, {"/app.js", "app.js", js}, {"/link.js", "remote.js", js}};      // out there the line goes to us, not to X-Plane
     Page p;
-    for (const auto &f : files) p[f[0]] = {f[2], slurp(pluginFolder() / kPage / f[1])};
+    for (const auto &f : files) p[f[0]] = {f[2], slurp(pageFolder() / f[1])};
     for (const char *f : {"Roboto-Regular", "Roboto-Bold", "RobotoCondensed-Regular"}) {       // X-Plane's, where app.css looks for them
         std::string data = slurp(fs::u8path(systemPath()) / "Resources" / "fonts" / (std::string(f) + ".ttf"));
         if (!data.empty()) p["/fonts/" + std::string(f) + ".ttf"] = {"font/ttf", std::move(data)};
@@ -882,17 +454,6 @@ const std::string &editState() {
         ",\"made\":[" + std::to_string(session.made().items) + "," + std::to_string(session.made().linked) + "," + std::to_string(session.made().left) + "]}";
 }
 
-// ---- typing ----
-
-// X-Plane's keys go to the page only while a text field there wants them. Afterwards its own
-// keys must work again: X-Plane takes them back from a window, but not from a device outside.
-void takeKeys(bool on) {
-    if (!on) XPLMTakeKeyboardFocus(nullptr);
-    else if (insideShown()) XPLMTakeKeyboardFocus(page);
-    else if (awayShown()) XPLMTakeAvionicsKeyboardFocus(away);
-}
-bool haveKeys() { return (insideShown() && XPLMHasKeyboardFocus(page)) || (awayShown() && XPLMHasAvionicsKeyboardFocus(away)); }
-
 // ---- commands ----
 
 int inRange(int v, int low, int high) { return std::clamp(v, low, high); }
@@ -919,7 +480,7 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
     {"checkdeck/next", "Tick this item and go to the next", [] { list.next(settings.autoNext); look.follow(false); }, nullptr},
     {"checkdeck/back", "Untick the last item and return to it", [] { list.back(); look.follow(false); }, nullptr},
     {"checkdeck/look", "Look at this item, press again to look back", lookToggle, nullptr},
-    {"checkdeck/show_or_hide", "Show or hide the checklist window", [] { showPage(!pageShown()); }, nullptr},
+    {"checkdeck/show_or_hide", "Show or hide the checklist window", [] { window.show(!window.shown()); }, nullptr},
     {"checkdeck/item/next", "Go to the next item, ticking nothing", [] { list.step(1); look.follow(false); }, nullptr},
     {"checkdeck/item/previous", "Go to the previous item, ticking nothing", [] { list.step(-1); look.follow(false); }, nullptr},
     {"checkdeck/item/toggle", "Tick or untick this item", [] { list.toggle(list.current(), settings.autoNext); look.follow(false); }, nullptr},
@@ -937,10 +498,10 @@ struct Command { const char *name, *text; void (*run)(); XPLMCommandRef ref; } c
     {"checkdeck/checklist/stay", "Stay with this checklist, when CheckDeck asks", [] { session.stay(); }, nullptr},
     {"checkdeck/checklist/self_tick", "Turn ticking by itself on or off", [] { setSetting(kSettings[0], !settings.selfTick); }, nullptr},
     {"checkdeck/checklist/auto_next", "Turn going on to the next section by itself on or off", [] { setSetting(kSettings[6], !settings.autoNext); }, nullptr},
-    {"checkdeck/window/toggle", "Show the checklist window, or hide it when it shows", [] { showPage(!pageShown()); }, nullptr},
-    {"checkdeck/window/show", "Show the checklist window", [] { showPage(true); }, nullptr},
-    {"checkdeck/window/hide", "Hide the checklist window", [] { showPage(false); }, nullptr},
-    {"checkdeck/window/pop_out", "Move the checklist out of X-Plane, or back in", moveOutOrIn, nullptr},
+    {"checkdeck/window/toggle", "Show the checklist window, or hide it when it shows", [] { window.show(!window.shown()); }, nullptr},
+    {"checkdeck/window/show", "Show the checklist window", [] { window.show(true); }, nullptr},
+    {"checkdeck/window/hide", "Hide the checklist window", [] { window.show(false); }, nullptr},
+    {"checkdeck/window/pop_out", "Move the checklist out of X-Plane, or back in", [] { window.moveOutOrIn(); }, nullptr},
 };
 
 bool runCommand(const std::string &name) {
@@ -1081,11 +642,11 @@ void offerAll() {
         if (i < 0) look.goHome();
         else look.lookAt(i);
     });
-    offerInt("checkdeck/window_open", [](void *) { return int(pageShown()); }, [](void *, int v) { showPage(v != 0); });
-    offerInt("checkdeck/window_popped_out", [](void *) { return int(awayShown()); });
-    offerInt("checkdeck/window_own_frame", [](void *) { return int(ownFrame()); });
-    offerInt("checkdeck/window_drag", [](void *) { return drag.hold; }, [](void *, int v) { dragPage(std::clamp(v, int(Drop), int(Left))); });
-    offerInt("checkdeck/keyboard", [](void *) { return int(haveKeys()); }, [](void *, int v) { takeKeys(v != 0); });
+    offerInt("checkdeck/window_open", [](void *) { return int(window.shown()); }, [](void *, int v) { window.show(v != 0); });
+    offerInt("checkdeck/window_popped_out", [](void *) { return int(outside.shown()); });
+    offerInt("checkdeck/window_own_frame", [](void *) { return int(inside.movable()); });
+    offerInt("checkdeck/window_drag", [](void *) { return inside.hold(); }, [](void *, int v) { inside.drag(std::clamp(v, int(Drop), int(Left))); });
+    offerInt("checkdeck/keyboard", [](void *) { return int(window.hasKeys()); }, [](void *, int v) { window.takeKeys(v != 0); });
     offerText("checkdeck/edit_state", editState);
     // The page's changes to the checklist: text, see onEdit. It can come in several pieces.
     offered.push_back(XPLMRegisterDataAccessor("checkdeck/edit", xplmType_Data, 1, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
@@ -1168,7 +729,7 @@ void everyFrame() {
         if (look.on() && look.item() == before && list.current() != before) look.follow(true);
         else if (!done && look.on() && look.item() == before && list.sectionDone(list.sectionOf(before))) look.goHome();
     }
-    if (session.liveryWaits() && !look.on() && !pick.on() && !(editing && pageShown())) session.checkLivery();
+    if (session.liveryWaits() && !look.on() && !pick.on() && !(editing && window.shown())) session.checkLivery();
     runPhone();
     look.everyFrame(settings.lookBack);
     if (pick.everyFrame()) ++editTurn;
@@ -1182,12 +743,11 @@ void everyWindow() {
     pickWindow.show();
     showRing();
     ringInVr.show();
-    movePage();
-    showOutline();
-    watchPage();
+    inside.everyFrame();
+    window.everyFrame();
 }
 
-float pace() { return look.idle() && !drag.hold && !cover.since && !pick.on() && !ringInVr.shown() ? (phone.on() ? 0.05f : 0.2f) : -1.0f; }
+float pace() { return look.idle() && !inside.busy() && !pick.on() && !ringInVr.shown() ? (phone.on() ? 0.05f : 0.2f) : -1.0f; }
 float tick(float, float, int, void *) {
     safely("a frame", everyFrame);
     return pace();
@@ -1259,12 +819,8 @@ PLUGIN_API void XPluginDisable() {
     lookBackNow();
     pickWindow.show();
     saveSettings();
-    if (outline) { XPLMDestroyWindow(outline); outline = nullptr; }
-    drag.hold = Drop;
-    cover = {};
-    if (page) { XPLMDestroyWindow(page); page = nullptr; }
-    letCloseBox();
-    if (away) { XPLMDestroyAvionics(away); away = nullptr; }
+    inside.end();
+    outside.end();
     if (loop) { XPLMDestroyFlightLoop(loop); loop = nullptr; }
     if (makeLoop) { XPLMDestroyFlightLoop(makeLoop); makeLoop = nullptr; }
     ringInVr.drop();
@@ -1291,7 +847,7 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
         whileLooking.set(false, list.profile());
         watch = Watch();
         refs.clear();
-        openAt = 0;
+        window.notSoon();
         loading = clockNow();
     });
     if (message == XPLM_MSG_PLANE_LOADED && intptr_t(param) == XPLM_USER_AIRCRAFT) safely("loading a checklist", [] {
@@ -1300,7 +856,7 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void *param) {
         endPick(false);
         watch = Watch();
         session.newAircraft();
-        if (settings.openWithAircraft && list.loaded()) openAt = clockNow() + 2;
+        if (settings.openWithAircraft && list.loaded()) window.showSoon();
     });
     // Comes once for each change, after the aircraft and after a new flight. While an eye is on or
     // something is being edited it waits: see everyFrame.
